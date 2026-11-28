@@ -3313,6 +3313,9 @@ body.dark-mode { --points-accent-text: #bf94ff; --points-up-text: var(--success-
     }
 }
 
+/* Drop History: the native date picker icon follows the theme */
+body.dark-mode #history-filter-since { color-scheme: dark; }
+
 /* History > Channel points */
 .history-view-tabs { padding: 12px 16px 0; margin-bottom: 0; }
 #history-panel-points { padding: 12px 16px 0; }

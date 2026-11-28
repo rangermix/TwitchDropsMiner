@@ -4838,7 +4838,7 @@ function makeHistoryPageBtn(label, onClick) {
     btn.textContent = label;
     btn.style.cssText =
         'padding:5px 12px; border-radius:6px; border:1px solid var(--border-color,#444);' +
-        'background:var(--bg-button,#313244); color:var(--text-primary,#cdd6f4); cursor:pointer;';
+        'background:var(--secondary-bg); color:var(--text-primary); cursor:pointer;';
     btn.addEventListener('click', onClick);
     return btn;
 }
