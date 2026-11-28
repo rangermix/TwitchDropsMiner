@@ -65,15 +65,17 @@ class PointsManager:
             if channel is not None:
                 self._ids[login] = channel.id
             channel_id = self._ids.get(login)
+            # the idle loop's own pick, still watched (main or second slot)
+            watching = channel is not None and idle.idle_watched(channel.id) is not None
             channels.append({
                 "login": login,
                 "name": channel.name if channel is not None else login,
                 "live": channel is not None and channel.online,
                 "balance": idle.balances.get(channel_id) if channel_id is not None else None,
                 "last_gain": self._gains.get(login),
-                "side": side is not None and side.login == login,
-                # the idle loop's own pick, still watched (main or second slot)
-                "watching": channel is not None and idle.idle_watched(channel.id) is not None,
+                # a side label only on the watched row, so the two flags never disagree
+                "side": watching and side is not None and side.login == login,
+                "watching": watching,
             })
         return {"paused": idle.points_paused, "active": idle.active, "channels": channels}
 

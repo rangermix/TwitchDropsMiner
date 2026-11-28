@@ -446,10 +446,14 @@ async def test_points_tab_shows_the_side_slot_row():
     twitch = SimpleNamespace(
         channels={1: a, 2: b}, settings=SimpleNamespace(idle_channels=["a", "b"]),
         idle_watch=SimpleNamespace(balances={}, points_paused=False, active=True, history=PointsHistory(),
-                                   side_channel=b, idle_watched=lambda _channel_id: None),
+                                   side_channel=b, idle_watched=lambda channel_id: b if channel_id == 2 else None),
     )
     points = PointsManager(AsyncMock(), twitch, MagicMock())
     assert [row["side"] for row in points.get_state()["channels"]] == [False, True]
+    # the second slot's channel that the loop no longer idle watches (drops can use it) gets no side label
+    twitch.idle_watch.idle_watched = lambda _channel_id: None
+    assert [(row["side"], row["watching"]) for row in points.get_state()["channels"]] == [(False, False)] * 2
+    twitch.idle_watch.idle_watched = lambda channel_id: b if channel_id == 2 else None
     twitch.idle_watch.side_channel = None
     assert [row["side"] for row in points.get_state()["channels"]] == [False, False]
 
