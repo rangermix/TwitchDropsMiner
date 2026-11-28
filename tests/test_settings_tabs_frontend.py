@@ -222,7 +222,7 @@ function loadHistory(){calls.push('loadHistory')}
 function translateHistory(){}
 function renderGamesToWatch(){}
 function translatePoints(){}
-const mk=(group,name)=>({dataset:{[group+'Tab']:name},attrs:{},classList:{toggle(){}},setAttribute(k,v){this.attrs[k]=v}});
+const mk=(group,name)=>({dataset:{[group+'Tab']:name},attrs:{},classList:{toggle(){}},setAttribute(k,v){this.attrs[k]=v},focus(){document.activeElement=this}});
 const buttons={settings:[mk('settings','general'),mk('settings','points')],history:[mk('history','drops'),mk('history','points')]};
 const panels=[{id:'settings-panel-general',hidden:false},{id:'settings-panel-points',hidden:true},
  {id:'history-panel-drops',hidden:false},{id:'history-panel-points',hidden:true}];
@@ -231,13 +231,15 @@ const content=['history','settings'].map(n=>({id:n+'-tab',classList:{add(){calls
 const shortcuts={'points-open-settings':{textContent:''},'points-open-history':{textContent:''}};
 const document={
  querySelectorAll:s=>{const m=/^\[data-(\w+)-tab\]$/.exec(s);return m?buttons[m[1]]:s==='.settings-panel'?panels:[]},
- querySelector:s=>s==='[data-tab="history"]'?tabs[0]:s==='[data-tab="settings"]'?tabs[1]:null,
+ querySelector:s=>{const m=/^\[data-(\w+)-tab="(\w+)"\]$/.exec(s);return s==='[data-tab="history"]'?tabs[0]:s==='[data-tab="settings"]'?tabs[1]:m?buttons[m[1]].find(b=>b.dataset[m[1]+'Tab']===m[2]):null},
  getElementById:id=>content.find(c=>c.id===id)||shortcuts[id]||(id==='settings-tab'?{querySelector:()=>null}:null)};
 openSubTab('history','history','points');
 assert.deepEqual(panels.map(p=>p.hidden),[false,true,true,false]);
 assert.ok(calls.includes('loadHistory'));
+assert.equal(document.activeElement,buttons.history[1],'focus moves to the opened sub-tab');
 openSubTab('settings','settings','points');
 assert.deepEqual(panels.map(p=>p.hidden),[true,false,true,false]);
+assert.equal(document.activeElement,buttons.settings[1]);
 applyTranslations({gui:{tabs:{settings:'S',points:'P',history:'H',main:'',inventory:'',help:''},points:{title:'T'},settings:{general:{name:'G'}}}});
 assert.equal(shortcuts['points-open-settings'].textContent,'S > P');
 assert.equal(shortcuts['points-open-history'].textContent,'H > T');

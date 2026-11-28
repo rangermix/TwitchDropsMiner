@@ -4127,6 +4127,8 @@ function initializeSubTabs(group) {
 function openSubTab(tabName, group, name) {
     switchTab(tabName);
     switchSubTab(group, name);
+    // the shortcut that was clicked is now hidden: keep keyboard focus on the view it opened
+    document.querySelector(`[data-${group}-tab="${name}"]`)?.focus();
 }
 
 // ==================== Event Listeners ====================
