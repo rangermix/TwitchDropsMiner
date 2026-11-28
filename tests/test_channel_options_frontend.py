@@ -1,4 +1,4 @@
-"""Points tab: per-channel options panel of the idle list and the import of followed channels."""
+"""Settings > Points: the per-channel options panel of the idle list and the import of followed channels."""
 
 import json
 import re

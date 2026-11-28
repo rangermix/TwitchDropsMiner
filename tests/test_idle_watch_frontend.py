@@ -1,4 +1,4 @@
-"""Idle watching channel list and the channel points claim and share toggles (now on the Points tab)."""
+"""Settings > Points: the idle watching channel list and the channel points claim and share toggles."""
 
 import json
 import re

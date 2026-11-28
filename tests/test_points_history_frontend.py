@@ -1,4 +1,4 @@
-"""Points tab History section: the SVG balance chart, the channel select, the gains and bets tables."""
+"""History > Channel points: the SVG balance chart, the channel select, the gains and bets tables."""
 
 import json
 import re
