@@ -3004,6 +3004,12 @@ function renderPointsHistory() {
     }));
 }
 
+// the chart is drawn at its element's width: draw it again when that width changes, also when its view opens
+function onPointsChartResize() {
+    const width = document.getElementById('points-history-chart').clientWidth;
+    if (width && width !== pointsHistoryWidth) renderPointsHistory();
+}
+
 function onPointsHistoryChannelChange(event) {
     pointsHistoryChannel = event.target.value;
     renderPointsHistory();
@@ -4146,13 +4152,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     initializeSubTabs('settings');
     initializeSubTabs('history');
-    // the chart is drawn at its element's width: draw it again when that width changes, also when its view opens
     const pointsChart = document.getElementById('points-history-chart');
-    if (pointsChart && typeof ResizeObserver === 'function') {
-        new ResizeObserver(() => {
-            if (pointsChart.clientWidth && pointsChart.clientWidth !== pointsHistoryWidth) renderPointsHistory();
-        }).observe(pointsChart);
-    }
+    if (pointsChart && typeof ResizeObserver === 'function') new ResizeObserver(onPointsChartResize).observe(pointsChart);
     document.getElementById('points-open-settings').addEventListener('click', () => openSubTab('settings', 'settings', 'points'));
     document.getElementById('points-open-history').addEventListener('click', () => openSubTab('history', 'history', 'points'));
 

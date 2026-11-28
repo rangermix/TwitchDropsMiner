@@ -20,7 +20,7 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="Node.js is required for fr
 
 CONSTANTS = APP_JS[APP_JS.index("const HISTORY_CATEGORY_LABELS"):APP_JS.index("let pointsHistoryChannel = '';") + len("let pointsHistoryChannel = '';")]
 FUNCTIONS = ["makeElement", "updatePointsHistory", "formatHistoryTime", "buildHistoryChart", "renderPointsHistory",
-             "onPointsHistoryChannelChange"]
+             "onPointsHistoryChannelChange", "onPointsChartResize"]
 
 DOM = REWARD_DOM + CONSTANTS + r"""
 document.createElementNS = (ns, tag) => { const node = new Node(tag); node.ns = ns; return node; };
@@ -161,4 +161,22 @@ el('points-history-chart').clientWidth = 0;
 updatePointsHistory({channels: sample()});
 assert.equal(el('points-history-chart').children[0].attrs.viewBox, `0 0 ${HISTORY_CHART.width} ${HISTORY_CHART.height}`);
 assert.equal(pointsHistoryWidth, 0, 'the next real width draws it again');
+""")
+
+
+def test_a_resize_redraws_the_chart_only_at_a_new_real_width():
+    run(r"""
+const chart = el('points-history-chart');
+chart.clientWidth = 900;
+updatePointsHistory({channels: sample()});
+const first = chart.children[0];
+onPointsChartResize();
+assert.equal(chart.children[0], first, 'the same width is not drawn again');
+chart.clientWidth = 0;
+onPointsChartResize();
+assert.equal(chart.children[0], first, 'a hidden chart (width 0) keeps its drawing');
+chart.clientWidth = 500;
+onPointsChartResize();
+assert.notEqual(chart.children[0], first);
+assert.equal(chart.children[0].attrs.viewBox, `0 0 500 ${HISTORY_CHART.height}`);
 """)

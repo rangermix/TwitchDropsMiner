@@ -93,10 +93,11 @@ def test_idle_settings_sit_in_the_points_settings_panel_not_the_points_tab():
         assert fragment in panel, fragment
         assert fragment not in points, fragment
     assert settings.count('id="idle-channels-list"') == 1
-    # the Points tab keeps the status, the listed channels and the log only
-    assert 'id="points-status"' in points and 'id="points-table"' in points and 'id="points-log"' in points
-    assert points.count('<section') == 3
-    assert 'points-history-section' not in points
+    # the Points tab keeps the status with its shortcuts and pause, the listed channels and the log only:
+    # an element that moves in or out (settings, history) changes this list
+    assert re.findall(r'id="([^"]+)"', points) == [
+        "points-tab", "points-status", "points-open-settings", "points-open-history", "points-pause-btn",
+        "points-pause-error", "points-table", "points-tbody", "points-empty", "points-log"]
 
 
 def test_points_tab_has_shortcut_buttons_with_default_labels():
