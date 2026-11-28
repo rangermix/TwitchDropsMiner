@@ -3283,7 +3283,10 @@ body.dark-mode { --points-accent-text: #bf94ff; --points-up-text: var(--success-
     .points-channel-table .points-channel { grid-column: 1 / -1; overflow-wrap: anywhere; white-space: normal; }
     .points-channel-table .points-balance { grid-column: 2; grid-row: 2; }
     .points-channel-table .points-gain { grid-column: 2; grid-row: 3; text-align: right; }
+    .points-channel-table .points-gain-amount { display: inline; }
+    .points-channel-table .points-gain-reason { margin-left: 6px; }
     .points-channel-table .points-gain-time { display: block; margin-left: 0; }
+    .points-channel-table .points-gain-none { display: none; }
     .points-channel-table tr[aria-current="true"] { background: rgba(145, 70, 255, 0.07); box-shadow: inset 3px 0 0 var(--accent-color); }
     .points-channel-table tr[aria-current="true"] > td,
     .points-channel-table tr[aria-current="true"] > td:first-child { background: none; box-shadow: none; }

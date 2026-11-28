@@ -2886,7 +2886,8 @@ function renderPoints() {
         row.dataset.login = String(channel.login);
         const live = channel.live === true;
         const gain = formatPointsGain(channel.last_gain, t.reasons || {});
-        const gainCell = makeElement('td', {class: 'points-gain', role: 'cell'});
+        // an empty gain shows a dash in the table; the stacked layout hides it instead of giving it a line
+        const gainCell = makeElement('td', {class: gain ? 'points-gain' : 'points-gain points-gain-none', role: 'cell'});
         if (gain) {
             gainCell.appendChild(makeElement('span', {class: gain.up ? 'points-gain-amount points-gain-up' : 'points-gain-amount'}, gain.amount));
             gainCell.appendChild(makeElement('span', {class: 'points-gain-reason'}, gain.label));

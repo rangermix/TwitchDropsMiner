@@ -609,3 +609,18 @@ def test_every_locale_points_to_the_settings_points_tab_for_an_empty_list():
         text = gui["points"]["no_channels"]
         # the list is under Settings > Points, not on the Points tab: name both tabs as the UI shows them
         assert f'{gui["tabs"]["settings"]} > {gui["tabs"]["points"]}' in text, (path.name, text)
+
+
+@needs_node
+def test_an_empty_gain_keeps_its_dash_and_is_marked_for_the_stacked_layout():
+    run_points(r"""
+updatePointsState({paused: false, active: true, channels: [
+    {login: 'one', name: 'One', live: true, balance: 1, last_gain: {points: 5, reason: 'WATCH', at: 'bad'}},
+    {login: 'two', name: 'Two', live: false, balance: null, last_gain: null}]});
+const [one, two] = tableRows();
+assert.ok(!one.children[3].classes.has('points-gain-none'));
+assert.equal(two.children[3].textContent, '-', 'the wide table still shows the dash');
+assert.ok(two.children[3].classes.has('points-gain-none') && two.children[3].attrs.role === 'cell');
+""")
+    stacked = CSS[CSS.index("@media (max-width: 600px)"):]
+    assert ".points-channel-table .points-gain-none { display: none; }" in stacked[:stacked.index("\n}\n")]
