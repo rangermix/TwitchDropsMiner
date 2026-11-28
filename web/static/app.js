@@ -3206,7 +3206,7 @@ function buildChannelOptionsPanel(login, options, onChange) {
     limit.dataset.option = 'points_limit';
     limit.value = Number.isInteger(options.points_limit) ? String(options.points_limit) : '';
     limit.addEventListener('change', onChange);
-    panel.appendChild(labelled('idle-option',
+    panel.appendChild(labelled('idle-option idle-option-limit',
         makeElement('span', {}, t.opt_points_limit || 'Stop staying at this balance (empty: no limit)'), limit));
     return panel;
 }
