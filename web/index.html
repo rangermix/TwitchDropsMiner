@@ -277,7 +277,7 @@
 
         <!-- Points Tab -->
         <div id="points-tab" class="tab-content">
-            <div class="points-container points-page">
+            <div class="points-container">
                 <section class="settings-section points-header">
                     <div class="points-header-text">
                         <h2 data-points-text="title">Channel points</h2>
@@ -291,7 +291,7 @@
                     <p id="points-pause-error" class="help-text" role="alert" hidden></p>
                 </section>
                 <div class="points-grid">
-                    <section class="settings-section points-channels">
+                    <section class="settings-section">
                         <h2 data-points-text="channels_header">Listed channels</h2>
                         <div class="points-table-wrap">
                             <table id="points-table" class="points-table points-channel-table" role="table">
@@ -455,7 +455,7 @@
                     </section>
                 </div>
                 <div id="settings-panel-points" class="settings-panel points-container points-settings" role="tabpanel" aria-labelledby="settings-tab-points" hidden>
-                    <div class="points-settings-main">
+                    <div>
                         <section class="settings-section" id="idle-channels-section">
                             <h2 id="idle-channels-title">Idle watching channels</h2>
                             <p id="idle-channels-help" class="help-text">When nothing can be mined, watch these channels for their watch streak and channel points. Use lowercase Twitch logins, at most 20. With the watch priority List order, this order decides which live channel is watched first. With two channels watched at a time, they are also watched next to drop mining.</p>
@@ -520,7 +520,7 @@
                             <p id="points-setting-watch_slots-error" class="help-text" role="alert" hidden></p>
                         </section>
                     </div>
-                    <div class="points-settings-options">
+                    <div>
                         <section class="settings-section">
                             <h2 data-points-text="actions_header">Raids, moments and chat</h2>
                             <label class="checkbox-label">
@@ -789,7 +789,7 @@
 
         <!-- History Tab -->
         <div id="history-tab" class="tab-content">
-            <div class="settings-tabs history-view-tabs" role="tablist" data-tab-group="history">
+            <div class="settings-tabs history-view-tabs" role="tablist">
                 <button type="button" class="settings-tab-button active" id="history-tab-drops" role="tab" data-history-tab="drops" data-history-key="title" aria-controls="history-panel-drops" aria-selected="true" tabindex="0">Drop History</button>
                 <button type="button" class="settings-tab-button" id="history-tab-points" role="tab" data-history-tab="points" data-points-text="title" aria-controls="history-panel-points" aria-selected="false" tabindex="-1">Channel points</button>
             </div>
