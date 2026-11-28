@@ -1603,6 +1603,9 @@ header h1 {
 .idle-options-panel input[type="number"] { max-width: 160px; }
 /* the checkboxes and the balance limit have long labels: a whole row each */
 .idle-options-panel .checkbox-label, .idle-options-panel > .idle-option:last-child { grid-column: 1 / -1; }
+/* the balance limit sits next to its label when they fit on one line */
+.idle-options-panel > .idle-option:last-child { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 12px; }
+.idle-options-panel > .idle-option:last-child input { width: 140px; }
 .idle-import-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
 .idle-import-row .help-text { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .idle-channel-add-row { display: flex; align-items: center; gap: 8px; max-width: 480px; margin-top: 12px; }
