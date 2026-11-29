@@ -36,6 +36,18 @@
         "no_connection": "Nu se poate conecta la Twitch. Vă rugăm să încercați din nou în {seconds} secunde..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Revendică automat recompensele",
+            "global_help": "Dacă opțiunea este dezactivată, recompensele obținute pot fi revendicate manual pe Twitch. Setările specifice jocurilor și campaniilor se aplică în continuare.",
+            "game": "Mod de revendicare pentru joc",
+            "campaign": "Mod de revendicare pentru campanie",
+            "inherit": "Moștenește ({mode})",
+            "automatic": "Revendică automat",
+            "manual": "Revendică manual",
+            "held": "Disponibilă pentru revendicare pe Twitch",
+            "waiting": "În așteptarea revendicării unei recompense necesare",
+            "save_error": "Setările de revendicare nu au putut fi salvate. Încearcă din nou."
+        },
         "auth": {
             "title": "Parola panoului",
             "help": "Protejează panoul cu o singură parolă. Schimbarea deconectează celelalte sesiuni. Dezactivarea protecției șterge parola.",

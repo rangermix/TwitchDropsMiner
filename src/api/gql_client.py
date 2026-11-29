@@ -13,7 +13,7 @@ from contextvars import ContextVar
 from itertools import chain
 from typing import TYPE_CHECKING, overload
 
-from src.config.constants import GQLOperation, GQLRawQuery
+from src.config.constants import GQLOperation, GQLRawQuery, gql_dispatch_guard
 from src.exceptions import GQLException, GQLServerError, MinerException
 from src.utils import ExponentialBackoff, RateLimiter
 
@@ -114,6 +114,7 @@ class GQLClient:
             isinstance(op, (GQLOperation, GQLRawQuery)) and op.single_attempt
             for op in (ops if isinstance(ops, list) else [ops])
         )
+        check_dispatch = gql_dispatch_guard(ops)
         private = _private_discovery.get() or single_attempt
         if not private:
             gql_logger.debug("GQL Request: %s", ops)
@@ -124,6 +125,8 @@ class GQLClient:
         for delay in backoff:
             async with self._qgl_limiter:
                 auth_state = await self._auth_state.validate()
+                if check_dispatch is not None:
+                    check_dispatch()
                 response_json: JsonType | list[JsonType]
                 if auth_state.browser_active is True:
                     browser = auth_state._twitch._browser
@@ -138,6 +141,7 @@ class GQLClient:
                         "https://gql.twitch.tv/gql",
                         json=ops,
                         single_attempt=single_attempt,
+                        check_dispatch=check_dispatch,
                         headers=auth_state.headers(user_agent=self._client_type.USER_AGENT, gql=True),
                     ) as response:
                         response_json = await response.json()

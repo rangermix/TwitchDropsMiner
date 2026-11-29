@@ -39,6 +39,7 @@ for(const id of ['dark-mode','language','connection-quality','minimum-refresh-in
  if(id==='minimum-refresh-interval')Object.assign(control,{min:'1',max:'1440'});
  body.appendChild(control);
 }
+body.appendChild(Object.assign(new Element('input'),{id:'auto-claim-global',disabled:true,checked:true}));
 function walk(root){return [root,...root.children.flatMap(walk)];}
 const document={body,activeElement:body,createElement:tag=>new Element(tag),
  getElementById:id=>walk(body).find(node=>node.id===id) || null,
@@ -48,6 +49,7 @@ const state={settings:{games_to_watch:['First','Manual']},translations:{gui:{inv
  link_account:'Link account',filters:{linked:'Linked',not_linked:'Not linked',item:'Item'}}}},campaigns:{}};
 const expandedInventoryCampaigns=new Set();let inventoryWatchSavePending=false;let inventoryWatchPendingGame=null;
 const gameWatchWrites={confirmed:null,draft:null,pending:[],tail:Promise.resolve(),revision:0};
+const pendingAutoClaimPatches=[];
 const toasts=[];const requests=[];
 let responder=async()=>({ok:true,json:async()=>({success:true,settings:{games_to_watch:['First','Manual','Cyberpunk 2077']}})});
 async function fetch(url,options){requests.push({url,options});return responder();}
@@ -75,15 +77,120 @@ def run_inventory(body):
     functions = '\n'.join(extract_javascript_function(source, name) for name in (
         'makeElement', 'dropPercent', 'makeDropProgressBar', 'canAddInventoryGame', 'renderInventory', 'applyGameWatchEdit',
         'reconcileGameWatchSettings', 'queueSettingsWrite', 'parseDropNameBlacklist',
-        'applyInventoryViewMode', 'setInventoryViewMode', 'inventoryColumnCount'))
+        'applyInventoryViewMode', 'setInventoryViewMode', 'inventoryColumnCount', 'reportSettingsError',
+        'displayedAutoClaim', 'updateAutoClaimControl', 'acceptAutoClaimSettings', 'makeClaimModeSelect'))
     functions += '\nasync ' + extract_javascript_function(source, 'addInventoryGame')
     functions += '\nasync ' + extract_javascript_function(source, 'saveSettings')
+    functions += '\nasync ' + extract_javascript_function(source, 'saveAutoClaimSettings')
     result = subprocess.run([NODE, '-'], input=HARNESS + '\n' + functions + '\n(async()=>{\nreconcileGameWatchSettings(state.settings);\n' + body
         + '\n})().catch(error=>{console.error(error);process.exit(1)});', text=True, capture_output=True)
     assert result.returncode == 0, result.stderr
 
 
 pytestmark = pytest.mark.skipif(NODE is None, reason='Node.js required for frontend interaction tests')
+
+
+def test_auto_claim_controls_show_inheritance_and_update_other_cards_for_same_game():
+    run_inventory(r"""
+const globalToggle=document.getElementById('auto-claim-global');
+updateAutoClaimControl();assert.equal(globalToggle.checked,true);assert.equal(globalToggle.disabled,true);
+state.settings.auto_claim={enabled:true,games:{},campaigns:{}};
+state.settings.auto_claim_revision=0;
+state.campaigns={one:campaign('one',{game_id:'123'}),two:campaign('two',{game_id:'123'}),
+ three:campaign('three',{game_id:'456',game_name:'Different game'})};
+state.translations.gui.auto_claim={inherit:'Inherited <{mode}>',automatic:'Auto',manual:'Manual'};
+updateAutoClaimControl();renderInventory();
+toggle('one').click();toggle('two').click();toggle('three').click();
+assert.equal(globalToggle.disabled,false);
+const mode=(scope,id)=>document.getElementById(`inventory-claim-mode-${scope}-${id}`);
+const inherited=(scope,id)=>mode(scope,id).children[0].textContent;
+assert.equal(mode('campaigns','one').value,'inherit');assert.equal(inherited('campaigns','one'),'Inherited <Auto>');
+assert.equal(mode('campaigns','one').attrs.title,'Inherited <Auto>');
+assert.equal(mode('games','one').parentElement.attrs.for,mode('games','one').id);
+let policy=structuredClone(state.settings.auto_claim),revision=0;
+responder=async()=>{
+ const patch=JSON.parse(requests.at(-1).options.body).auto_claim;
+ if('enabled' in patch)policy.enabled=patch.enabled;
+ for(const scope of ['games','campaigns'])for(const [id,value] of Object.entries(patch[scope]||{})){
+  if(value===null)delete policy[scope][id];else policy[scope][id]=value;
+ }
+ return {ok:true,json:async()=>({success:true,settings:{auto_claim:structuredClone(policy),auto_claim_revision:++revision}})};
+};
+const changeMode=async(scope,id,value)=>{
+ const select=mode(scope,id);select.focus();select.value=value;await select.events.change();await gameWatchWrites.tail;
+ assert.equal(document.activeElement,mode(scope,id));
+};
+await saveAutoClaimSettings('global',null,false);
+assert.equal(globalToggle.checked,false);assert.equal(inherited('games','one'),'Inherited <Manual>');
+assert.equal(inherited('campaigns','one'),'Inherited <Manual>');
+await changeMode('games','one','automatic');
+assert.equal(mode('games','two').value,'automatic');assert.equal(inherited('campaigns','two'),'Inherited <Auto>');
+assert.equal(mode('games','three').value,'inherit');assert.equal(inherited('campaigns','three'),'Inherited <Manual>');
+await changeMode('campaigns','one','manual');
+assert.equal(mode('campaigns','one').value,'manual');assert.equal(mode('campaigns','two').value,'inherit');
+await changeMode('campaigns','one','inherit');
+assert.equal(mode('campaigns','one').value,'inherit');assert.equal(inherited('campaigns','one'),'Inherited <Auto>');
+assert.deepEqual(requests.map(request=>JSON.parse(request.options.body)),[
+ {auto_claim:{enabled:false}},{auto_claim:{games:{123:true}}},
+ {auto_claim:{campaigns:{one:false}}},{auto_claim:{campaigns:{one:null}}}
+]);
+assert.equal(toasts.length,0);
+""")
+
+
+def test_failed_auto_claim_write_rolls_back_only_its_patch_and_saves_next_edit():
+    run_inventory(r"""
+state.settings.auto_claim={enabled:true,games:{},campaigns:{}};state.settings.auto_claim_revision=0;
+state.translations.gui.auto_claim={save_error:'Claim settings failed'};
+state.campaigns={one:campaign('one',{game_id:'123'})};
+let finish;
+responder=()=>new Promise(resolve=>{finish=resolve;});
+const first=saveAutoClaimSettings('games','123',false);
+const second=saveAutoClaimSettings('campaigns','one',true);
+assert.equal(displayedAutoClaim().games['123'],false);
+assert.equal(displayedAutoClaim().campaigns.one,true);
+await Promise.resolve();assert.equal(requests.length,1);
+responder=async()=>({ok:true,json:async()=>({success:true,settings:{
+ auto_claim:{enabled:true,games:{},campaigns:{one:true}},auto_claim_revision:1,games_to_watch:['Older']}})});
+finish({ok:false});await first;await second;
+assert.equal(Object.hasOwn(displayedAutoClaim().games,'123'),false);
+assert.equal(displayedAutoClaim().campaigns.one,true);
+assert.deepEqual(state.settings.games_to_watch,['First','Manual']);
+assert.deepEqual(toasts,[['Claim settings failed','error']]);
+""")
+
+
+def test_auto_claim_save_reply_cannot_replace_newer_settings_snapshot():
+    run_inventory(r"""
+state.settings.auto_claim={enabled:true,games:{},campaigns:{}};state.settings.auto_claim_revision=0;
+let finish;responder=()=>new Promise(resolve=>{finish=resolve;});
+const saving=saveAutoClaimSettings('global',null,false);await Promise.resolve();
+Object.assign(state.settings,acceptAutoClaimSettings({
+ auto_claim:{enabled:true,games:{123:false},campaigns:{}},auto_claim_revision:2}));
+finish({ok:true,json:async()=>({success:true,settings:{
+ auto_claim:{enabled:false,games:{},campaigns:{}},auto_claim_revision:1}})});
+await saving;
+assert.equal(document.getElementById('auto-claim-global').checked,true);
+assert.deepEqual(state.settings.auto_claim,{enabled:true,games:{123:false},campaigns:{}});
+assert.equal(toasts.length,0);
+""")
+
+
+def test_inventory_labels_held_and_blocked_drops_and_links_only_to_twitch():
+    run_inventory(r"""
+state.translations.gui.auto_claim={held:'<Ready>',waiting:'<Waiting>'};
+const sample=campaign('one',{game_id:'123'});const [drop]=sample.drops;
+sample.drops=[{...drop,id:'earned',claim_held:true},
+ {...drop,id:'after',waiting_for_claim:true},{...drop,id:'claimed',is_claimed:true,claim_held:true}];
+state.campaigns={one:sample};renderInventory();
+const [held]=document.querySelectorAll('.drop-claim-link');
+assert.equal(document.querySelectorAll('.drop-claim-link').length,1);
+assert.equal(held.textContent,'<Ready>');assert.equal(held.attrs.href,'https://www.twitch.tv/drops/inventory');
+assert.equal(held.attrs.rel,'noopener noreferrer');
+assert.equal(document.querySelectorAll('.drop-policy-status')[0].textContent,'<Waiting>');
+toggle('one').click();held.focus();sample.drops[0].claim_held=false;renderInventory();
+assert.equal(document.activeElement,toggle('one'));
+""")
 
 
 def test_shortcut_only_for_linked_unselected_games_and_uses_safe_text():

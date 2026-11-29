@@ -230,12 +230,22 @@ class MessageHandlerService:
                 )
                 return
 
-            drop.update_claim(message["data"]["drop_instance_id"])
-            if not drop.is_claimed and drop.claim_requires_account_link:
-                drop.defer_claim_until_account_link()
+            claim_id = message["data"]["drop_instance_id"]
+            if not drop.is_claimed and (drop.claim_requires_account_link or not drop.auto_claim_enabled):
+                drop.defer_claim(claim_id)
                 return
+            drop.update_claim(claim_id)
             campaign = drop.campaign
-            await drop.claim()
+            claimed = await drop.claim()
+            if not claimed and not drop.auto_claim_enabled:
+                # An inventory refresh may have replaced the model while the claim waited.
+                current = self._twitch._drops.get(drop_id)
+                if (
+                    current is not None and current.campaign.id == campaign.id
+                    and not current.is_claimed and current.claim_id in (None, claim_id)
+                ):
+                    current.defer_claim(claim_id)
+                return
             drop.display()
 
             # About 4-20s after claiming the drop, next drop can be started

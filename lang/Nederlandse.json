@@ -36,6 +36,18 @@
         "no_connection": "Kan geen verbinding maken met Twitch. Probeer het over {seconds} seconden opnieuw..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Beloningen automatisch claimen",
+            "global_help": "Als deze optie uitstaat, kun je verdiende beloningen handmatig claimen op Twitch. Instellingen per game en campagne blijven gelden.",
+            "game": "Claimmodus voor de game",
+            "campaign": "Claimmodus voor de campagne",
+            "inherit": "Bovenliggende instelling ({mode})",
+            "automatic": "Automatisch claimen",
+            "manual": "Handmatig claimen",
+            "held": "Klaar om te claimen op Twitch",
+            "waiting": "Wacht tot een vereiste beloning is geclaimd",
+            "save_error": "De claiminstellingen konden niet worden opgeslagen. Probeer het opnieuw."
+        },
         "auth": {
             "title": "Dashboardwachtwoord",
             "help": "Beveilig het dashboard met één wachtwoord. Wijzigen meldt andere sessies af. Uitschakelen wist het wachtwoord.",

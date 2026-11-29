@@ -100,6 +100,7 @@ class ChannelSelectRequest(BaseModel):
 
 class SettingsUpdate(BaseModel):
     allow_unlinked_campaigns: StrictBool | None = None
+    auto_claim: dict | None = None
     games_to_watch: list[str] | None = None
     drop_name_blacklist: list[str] | None = None
     dark_mode: bool | None = None

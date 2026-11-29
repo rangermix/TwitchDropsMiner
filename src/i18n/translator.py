@@ -579,8 +579,26 @@ class GUIPoints(TypedDict):
     reasons: GUIPointsReasons
 
 
+GUIAutoClaim = TypedDict(
+    "GUIAutoClaim",
+    {
+        "global": str,
+        "global_help": str,
+        "game": str,
+        "campaign": str,
+        "inherit": str,
+        "automatic": str,
+        "manual": str,
+        "held": str,
+        "waiting": str,
+        "save_error": str,
+    },
+)
+
+
 class GUIMessages(TypedDict):
     auth: GUIAuth
+    auto_claim: GUIAutoClaim
     history: GUIHistory
     output: str
     status: GUIStatus

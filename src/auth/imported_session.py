@@ -19,6 +19,7 @@ from src.auth.browser_session import BrowserIdentity, BrowserSession
 from src.auth.server_seed import SDKCookie, ServerSeed
 from src.auth.session_bundle import PrivateSessionFile, SessionBundle, SessionError
 from src.config import GQL_OPERATIONS, ClientType
+from src.config.constants import gql_dispatch_guard
 from src.exceptions import ExitRequest, LoginException
 
 
@@ -496,6 +497,7 @@ class ImportedSession:
     async def gql(self, operations: Any, *, single_attempt: bool = False) -> Any:
         if self._login is None:
             raise SessionError("AUTH")
+        check_dispatch = gql_dispatch_guard(operations)
         batch = isinstance(operations, list)
         pending = list(range(len(operations))) if batch else [0]
         results: list[Any] = [None] * len(pending)
@@ -512,6 +514,8 @@ class ImportedSession:
                 assert self._bundle is not None
                 if self._bundle.expires_at <= self._clock() or self._rejected:
                     continue
+                if check_dispatch is not None:
+                    check_dispatch()
                 body = [operations[index] for index in pending] if batch else operations
                 try:
                     response = await self._transport.request(

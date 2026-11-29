@@ -1156,6 +1156,105 @@ function queueSettingsWrite(settings, appendGame = null) {
     return operation;
 }
 
+const pendingAutoClaimPatches = [];
+
+function displayedAutoClaim() {
+    const policy = state.settings.auto_claim;
+    const displayed = {
+        enabled: policy.enabled,
+        games: Object.assign(Object.create(null), policy.games),
+        campaigns: Object.assign(Object.create(null), policy.campaigns),
+    };
+    for (const patch of pendingAutoClaimPatches) {
+        if (typeof patch.enabled === 'boolean') displayed.enabled = patch.enabled;
+        for (const scope of ['games', 'campaigns']) {
+            for (const [id, value] of Object.entries(patch[scope] || {})) {
+                if (value === null) delete displayed[scope][id];
+                else displayed[scope][id] = value;
+            }
+        }
+    }
+    return displayed;
+}
+
+function updateAutoClaimControl() {
+    const input = document.getElementById('auto-claim-global');
+    if (!input) return;
+    input.disabled = !state.settings.auto_claim;
+    input.checked = input.disabled || displayedAutoClaim().enabled;
+}
+
+function acceptAutoClaimSettings(settings) {
+    const current = state.settings;
+    if (settings.auto_claim && Number.isSafeInteger(settings.auto_claim_revision)
+        && settings.auto_claim_revision >= (current.auto_claim_revision ?? 0)) {
+        return {auto_claim: settings.auto_claim, auto_claim_revision: settings.auto_claim_revision};
+    }
+    return {auto_claim: current.auto_claim, auto_claim_revision: current.auto_claim_revision};
+}
+
+async function saveAutoClaimSettings(scope, id, value) {
+    if (!state.settings.auto_claim) return;
+    const patch = scope === 'global' ? {enabled: value} : {[scope]: {[id]: value}};
+    pendingAutoClaimPatches.push(patch);
+    updateAutoClaimControl();
+    renderInventory();
+
+    const operation = gameWatchWrites.tail.then(async () => {
+        const response = await fetch('/api/settings', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({auto_claim: patch})
+        });
+        if (!response.ok) throw new Error('settings_save_failed');
+        const data = await response.json();
+        const saved = data.settings?.auto_claim;
+        const savedValue = scope === 'global' ? saved?.enabled
+            : saved?.[scope] && Object.hasOwn(saved[scope], id) ? saved[scope][id] : null;
+        if (data.success !== true || !saved || savedValue !== value
+            || !Number.isSafeInteger(data.settings.auto_claim_revision)) {
+            throw new Error('settings_save_failed');
+        }
+        Object.assign(state.settings, acceptAutoClaimSettings(data.settings));
+    });
+    gameWatchWrites.tail = operation.catch(() => {});
+    try {
+        await operation;
+    } catch (_) {
+        reportSettingsError(null, state.translations.gui?.auto_claim?.save_error || 'Could not save claim settings. Try again.');
+    } finally {
+        pendingAutoClaimPatches.splice(pendingAutoClaimPatches.indexOf(patch), 1);
+        updateAutoClaimControl();
+        renderInventory();
+    }
+}
+
+function makeClaimModeSelect(campaign, scope, policy) {
+    const t = state.translations.gui?.auto_claim || {};
+    const isGame = scope === 'games';
+    const id = isGame ? campaign.game_id : campaign.id;
+    const override = Object.hasOwn(policy[scope], id) ? policy[scope][id] : undefined;
+    const gameMode = Object.hasOwn(policy.games, campaign.game_id) ? policy.games[campaign.game_id] : policy.enabled;
+    const inheritedMode = isGame ? policy.enabled : gameMode;
+    const automatic = t.automatic || 'Auto-claim';
+    const manual = t.manual || 'Claim manually';
+    const inherited = (t.inherit || 'Inherit ({mode})').replace('{mode}', () => inheritedMode ? automatic : manual);
+    const name = isGame ? (t.game || 'Game claim mode') : (t.campaign || 'Campaign claim mode');
+    const selectId = `inventory-claim-mode-${scope}-${encodeURIComponent(campaign.id)}`;
+    const select = makeElement('select', {id: selectId, ...(override === undefined ? {title: inherited} : {})});
+    for (const [value, label] of [['inherit', inherited], ['automatic', automatic], ['manual', manual]]) {
+        select.appendChild(makeElement('option', {value}, label));
+    }
+    select.value = override === undefined ? 'inherit' : override ? 'automatic' : 'manual';
+    select.addEventListener('change', () => {
+        const value = select.value === 'inherit' ? null : select.value === 'automatic';
+        saveAutoClaimSettings(scope, id, value);
+    });
+    const label = makeElement('label', {'for': selectId});
+    label.appendChild(makeElement('span', {}, name));
+    label.appendChild(select);
+    return label;
+}
+
 function canAddInventoryGame(campaign) {
     return campaign?.linked === true && typeof campaign.game_name === 'string'
         && campaign.game_name.trim().length > 0
@@ -1198,6 +1297,7 @@ function renderInventory() {
     container.replaceChildren();
 
     const t = state.translations;
+    const claimPolicy = state.settings?.auto_claim && displayedAutoClaim();
     const allCampaigns = Object.values(state.campaigns);
 
     // Apply filters
@@ -1301,6 +1401,15 @@ function renderInventory() {
             }
             if (drop.is_claimed) {
                 dropItem.appendChild(makeElement('div', {}, `✓ ${claimedText}`));
+            } else if (drop.claim_held) {
+                dropItem.appendChild(makeElement('a', {
+                    id: `inventory-held-${encodeURIComponent(campaign.id)}:${encodeURIComponent(drop.id)}`,
+                    href: 'https://www.twitch.tv/drops/inventory', target: '_blank', rel: 'noopener noreferrer',
+                    class: 'drop-claim-link',
+                }, t.gui?.auto_claim?.held || 'Ready to claim on Twitch'));
+            } else if (drop.waiting_for_claim) {
+                dropItem.appendChild(makeElement('div', {class: 'drop-policy-status'},
+                    t.gui?.auto_claim?.waiting || 'Waiting for a prerequisite to be claimed'));
             } else if (policyStatus) {
                 dropItem.appendChild(makeElement('div', { class: 'drop-policy-status' }, policyStatus));
             }
@@ -1387,6 +1496,12 @@ function renderInventory() {
         const content = makeElement('div', { class: 'campaign-content', id: contentId });
         content.hidden = !expanded;
         content.appendChild(campaignInfo);
+        if (claimPolicy && typeof campaign.game_id === 'string') {
+            const modes = makeElement('div', {class: 'campaign-claim-modes'});
+            modes.appendChild(makeClaimModeSelect(campaign, 'games', claimPolicy));
+            modes.appendChild(makeClaimModeSelect(campaign, 'campaigns', claimPolicy));
+            content.appendChild(modes);
+        }
         content.appendChild(dropsEl);
         toggle.addEventListener('click', () => {
             const open = toggle.getAttribute('aria-expanded') !== 'true';
@@ -1404,10 +1519,11 @@ function renderInventory() {
         columns[index % columnCount].appendChild(card);
     });
     if (focusedId) {
-        const prefix = ['inventory-add-', 'inventory-link-', 'inventory-campaign-']
+        const prefix = ['inventory-add-', 'inventory-link-', 'inventory-campaign-',
+            'inventory-claim-mode-games-', 'inventory-claim-mode-campaigns-', 'inventory-held-']
             .find(value => focusedId.startsWith(value));
         const target = document.getElementById(focusedId)
-            || (prefix ? document.getElementById('inventory-toggle-' + focusedId.slice(prefix.length)) : null);
+            || (prefix ? document.getElementById('inventory-toggle-' + focusedId.slice(prefix.length).split(':')[0]) : null);
         target?.focus({ preventScroll: true });
     }
 }
@@ -1506,7 +1622,11 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
         }
     }
     settings = reconcileMiningOptIns(settings, authoritative, changedFields);
+    if (settings.auto_claim || state.settings.auto_claim) {
+        settings = {...settings, ...acceptAutoClaimSettings(settings)};
+    }
     state.settings = reconcileNotificationEvents(settings);
+    if (state.settings.auto_claim) updateAutoClaimControl();
     const allowUnlinked = document.getElementById('allow-unlinked-campaigns');
     if (allowUnlinked && !allowUnlinked.disabled) allowUnlinked.checked = settings.allow_unlinked_campaigns === true;
     const preferFollowed = document.getElementById('prefer-followed-channels');
@@ -3693,6 +3813,11 @@ function applyTranslations(t) {
         const hoursEndLabel = document.getElementById('settings-hours-end-label');
         if (hoursEndLabel && t.gui.settings.mining_hours_end) hoursEndLabel.textContent = t.gui.settings.mining_hours_end + ' ';
 
+        const autoClaimLabel = document.getElementById('auto-claim-global-label');
+        const autoClaimHelp = document.getElementById('auto-claim-global-help');
+        if (autoClaimLabel && t.gui.auto_claim?.global) autoClaimLabel.textContent = t.gui.auto_claim.global;
+        if (autoClaimHelp && t.gui.auto_claim?.global_help) autoClaimHelp.textContent = t.gui.auto_claim.global_help;
+
         const gamesHelp = document.getElementById('settings-games-help');
         if (gamesHelp) gamesHelp.textContent = t.gui.settings.games_help;
 
@@ -4186,6 +4311,8 @@ document.addEventListener('DOMContentLoaded', () => {
     ['mining-hours-always', 'mining-hours-range', 'mining-hours-start', 'mining-hours-end']
         .forEach(id => document.getElementById(id).addEventListener('change', onMiningHoursChange));
     document.getElementById('drop-name-blacklist').addEventListener('change', saveSettings);
+    document.getElementById('auto-claim-global')?.addEventListener('change', event =>
+        saveAutoClaimSettings('global', null, event.target.checked));
     document.getElementById('allow-unlinked-campaigns').addEventListener('change', onUnlinkedMiningChange);
     document.getElementById('prefer-followed-channels').addEventListener('change', onPreferFollowedChange);
     document.getElementById('claim-channel-points').addEventListener('change', onClaimChannelPointsChange);

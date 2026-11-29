@@ -54,7 +54,7 @@ class TestInventoryDropUpdates(unittest.IsolatedAsyncioTestCase):
         campaign = SimpleNamespace(
             id="campaign-1",
             name="Campaign 1",
-            game=SimpleNamespace(name="Game 1", box_art_url="https://example.test/game.jpg"),
+            game=SimpleNamespace(id=1, name="Game 1", box_art_url="https://example.test/game.jpg"),
             campaign_url="https://example.test/campaign",
             link_url="https://example.test/link",
             starts_at=starts_at,
@@ -73,6 +73,8 @@ class TestInventoryDropUpdates(unittest.IsolatedAsyncioTestCase):
             progress=0.97,
             is_claimed=False,
             can_claim=False,
+            claim_held=False,
+            waiting_for_claim=False,
             ignore_reason=None,
             is_mineable=True,
             is_watch_drop=True,
@@ -94,6 +96,7 @@ class TestInventoryDropUpdates(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(0)
 
         campaign_data = manager._campaigns["campaign-1"]
+        assert campaign_data["game_id"] == "1"
         assert campaign_data["claimed_drops"] == 1
         assert campaign_data["total_drops"] == 1
         broadcaster.emit.assert_awaited_once_with(
