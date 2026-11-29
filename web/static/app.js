@@ -3653,7 +3653,7 @@ function applyTranslations(t) {
         for (const [id, parts] of Object.entries(shortcuts)) {
             // the label span only: the button also holds its icon
             const label = document.getElementById(id)?.querySelector('.points-action-label');
-            if (label) label.textContent = parts.join(' › ');
+            if (label) label.textContent = parts.join(' > ');
         }
     }
     if (tabButtons.help && t.gui?.tabs) tabButtons.help.textContent = t.gui.tabs.help;

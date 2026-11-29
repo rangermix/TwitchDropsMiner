@@ -243,6 +243,6 @@ openSubTab('settings','settings','points');
 assert.deepEqual(panels.map(p=>p.hidden),[true,false,true,false]);
 assert.equal(document.activeElement,buttons.settings[1]);
 applyTranslations({gui:{tabs:{settings:'S',points:'P',history:'H',main:'',inventory:'',help:''},points:{title:'T'},settings:{general:{name:'G'}}}});
-assert.equal(labels['points-open-settings'].textContent,'S › P');
-assert.equal(labels['points-open-history'].textContent,'H › T');
+assert.equal(labels['points-open-settings'].textContent,'S > P');
+assert.equal(labels['points-open-history'].textContent,'H > T');
 """)
