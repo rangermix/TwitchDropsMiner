@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from dateutil.parser import isoparse
 
 from src.config.constants import MAX_EXTRA_MINUTES
-from src.exceptions import ExitRequest, LoginException, RequestException
+from src.exceptions import ExitRequest, LoginException, RequestException, RequestInvalid
 from src.models.campaign import DropsCampaign
 from src.models.drop import TimedDrop
 
@@ -149,6 +149,11 @@ class RewardDrop(TimedDrop):
         attempts[self.id] = attempt
         try:
             result = await super()._claim()
+        except RequestInvalid:
+            # The policy stopped this attempt before it reached Twitch.
+            if attempts.get(self.id) is attempt:
+                del attempts[self.id]
+            raise
         except (LoginException, RequestException):
             # The request may already have reached Twitch. Preserve the attempt for reconciliation.
             return False

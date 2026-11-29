@@ -459,6 +459,14 @@ lang/                # Translation JSON files (20 languages)
   claim. A claim-ready websocket event preserves the claim ID and updates completion
   without triggering post-claim polling, history or notifications. A later linked
   inventory can claim the reward within the existing automatic-claim window.
+- Auto-claim defaults on. Resolve the campaign override first, then the game
+  override, then the global setting. An explicit false overrides true. Key
+  overrides by Twitch IDs and remove them when the user selects Inherit.
+  Enforce this policy at the shared claim path and before each network attempt.
+  Preserve Twitch eligibility and the claim window. A held drop stays unclaimed
+  and cannot satisfy a prerequisite. Carry a claim-ready event across an overlapping
+  inventory fetch unless Twitch reports a newer claim state. Other eligible drops
+  keep progressing. History and claim alerts follow confirmed claims and grants.
 - Zero-minute subscription rewards are omitted from Inventory and Wanted Drops Queue;
   individually expired and non-mineable rewards are omitted from the queue without hiding
   upcoming or sequential rewards; successful claims refresh the queue immediately; the

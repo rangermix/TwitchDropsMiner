@@ -34,6 +34,18 @@
         "no_connection": "Nelze se připojit k službe Twitch, zkuste to znovu za {seconds}..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Vyzvedávat odměny automaticky",
+            "global_help": "Když je tato možnost vypnutá, můžeš získané odměny vyzvednout ručně na Twitchi. Nastavení pro jednotlivé hry a kampaně platí i nadále.",
+            "game": "Způsob vyzvedávání pro hru",
+            "campaign": "Způsob vyzvedávání pro kampaň",
+            "inherit": "Převzít nastavení ({mode})",
+            "automatic": "Vyzvedávat automaticky",
+            "manual": "Vyzvedávat ručně",
+            "held": "K vyzvednutí na Twitchi",
+            "waiting": "Nejdřív je třeba vyzvednout požadovanou odměnu",
+            "save_error": "Nastavení vyzvedávání se nepodařilo uložit. Zkus to znovu."
+        },
         "auth": {
             "title": "Heslo ovládacího panelu",
             "help": "Chraňte panel jedním heslem. Změna odhlásí ostatní relace. Vypnutí ochrany smaže heslo.",

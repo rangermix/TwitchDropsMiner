@@ -27,6 +27,8 @@ services operated for other users are outside its support scope.
   reward artwork and live drop progress.
   Starting in v2.6.0, the queue's information button explains which ordering rules apply.
 - Track campaigns and rewards, and ignore drops you do not want.
+- In source builds with this feature, keep the default automatic claiming or
+  [choose when to claim drops yourself](docs/usage.md#choose-when-to-claim-drops).
 - Starting in v2.7.0, track [watch-based Open Reward Campaigns](docs/troubleshooting.md#no-campaigns-or-no-progress)
   and see how many times you have earned a repeat reward.
 - Skip channels while Twitch reports an active ban, including temporary bans.

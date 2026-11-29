@@ -17,7 +17,7 @@ simultaneous viewing can disrupt progress.
 | Main | Login status, the current campaign and drop, wanted rewards, console output, and channels |
 | Inventory | Campaigns and rewards, with status, benefit, and game filters |
 | History | Locally recorded claims, statistics, and CSV export |
-| Settings | Grouped into sub-tabs: **General** (theme, connection, proxy), **Mining** (reward types, mining hours, account-link override, ignored names), **Games** (priorities and reload), **Notifications** (Discord, Telegram), and **Account & Maintenance** (dashboard password, cache, diagnostics, Twitch logout) |
+| Settings | Grouped into sub-tabs: **General** (theme, connection, proxy), **Mining** (reward types, mining hours, auto-claim, account-link override, ignored names), **Games** (priorities and reload), **Notifications** (Discord, Telegram), and **Account & Maintenance** (dashboard password, cache, diagnostics, Twitch logout) |
 | Help | A quick explanation of mining and Telegram setup |
 
 Use Left/Right arrows, Home or End to switch Settings sub-tabs from the tab bar.
@@ -198,6 +198,27 @@ waiting for a link stay visible in Inventory and leave the Wanted Drops Queue. T
 claim them after an inventory refresh reports the link, up to 24 hours after the
 campaign ends. Drops containing only Twitch badges or emotes can be claimed without
 linking.
+
+## Choose when to claim drops
+
+Source builds with these controls automatically claim eligible drops by default.
+
+- **Settings → Mining → Automatically claim rewards** sets the global default.
+- Expand a campaign in **Inventory** and set **Game claim mode** for all of its
+  game's campaigns or **Campaign claim mode** for just that campaign.
+
+A campaign override takes precedence over its game's setting. A game override
+takes precedence over the global setting. Select **Inherit** to clear an override.
+
+With **Claim manually**, TDM can still earn watch progress. Use **Ready to claim on
+Twitch** or open the [Twitch Drops Inventory](https://www.twitch.tv/drops/inventory)
+and claim the drop while Twitch still offers it. Manual mode leaves the claim to you,
+including near expiry. A later drop that requires this reward can progress after
+Twitch reports the claim. Other eligible drops can continue. Re-enabling auto-claim
+lets TDM claim still-eligible drops when it checks inventory again.
+
+Twitch can grant some rewards directly when you reach the watch goal. The auto-claim
+setting controls claim requests sent by TDM.
 
 ## Ignore unwanted reward names
 

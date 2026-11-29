@@ -34,6 +34,18 @@
         "no_connection": "Nie można połączyć się z Twitchem. Spróbuj ponownie za {seconds} s...."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Odbieraj nagrody automatycznie",
+            "global_help": "Po wyłączeniu tej opcji zdobyte nagrody można odebrać ręcznie na Twitchu. Ustawienia poszczególnych gier i kampanii nadal obowiązują.",
+            "game": "Tryb odbierania nagród dla gry",
+            "campaign": "Tryb odbierania nagród dla kampanii",
+            "inherit": "Dziedzicz ({mode})",
+            "automatic": "Odbieraj automatycznie",
+            "manual": "Odbieraj ręcznie",
+            "held": "Do odebrania na Twitchu",
+            "waiting": "Oczekiwanie na odebranie wymaganej nagrody",
+            "save_error": "Nie udało się zapisać ustawień odbierania nagród. Spróbuj ponownie."
+        },
         "auth": {
             "title": "Hasło panelu",
             "help": "Chroń panel jednym hasłem. Zmiana wylogowuje inne sesje. Wyłączenie ochrony usuwa hasło.",

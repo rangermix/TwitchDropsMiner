@@ -34,6 +34,18 @@
         "no_connection": "無法連接到 Twitch，將在 {seconds} 秒後重試…"
     },
     "gui": {
+        "auto_claim": {
+            "global": "自動領取獎勵",
+            "global_help": "關閉後，可在 Twitch 手動領取已獲得的獎勵。遊戲與活動的個別設定仍然優先。",
+            "game": "遊戲的領取方式",
+            "campaign": "活動的領取方式",
+            "inherit": "沿用上層設定（{mode}）",
+            "automatic": "自動領取",
+            "manual": "手動領取",
+            "held": "可在 Twitch 領取",
+            "waiting": "等待領取前置獎勵",
+            "save_error": "無法儲存領取設定，請再試一次。"
+        },
         "auth": {
             "title": "控制台密碼",
             "help": "使用一個密碼保護控制台。修改密碼會登出其他工作階段。關閉保護會清除密碼。",
