@@ -228,7 +228,9 @@ const panels=[{id:'settings-panel-general',hidden:false},{id:'settings-panel-poi
  {id:'history-panel-drops',hidden:false},{id:'history-panel-points',hidden:true}];
 const tabs=['history','settings'].map(n=>({dataset:{tab:n},classList:{add(){},remove(){}},textContent:''}));
 const content=['history','settings'].map(n=>({id:n+'-tab',classList:{add(){calls.push('show '+n)},remove(){}},querySelector:()=>null}));
-const shortcuts={'points-open-settings':{textContent:''},'points-open-history':{textContent:''}};
+const label=()=>({textContent:''});const withLabel=l=>({querySelector:s=>s==='.points-action-label'?l:null});
+const labels={'points-open-settings':label(),'points-open-history':label()};
+const shortcuts=Object.fromEntries(Object.entries(labels).map(([id,l])=>[id,withLabel(l)]));
 const document={
  querySelectorAll:s=>{const m=/^\[data-(\w+)-tab\]$/.exec(s);return m?buttons[m[1]]:s==='.settings-panel'?panels:[]},
  querySelector:s=>{const m=/^\[data-(\w+)-tab="(\w+)"\]$/.exec(s);return s==='[data-tab="history"]'?tabs[0]:s==='[data-tab="settings"]'?tabs[1]:m?buttons[m[1]].find(b=>b.dataset[m[1]+'Tab']===m[2]):null},
@@ -241,6 +243,6 @@ openSubTab('settings','settings','points');
 assert.deepEqual(panels.map(p=>p.hidden),[true,false,true,false]);
 assert.equal(document.activeElement,buttons.settings[1]);
 applyTranslations({gui:{tabs:{settings:'S',points:'P',history:'H',main:'',inventory:'',help:''},points:{title:'T'},settings:{general:{name:'G'}}}});
-assert.equal(shortcuts['points-open-settings'].textContent,'S > P');
-assert.equal(shortcuts['points-open-history'].textContent,'H > T');
+assert.equal(labels['points-open-settings'].textContent,'S › P');
+assert.equal(labels['points-open-history'].textContent,'H › T');
 """)

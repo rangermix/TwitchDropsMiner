@@ -3259,7 +3259,7 @@ body.dark-mode { --points-accent-text: #bf94ff; --points-up-text: var(--success-
 .points-container .settings-section h2 { font-size: 16px; font-weight: 600; line-height: 1.3; margin-bottom: 12px; }
 .points-container .settings-section select,
 .points-container .settings-section input[type="number"] { max-width: 100%; box-sizing: border-box; }
-.points-link-btn:focus-visible,
+.points-action-btn:focus-visible,
 .points-container .settings-section :is(select, input, button):focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
 
 /* Points tab: a compact header, then channels and log side by side on wide screens */
@@ -3270,9 +3270,10 @@ body.dark-mode { --points-accent-text: #bf94ff; --points-up-text: var(--success-
 .points-status::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--text-secondary); vertical-align: 1px; }
 .points-status[data-state="active"]::before { background: var(--success-color); }
 .points-status[data-state="paused"]::before { background: var(--warning-color); }
-.points-shortcuts { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.points-link-btn { min-height: 24px; padding: 2px 0; background: none; border: none; color: var(--points-accent-text); font: inherit; font-size: 14px; cursor: pointer; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; }
-.points-link-btn:hover { text-decoration-color: currentColor; }
+.points-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.points-action-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; touch-action: manipulation; }
+.points-action-btn svg { flex: none; width: 14px; height: 14px; fill: currentColor; color: var(--points-accent-text); }
+.points-action-btn:hover { border-color: var(--accent-color); }
 #points-pause-error { flex-basis: 100%; margin: 0; }
 .points-grid { display: grid; gap: 20px; }
 .points-grid > .settings-section { margin-bottom: 0; min-width: 0; }
@@ -3304,6 +3305,9 @@ body.dark-mode { --points-accent-text: #bf94ff; --points-up-text: var(--success-
 .points-gain-time { margin-left: 8px; white-space: nowrap; }
 /* narrow screens: one stacked block per channel, so names never break inside a word */
 @media (max-width: 600px) {
+    /* phones: one full-width button per line, so no label has to wrap */
+    .points-actions { flex: 1 1 100%; }
+    .points-action-btn { flex: 1 1 100%; }
     .points-channel-table, .points-channel-table tbody { display: block; }
     .points-channel-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .points-channel-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 12px; border-bottom: 1px solid var(--border-color); }

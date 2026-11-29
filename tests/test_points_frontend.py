@@ -102,8 +102,11 @@ def test_idle_settings_sit_in_the_points_settings_panel_not_the_points_tab():
 
 def test_points_tab_has_shortcut_buttons_with_default_labels():
     points = block('<div id="points-tab"', '<!-- Settings Tab -->')
-    assert re.search(r'id="points-open-settings"[^>]*>Settings &gt; Points<', points)
-    assert re.search(r'id="points-open-history"[^>]*>History &gt; Channel points<', points)
+    # an icon, then the label span that applyTranslations fills
+    assert re.search(r'id="points-open-settings"[^>]*><svg [^>]*aria-hidden="true".*?</svg>'
+                     r'<span class="points-action-label">Settings › Points</span>', points)
+    assert re.search(r'id="points-open-history"[^>]*><svg [^>]*aria-hidden="true".*?</svg>'
+                     r'<span class="points-action-label">History › Channel points</span>', points)
 
 
 def test_every_points_option_has_a_control_matching_the_server_keys():

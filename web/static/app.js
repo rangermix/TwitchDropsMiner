@@ -3651,8 +3651,9 @@ function applyTranslations(t) {
         const shortcuts = {'points-open-settings': [t.gui.tabs.settings, t.gui.tabs.points],
             'points-open-history': [t.gui.tabs.history, t.gui.points.title]};
         for (const [id, parts] of Object.entries(shortcuts)) {
-            const button = document.getElementById(id);
-            if (button) button.textContent = parts.join(' > ');
+            // the label span only: the button also holds its icon
+            const label = document.getElementById(id)?.querySelector('.points-action-label');
+            if (label) label.textContent = parts.join(' › ');
         }
     }
     if (tabButtons.help && t.gui?.tabs) tabButtons.help.textContent = t.gui.tabs.help;
