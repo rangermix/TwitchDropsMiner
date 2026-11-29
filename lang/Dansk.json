@@ -36,6 +36,18 @@
         "no_connection": "Kan ikke oprette forbindelse til Twitch, prøver igen om {seconds} sekunder..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Hent belønninger automatisk",
+            "global_help": "Når funktionen er slået fra, kan du hente optjente belønninger manuelt på Twitch. Indstillinger for spil og kampagner gælder stadig.",
+            "game": "Hentning for spillet",
+            "campaign": "Hentning for kampagnen",
+            "inherit": "Følg overordnet indstilling ({mode})",
+            "automatic": "Hent automatisk",
+            "manual": "Hent manuelt",
+            "held": "Klar til at blive hentet på Twitch",
+            "waiting": "Venter på, at en forudgående belønning bliver hentet",
+            "save_error": "Kunne ikke gemme indstillingerne for hentning. Prøv igen."
+        },
         "auth": {
             "title": "Adgangskode til kontrolpanel",
             "help": "Beskyt kontrolpanelet med én adgangskode. Ændring logger andre sessioner ud. Deaktivering sletter adgangskoden.",

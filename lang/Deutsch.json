@@ -36,6 +36,18 @@
         "no_connection": "Keine Verbindung zu Twitch möglich. Erneuter Versuch in {seconds} Sekunden..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Belohnungen automatisch abholen",
+            "global_help": "Wenn diese Option deaktiviert ist, kannst du verdiente Belohnungen manuell auf Twitch abholen. Einstellungen für Spiele und Kampagnen gelten weiterhin.",
+            "game": "Abholmodus für das Spiel",
+            "campaign": "Abholmodus für die Kampagne",
+            "inherit": "Übergeordnete Einstellung ({mode})",
+            "automatic": "Automatisch abholen",
+            "manual": "Manuell abholen",
+            "held": "Auf Twitch abholbereit",
+            "waiting": "Wartet darauf, dass eine vorausgesetzte Belohnung abgeholt wird",
+            "save_error": "Die Einstellungen zum Abholen konnten nicht gespeichert werden. Versuche es erneut."
+        },
         "auth": {
             "title": "Dashboard-Passwort",
             "help": "Schütze das Dashboard mit einem Passwort. Eine Änderung meldet andere Sitzungen ab. Beim Deaktivieren wird das Passwort gelöscht.",

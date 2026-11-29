@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from src.config.reward_priority import RewardPriority
 from src.config.settings import (
+    AutoClaimPolicy,
     IdleChannelSettings,
     InventoryFilterSettings,
     MiningHoursSettings,
@@ -59,6 +60,7 @@ class SettingsManager:
         on_change: Callable[[], None] | None = None,
         on_games_change: Callable[[], None] | None = None,
         on_idle_channels_change: Callable[[], None] | None = None,
+        on_auto_claim_change: Callable[[], None] | None = None,
     ):
         self._broadcaster = broadcaster
         self._settings = settings
@@ -66,6 +68,7 @@ class SettingsManager:
         self._on_change = on_change
         self._on_games_change = on_games_change
         self._on_idle_channels_change = on_idle_channels_change
+        self._on_auto_claim_change = on_auto_claim_change
         self._available_games: list[str] = []
         # Console lines and side effects of applied fields, run only after a successful save.
         self._pending_effects: list[Callable[[], None]] = []
@@ -153,6 +156,9 @@ class SettingsManager:
         requested_hours = settings_data.get("mining_hours")
         if requested_hours is not None:
             requested_hours = MiningHoursSettings.normalize(requested_hours)
+        auto_claim = None
+        if "auto_claim" in settings_data:
+            auto_claim = AutoClaimPolicy.merge(settings_data["auto_claim"], self._settings.auto_claim)
         notification_events = settings_data.get("notification_events")
         if notification_events is not None:
             notification_events = NotificationEventSettings.normalize(
@@ -306,6 +312,12 @@ class SettingsManager:
             self._settings.priority_list_only = requested_priority_list_only
         if requested_reward_priority is not None:
             self._settings.reward_priority = requested_reward_priority
+        auto_claim_changed = auto_claim is not None and auto_claim != self._settings.auto_claim
+        if auto_claim_changed:
+            assert auto_claim is not None
+            self._settings.auto_claim = auto_claim
+            self._settings.auto_claim_revision += 1
+            should_trigger_update = True
         self._settings.discord_webhook_url = new_webhook
         try:
             self._settings.save()
@@ -337,6 +349,8 @@ class SettingsManager:
 
         if should_trigger_update and self._on_change:
             self._on_change()
+        if auto_claim_changed and self._on_auto_claim_change:
+            self._on_auto_claim_change()
 
         return response_settings
 

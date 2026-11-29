@@ -36,6 +36,18 @@
         "no_connection": "Tidak dapat tersambung ke Twitch. Silakan coba lagi dalam {seconds} detik...."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Klaim hadiah secara otomatis",
+            "global_help": "Jika dinonaktifkan, hadiah yang diperoleh dapat diklaim secara manual di Twitch. Pengaturan khusus untuk gim dan kampanye tetap berlaku.",
+            "game": "Mode klaim gim",
+            "campaign": "Mode klaim kampanye",
+            "inherit": "Ikuti pengaturan induk ({mode})",
+            "automatic": "Klaim otomatis",
+            "manual": "Klaim manual",
+            "held": "Siap diklaim di Twitch",
+            "waiting": "Menunggu hadiah prasyarat diklaim",
+            "save_error": "Pengaturan klaim tidak dapat disimpan. Coba lagi."
+        },
         "auth": {
             "title": "Kata sandi dasbor",
             "help": "Lindungi dasbor dengan satu kata sandi. Mengubahnya akan mengeluarkan sesi lain. Menonaktifkan perlindungan menghapus kata sandi.",

@@ -1,3 +1,24 @@
+# Release Notes - v2.8.0
+
+This update introduces powerful new granular control over auto-claiming and significantly improves the stability and reliability of the miner. We’ve hardened the system against crashes and errors to ensure your mining runs smoother than ever.
+
+### ⚙️ Auto-Claim Control
+- **Global & Granular Overrides**: You now have full control over auto-claiming! You can toggle auto-claim settings at the global, game, and specific campaign levels, allowing for a more tailored experience.
+
+### 🛡️ Reliability & Stability
+- **Robust Error Handling**: We’ve implemented "guards" throughout the application. If a specific game lookup fails or settings are misconfigured, the miner will now skip the issue and keep running instead of crashing.
+- **Settings Hardening**: Input fields for connection quality and refresh intervals are now automatically clamped to safe, valid ranges. This prevents accidental invalid entries from breaking your configuration.
+- **Smart Recovery**: If your language settings or drop history files become corrupted or unreadable, the app will now gracefully fall back to defaults or quarantine the bad files rather than stopping the mining process.
+
+### 🐛 Bug Fixes
+- **Drop History Protection**: Fixed an issue where corrupted history files could be overwritten or erased; the app now safely moves problematic files to a `.bad` directory for your review.
+- **Startup Resilience**: The miner will no longer hang or crash if it encounters a missing language file or unexpected directory lookup error during startup.
+- **Exit Request Handling**: Resolved an issue where the miner would ignore shutdown requests if they occurred during a lookup process.
+
+### 📚 Under the Hood
+- **Python 3.12 Support**: We’ve officially updated our development targets to Python 3.12, ensuring better performance and compatibility with modern standards.
+- **Contributor Credits**: A big thank you to **rangermix** and **Rotograph** for their contributions to these new features and stability improvements!
+
 # Release Notes - v2.7.1
 
 This patch fixes embedded Twitch sign-in and makes server-side session verification and renewal use the configured proxy.

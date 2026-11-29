@@ -36,6 +36,18 @@
         "no_connection": "Cannot connect to Twitch, retrying in {seconds} seconds..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Automatically claim rewards",
+            "global_help": "When off, earned rewards can be claimed manually on Twitch. Game and campaign overrides still apply.",
+            "game": "Game claim mode",
+            "campaign": "Campaign claim mode",
+            "inherit": "Inherit ({mode})",
+            "automatic": "Auto-claim",
+            "manual": "Claim manually",
+            "held": "Ready to claim on Twitch",
+            "waiting": "Waiting for a prerequisite to be claimed",
+            "save_error": "Could not save claim settings. Try again."
+        },
         "auth": {
             "title": "Dashboard password",
             "help": "Protect this dashboard with one password. Changing it signs out other sessions. Disabling protection clears the password.",

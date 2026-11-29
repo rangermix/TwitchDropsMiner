@@ -33,8 +33,19 @@ class InventoryFilters(TypedDict):
     show_upcoming: bool
 
 
+class AutoClaimSettings(TypedDict):
+    enabled: bool
+    games: dict[str, bool]
+    campaigns: dict[str, bool]
+
+
+DEFAULT_AUTO_CLAIM: AutoClaimSettings = {"enabled": True, "games": {}, "campaigns": {}}
+
+
 default_settings = {
     "allow_unlinked_campaigns": False,
+    "auto_claim": DEFAULT_AUTO_CLAIM,
+    "auto_claim_revision": 0,
     "connection_quality": 1,
     "dark_mode": False,
     "discord_webhook_url": "",
@@ -96,6 +107,43 @@ default_settings = {
     "telegram_bot_token": "",
     "telegram_chat_id": "",
 }
+
+
+class AutoClaimPolicy:
+    """Resolve persisted claim preferences and apply sparse dashboard updates."""
+
+    @staticmethod
+    def merge(update: Any, current: AutoClaimSettings | None = None) -> AutoClaimSettings:
+        if not isinstance(update, dict) or set(update) - {"enabled", "games", "campaigns"}:
+            raise ValueError("Invalid auto-claim settings")
+        if current is None:
+            current = DEFAULT_AUTO_CLAIM
+        enabled = update.get("enabled", current["enabled"])
+        if not isinstance(enabled, bool):
+            raise ValueError("Invalid auto-claim setting")
+
+        merged: AutoClaimSettings = {"enabled": enabled, "games": {}, "campaigns": {}}
+        for scope in ("games", "campaigns"):
+            overrides = update.get(scope, {})
+            if not isinstance(overrides, dict):
+                raise ValueError("Invalid auto-claim overrides")
+            merged[scope] = current[scope].copy()
+            for identifier, value in overrides.items():
+                if not isinstance(identifier, str) or not identifier.strip():
+                    raise ValueError("Invalid auto-claim override ID")
+                if value is None:
+                    merged[scope].pop(identifier, None)
+                elif isinstance(value, bool):
+                    merged[scope][identifier] = value
+                else:
+                    raise ValueError("Invalid auto-claim override")
+        return merged
+
+    @staticmethod
+    def enabled_for(settings: AutoClaimSettings, game_id: int, campaign_id: str) -> bool:
+        return settings["campaigns"].get(
+            campaign_id, settings["games"].get(str(game_id), settings["enabled"])
+        )
 
 
 class MiningHoursSettings:
@@ -237,6 +285,8 @@ class InventoryFilterSettings:
 @dataclass
 class Settings:
     allow_unlinked_campaigns: bool
+    auto_claim: AutoClaimSettings
+    auto_claim_revision: int
     connection_quality: int
     dark_mode: bool
     discord_webhook_url: str
@@ -301,6 +351,7 @@ class Settings:
         if not isinstance(settings.get("share_watch_streaks", False), bool):
             logger.warning("Ignoring invalid share_watch_streaks in settings; using the default (off)")
         PointsSettings.salvage(settings)
+        auto_claim = AutoClaimPolicy.merge(settings.pop("auto_claim", {}))
         # Early builds stored a single release version. Preserve their announce-once behavior.
         last_notified = settings.pop("last_notified_release", None)
         if isinstance(last_notified, str) and "last_notified_releases" not in settings:
@@ -320,6 +371,8 @@ class Settings:
                 logger.warning("Out-of-range %s in settings.json. Using %d.", key, clamped)
                 settings[key] = clamped
         merge_json(settings, default_settings)
+        # Generic merging removes unknown dictionary keys, including Twitch IDs.
+        settings["auto_claim"] = auto_claim
         settings.pop("allow_helper_connection", None)
         for key, value in settings.items():
             if value is URL:
