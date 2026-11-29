@@ -34,6 +34,18 @@
         "no_connection": "Impossible de se connecter à Twitch. Veuillez réessayer dans {seconds} secondes..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Récupérer automatiquement les récompenses",
+            "global_help": "Lorsque cette option est désactivée, vous pouvez récupérer les récompenses obtenues manuellement sur Twitch. Les réglages propres aux jeux et aux campagnes restent prioritaires.",
+            "game": "Mode de récupération du jeu",
+            "campaign": "Mode de récupération de la campagne",
+            "inherit": "Hériter ({mode})",
+            "automatic": "Récupérer automatiquement",
+            "manual": "Récupérer manuellement",
+            "held": "Récompense à récupérer sur Twitch",
+            "waiting": "En attente de la récupération d’une récompense requise",
+            "save_error": "Impossible d’enregistrer les réglages de récupération. Réessayez."
+        },
         "auth": {
             "title": "Mot de passe du tableau de bord",
             "help": "Protégez le tableau de bord avec un mot de passe. Le modifier déconnecte les autres sessions. Désactiver la protection efface le mot de passe.",

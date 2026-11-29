@@ -34,6 +34,18 @@
         "no_connection": "Impossibile connettersi a Twitch, riprovo tra {seconds} secondi..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Riscatta automaticamente le ricompense",
+            "global_help": "Se disattivi questa opzione, puoi riscattare manualmente su Twitch le ricompense ottenute. Le impostazioni per i singoli giochi e le singole campagne continuano ad applicarsi.",
+            "game": "Modalità di riscatto del gioco",
+            "campaign": "Modalità di riscatto della campagna",
+            "inherit": "Eredita ({mode})",
+            "automatic": "Riscatta automaticamente",
+            "manual": "Riscatta manualmente",
+            "held": "Ricompensa da riscattare su Twitch",
+            "waiting": "In attesa del riscatto di una ricompensa necessaria",
+            "save_error": "Impossibile salvare le impostazioni di riscatto. Riprova."
+        },
         "auth": {
             "title": "Password della dashboard",
             "help": "Proteggi la dashboard con una password. Modificarla disconnette le altre sessioni. Disattivare la protezione elimina la password.",

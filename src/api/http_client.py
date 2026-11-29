@@ -146,6 +146,7 @@ class HTTPClient:
         *,
         invalidate_after: datetime | None = None,
         single_attempt: bool = False,
+        check_dispatch: abc.Callable[[], None] | None = None,
         **kwargs,
     ) -> abc.AsyncIterator[aiohttp.ClientResponse]:
         """
@@ -159,6 +160,8 @@ class HTTPClient:
             Request URL
         invalidate_after : datetime | None, optional
             Datetime after which the request should not be retried
+        check_dispatch : callable, optional
+            Recheck whether to send the request after acquiring the session and before each attempt
         **kwargs
             Additional arguments passed to aiohttp.ClientSession.request
 
@@ -200,6 +203,8 @@ class HTTPClient:
             ):
                 raise RequestInvalid()
 
+            if check_dispatch is not None:
+                check_dispatch()
             try:
                 response: aiohttp.ClientResponse | None = None
                 response = await session.request(method, url, **kwargs)

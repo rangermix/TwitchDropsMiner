@@ -34,6 +34,18 @@
         "no_connection": "Sem conexão com a TWITCH, reconectando em {seconds} segundos..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Resgatar recompensas automaticamente",
+            "global_help": "Quando esta opção está desativada, você pode resgatar manualmente na Twitch as recompensas que ganhou. As configurações específicas de jogos e campanhas continuam valendo.",
+            "game": "Modo de resgate do jogo",
+            "campaign": "Modo de resgate da campanha",
+            "inherit": "Herdar ({mode})",
+            "automatic": "Resgatar automaticamente",
+            "manual": "Resgatar manualmente",
+            "held": "Disponível para resgate na Twitch",
+            "waiting": "Aguardando o resgate de uma recompensa necessária",
+            "save_error": "Não foi possível salvar as configurações de resgate. Tente novamente."
+        },
         "auth": {
             "title": "Palavra-passe do painel",
             "help": "Proteja o painel com uma palavra-passe. Alterá-la termina as outras sessões. Desativar a proteção apaga a palavra-passe.",
