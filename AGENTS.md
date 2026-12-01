@@ -664,7 +664,9 @@ progress to an ignored drop while the miner intentionally targets another reward
   only its address in the browser arguments. Supply Basic credentials over the owned
   browser control channel only for challenges from that proxy. Keep credentials out
   of process arguments, diagnostics and the interactive browser. The embedded
-  sign-in browser and desktop helper follow their own network routes.
+  sign-in browser and desktop helper follow their own network routes. A rejected
+  setting (such as SOCKS) raises `CONFIG` with reason `proxy`, and the dashboard's
+  proxy Verify rejects the same URLs through `BrowserProxy.from_setting`.
 - On POSIX, `OwnedChromium` (renewal/SDK issuance, run as root) uses
   `--remote-debugging-pipe` and never opens a DevTools TCP port: CDP has no
   authentication, and the `tdm-browser` login UID shares loopback. A small exec

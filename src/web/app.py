@@ -304,6 +304,18 @@ async def verify_proxy(request: ProxyVerifyRequest):
             return {"success": False, "message": "Re-enter the proxy password"}
     if not proxy_url:
         return {"success": False, "message": "Proxy URL is empty"}
+    # Report a URL that server renewal rejects (e.g. SOCKS) instead of testing it.
+    from src.auth.server_renewal import BrowserProxy
+    from src.auth.session_bundle import SessionError
+
+    try:
+        BrowserProxy.from_setting(proxy_url)
+    except SessionError:
+        return {
+            "success": False,
+            "message": "Use one http:// or https:// proxy URL (host and optional port, no path); "
+            "percent-encode special characters in the user name and password",
+        }
 
     try:
         start_time = time.time()

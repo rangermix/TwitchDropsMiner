@@ -93,7 +93,7 @@ class BrowserProxy:
                 raise ValueError
             return cls(str(url.origin()), url.user, url.password or "")
         except (ValueError, UnicodeError):
-            raise SessionError("CONFIG") from None
+            raise SessionError("CONFIG", reason="proxy") from None
 
 
 class OwnedChromium:

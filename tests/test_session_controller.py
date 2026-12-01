@@ -3,11 +3,12 @@
 import asyncio
 import json
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from src.auth.imported_session import ImportedSession, SessionTransport
+from src.auth.server_renewal import SDKIssuer
 from src.auth.server_seed import SDKCookie, ServerSeed
 from src.auth.session_bundle import SessionBundle, SessionError
 from src.auth.session_controller import SessionController
@@ -302,3 +303,46 @@ async def test_headless_fallback_labels_only_issued_integrity_rejection(controll
     assert (diagnostic.code, diagnostic.stage, diagnostic.operation) == ("CATALOG", stage, "Campaigns")
     expected = "headless_fallback" if headless and stage != "captured_validation" else "integrity"
     assert diagnostic.reason == expected
+
+
+def logged_diagnostics(caplog):
+    return [json.loads(record.getMessage().split("SESSION_DIAGNOSTIC ", 1)[1])
+            for record in caplog.records if record.getMessage().startswith("SESSION_DIAGNOSTIC ")]
+
+
+def socks_issuer(clock):
+    # A SOCKS setting must fail before any browser launch, on every issuance path.
+    return SDKIssuer(MagicMock(), clock=lambda: clock[0], proxy=lambda: "socks5://proxy.test:1080")
+
+
+@pytest.mark.asyncio
+async def test_rejected_proxy_reports_reason_at_renewal(controller, caplog):
+    control, session, clock, _ = controller
+    await control.accept(seed(), authorized=lambda: True)
+    issuer = socks_issuer(clock)
+    renewal = SessionController(session, issuer=issuer, clock=lambda: clock[0])
+
+    with pytest.raises(SessionError) as failure:
+        await renewal.renew_once()
+
+    assert failure.value.code == "CONFIG"
+    logged = logged_diagnostics(caplog)[-1]
+    assert (logged["code"], logged["stage"], logged["reason"]) == ("CONFIG", "renewal_issuance", "proxy")
+    issuer.browser.start.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sign_in", ["token", "capture"])
+async def test_rejected_proxy_reports_reason_at_sign_in(controller, caplog, sign_in):
+    _, session, clock, _ = controller
+    issuer = socks_issuer(clock)
+    control = SessionController(session, issuer=issuer, clock=lambda: clock[0])
+
+    with pytest.raises(SessionError) as failure:
+        await (control.accept_token("oauth-42", authorized=lambda: True) if sign_in == "token"
+               else control.accept(seed(), authorized=lambda: True))
+
+    assert failure.value.code == "CONFIG"
+    logged = logged_diagnostics(caplog)[-1]
+    assert (logged["code"], logged["stage"], logged["reason"]) == ("CONFIG", "server_issuance", "proxy")
+    issuer.browser.start.assert_not_called()

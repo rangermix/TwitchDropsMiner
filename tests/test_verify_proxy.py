@@ -7,6 +7,12 @@ from aiohttp import ClientTimeout
 from src.web.app import ProxyVerifyRequest, verify_proxy
 
 
+UNSUPPORTED_PROXY = (
+    "Use one http:// or https:// proxy URL (host and optional port, no path); "
+    "percent-encode special characters in the user name and password"
+)
+
+
 class MockResponseContext:
     def __init__(self, response_or_exc):
         self.response_or_exc = response_or_exc
@@ -93,6 +99,14 @@ class TestVerifyProxy(unittest.TestCase):
         result = asyncio.run(verify_proxy(request))
         self.assertFalse(result["success"])
         self.assertEqual(result["message"], "Proxy URL is empty")
+
+    def test_verify_proxy_rejects_url_renewal_cannot_use(self):
+        # Verify must not report success for a URL that server renewal rejects.
+        for proxy in ("socks5://proxy.test:1080", "http://proxy.test:8080/path"):
+            with self.subTest(proxy=proxy):
+                result = asyncio.run(verify_proxy(ProxyVerifyRequest(proxy=proxy)))
+                self.assertEqual(result, {"success": False, "message": UNSUPPORTED_PROXY})
+        self.mock_session_cls.assert_not_called()
 
 
 if __name__ == "__main__":

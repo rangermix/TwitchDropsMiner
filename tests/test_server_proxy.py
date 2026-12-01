@@ -41,6 +41,9 @@ def test_proxy_parses_single_endpoint_and_redacts_credentials(setting, origin, u
 @pytest.mark.parametrize("setting", [
     "proxy.test:8080",
     "socks5://proxy.test:1080",
+    "socks4://proxy.test:1080",
+    "socks5h://proxy.test:1080",
+    PROXY_SETTING.replace("https://", "socks5://"),
     "http://",
     "http://proxy.test:65536",
     "http://proxy.test/path",
@@ -56,6 +59,7 @@ def test_malformed_proxy_setting_fails_closed_without_echoing_url(setting):
         BrowserProxy.from_setting(setting)
 
     assert raised.value.code == "CONFIG"
+    assert raised.value.diagnostic.reason == "proxy"
     error = "".join(format_exception(raised.value))
     assert setting not in error
     for secret in ("synthetic%40user", "synthetic%3Apass", PROXY_USER, PROXY_PASSWORD):

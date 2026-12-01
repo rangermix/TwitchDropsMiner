@@ -266,6 +266,13 @@ proxy requires Basic authentication, include the username and password in the UR
 TDM supplies these credentials only when that proxy requests authentication. Use a
 proxy you trust. New settings apply the next time the server browser starts.
 
+SOCKS proxy URLs (`socks5://` and similar) are not supported, and **Verify** rejects
+them. With Xray, v2rayN or a similar client, enter its HTTP or mixed inbound as an
+`http://` URL. TDM sends its own Twitch requests for a `socks5://` URL to that
+address as an HTTP proxy, so on a mixed inbound only the scheme needs to change.
+TDM's own Twitch requests (mining, websocket) do not read the `HTTP_PROXY` or
+`HTTPS_PROXY` environment variables; set the proxy under **Settings → General**.
+
 The embedded sign-in browser follows the container’s network. The desktop helper
 signs in using its computer’s network. Keep the sign-in and miner routes to Twitch
 consistent.
