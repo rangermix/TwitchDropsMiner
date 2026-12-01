@@ -62,8 +62,15 @@ class ChatPresence:
             self._refused = None
 
     def follow(self, channel: Channel | None) -> None:
-        """Sit in channel's chat (None: leave the current one)."""
-        if channel is not None and channel is self._channel and self._task is not None and not self._task.done():
+        """Sit in channel's chat (None: leave the current one).
+
+        A channel reload builds new Channel objects, so the same id keeps the connection and adopts the newer object.
+        """
+        if (
+            channel is not None and self._channel is not None and channel.id == self._channel.id
+            and self._task is not None and not self._task.done()
+        ):
+            self._channel = channel
             return
         self.leave()
         if channel is not None:
@@ -90,7 +97,8 @@ class ChatPresence:
             self._twitch.gui.points.log("chat_left", channel=channel.name)
 
     def _wanted(self, channel: Channel) -> bool:
-        return channel is self._service.watched and self._service.may_act(channel, "join_chat")
+        watched = self._service.watched
+        return watched is not None and watched.id == channel.id and self._service.may_act(watched, "join_chat")
 
     @task_wrapper
     async def _run(self, channel: Channel) -> None:

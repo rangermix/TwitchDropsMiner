@@ -1652,7 +1652,10 @@ live in `gui.points`, translated in every locale.
   WIN/LOSE/REFUND, kept until an auth change) go to the points log while the user topic
   is subscribed.
 - Chat presence (`ChatPresence`, `src/services/chat_presence.py`, `join_chat`): the tick
-  calls `follow(watched)` when `may_act(watched, "join_chat")`, else `follow(None)`. One
+  calls `follow(watched)` when `may_act(watched, "join_chat")`, else `follow(None)`;
+  `follow()` and `_wanted()` match the channel by `id`, so a re-tracked Channel object
+  of the same channel keeps the connection (follow adopts the newer object), and a tick
+  that raises while `watched` is None calls `follow(None)`. One
   aiohttp websocket to `wss://irc-ws.chat.twitch.tv:443` sends only `PASS oauth:<token>`,
   `NICK <login>`, `JOIN #<channel>` and `PONG`; the login comes from one
   `currentUser { login }` read per account and must match `[a-z0-9_]{1,25}`. It leaves on

@@ -12,6 +12,7 @@ import aiohttp
 import pytest
 
 import src.services.chat_presence as chat_mod
+import src.services.idle_watch as idle_mod
 import src.services.points_common as points_common
 import src.services.predictions as pred_mod
 from src.api.gql_client import GQLClient
@@ -1165,6 +1166,56 @@ async def test_chat_follow_leaves_on_switch_and_stop():
     chat.follow(None)
     await settle()
     assert chat._task is None and session.ws_connect.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_chat_keeps_the_connection_for_a_retracked_channel_object():
+    # a channel reload builds new Channel objects: the same id is the same chat
+    hold = asyncio.Event()
+
+    class HeldChat(FakeChat):
+        async def receive(self, timeout=None):
+            if self.messages:
+                return self.messages.pop(0)
+            await hold.wait()
+            return CLOSED
+
+    svc, tw, a, _, session, chat = chat_setup([HeldChat([text(WELCOME)]), HeldChat([])])
+    chat.follow(a)
+    await settle()
+    first = chat._task
+    a2 = chan(1, "a")
+    svc.watched = a2
+    chat.follow(a2)
+    await settle()
+    assert chat._task is first and not first.done()
+    assert chat._channel is a2
+    assert chat._wanted(a) and chat._wanted(a2)
+    assert session.ws_connect.call_count == 1 and logged(tw) == ["chat_joined"]
+    chat.leave()
+    await settle()
+
+
+@pytest.mark.asyncio
+async def test_failing_tick_without_a_pick_leaves_the_chat(monkeypatch):
+    svc, tw, *_ = setup()
+    svc.watched = None
+    svc._chat = MagicMock()
+    ticks = 0
+
+    async def failing_tick():
+        nonlocal ticks
+        ticks += 1
+        if ticks > 1:
+            raise asyncio.CancelledError
+        raise RuntimeError("bad tick")
+
+    monkeypatch.setattr(svc, "_tick", failing_tick)
+    monkeypatch.setattr(svc, "allowed", lambda: True)
+    monkeypatch.setattr(idle_mod, "IDLE_TICK_SECONDS", 0)
+    with pytest.raises(asyncio.CancelledError):
+        await svc._loop()
+    svc._chat.follow.assert_called_with(None)
 
 
 @pytest.mark.asyncio

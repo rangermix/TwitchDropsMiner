@@ -556,6 +556,9 @@ class IdleWatchService:
             except Exception:
                 # one bad tick must not end idle watching; CancelledError still propagates
                 logger.exception("Idle watching step failed, retrying")
+                if self.watched is None:
+                    # a chat kept through a reload must not outlive a pick that never comes
+                    self._chat.follow(None)
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), IDLE_TICK_SECONDS)
 
