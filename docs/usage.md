@@ -486,8 +486,8 @@ Twitch credits points and drops for two watches at a time is unknown.
     the points already on the chosen outcome; a capped stake below 10 points skips the
     bet. Predictions pay out the whole pool to the winners with no house edge, so no
     strategy has a built-in gain, and a bet lowers its own payout: with the outcome
-    priced by its share of the points, the expected loss per bet is roughly the stake
-    times its share of that outcome's pool. The cap keeps that share small in small
+    priced by its share of the points, the expected loss per bet is at most the stake
+    times its share of that outcome's pool (less for a favourite). The cap keeps that share small in small
     pools; it does not make betting profitable. With `after_open` timing the pool is
     still small when the bet is due, so the cap skips most bets; 0 turns it off. The
     History tab's Prediction row shows what bets won or lost per channel.

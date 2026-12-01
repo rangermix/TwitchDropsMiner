@@ -108,7 +108,8 @@ class Predictions:
     Events come from the `predictions-channel-v1` topic; `predictions-user-v1` reports bets the account
     made (`prediction-made`, also from a browser: no bet from TDM then) and the results of TDM's bets.
     An event is handled once: when its timer fires while the loop runs, when it ends (not ACTIVE), or when
-    the account bet on it. A timer that fires while the loop is down (a reload) leaves the event open. An update without a usable window is skipped, not handled (logged once, and only while
+    the account bet on it. A timer that fires while the loop is down (a reload) leaves the event open.
+    An update without a usable window is skipped, not handled (logged once, and only while
     predictions may act). Every check runs again when the timer fires: the loop runs, points are not
     paused, mining time, the channel is listed, live and not one drops can use, predictions are on,
     the event is still ACTIVE and not bet on, and 10 <= amount <= min(prediction_max_points, balance).
@@ -169,12 +170,13 @@ class Predictions:
         event_id = event.get("id") if isinstance(event, dict) else None
         if not isinstance(event, dict) or not isinstance(event_id, str) or not event_id:
             return
+        if event.get("status") != "ACTIVE":
+            # locked, resolved or canceled: no bet any more, also not after a late ACTIVE; checked before
+            # listed(), which is None for a moment after a channel reload
+            self._handle(event_id)
+            return
         channel = self._service.listed(str(channel_id))
         if channel is None:
-            return
-        if event.get("status") != "ACTIVE":
-            # locked, resolved or canceled: no bet any more, also not after a late ACTIVE
-            self._handle(event_id)
             return
         if not self._service.active or event_id in self._handled:
             return
@@ -239,10 +241,11 @@ class Predictions:
         self._timers.pop(event_id, None)
         if not self._service.active:
             # due while the loop is down for a reload: the event stays open, so its next update arms it again
+            logger.info("Bet on prediction %s waits: idle watching is reloading", event_id)
             return
         await self.bet(event_id)
 
-    def _refusal(self, channel: Channel, event: JsonType) -> tuple[str, int, int, float | None] | str:
+    def _refusal(self, channel: Channel, event: JsonType) -> tuple[str, int, int, float] | str:
         """(outcome id, outcome index, amount, odds after the stake) of the bet to place, or why there is none."""
         tw = self._twitch
         if not self._service.may_act(channel, "predictions_enabled"):
@@ -273,16 +276,14 @@ class Predictions:
             return "no outcome id"
         if st.prediction_max_pool_percent:
             # a stake large against the outcome's pool lowers its own payout the most (see docs/usage.md)
-            amount = min(amount, PredictionStrategy._count(outcomes[index], "total_points") * st.prediction_max_pool_percent // 100)
+            cap = PredictionStrategy._count(outcomes[index], "total_points") * st.prediction_max_pool_percent // 100
+            amount = min(amount, cap)
             if amount < MIN_BET:
                 return "stake above the pool share"
         odds = PredictionStrategy.odds(outcomes, index, amount)
-        if st.prediction_min_odds > 1.0:
-            if odds is None:
-                # defensive: a stake of at least MIN_BET always gives odds
-                return "odds unknown"
-            if odds < st.prediction_min_odds:
-                return "odds below minimum"
+        assert odds is not None  # a stake of at least MIN_BET always gives odds
+        if st.prediction_min_odds > 1.0 and odds < st.prediction_min_odds:
+            return "odds below minimum"
         return outcome_id, index, amount, odds
 
     async def bet(self, event_id: str) -> None:
@@ -328,7 +329,7 @@ class Predictions:
             # odds after the stake and the pool before it, so the server log alone shows what each bet risked
             logger.info(
                 "Bet %d points on %s at odds %.2f (pool %d)",
-                amount, channel.name, odds if odds is not None else math.nan, PredictionStrategy.pool(event["outcomes"]),
+                amount, channel.name, odds, PredictionStrategy.pool(event["outcomes"]),
             )
             self._twitch.gui.points.log("bet_placed", points=amount, outcome=outcome, channel=channel.name, title=title)
             return

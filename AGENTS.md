@@ -1403,8 +1403,11 @@ live in `gui.points`, translated in every locale.
   `stop()`, which ends them; so do `stop_all()` (auth change) and
   `set_points_paused(True)` while the loop is down. Known limits: kept events have no
   time bound while a reload state hangs (network down), and between CHANNELS_CLEANUP
-  and the first `track()` `listed()` is None, so a LOCKED update can be missed and a
-  kept timer can send a bet Twitch refuses (`bet_failed`, no points spent). A pause in those states keeps the side pick (`_side_pick`); the
+  and the first `track()` `listed()` is None (a LOCKED update still ends the event, its
+  status is checked first), so a kept timer can send a bet Twitch refuses (`bet_failed`, no points spent). Side mode next
+  to drop mining still leaves the chat once per reload, at CHANNELS_FETCH (no change from
+  before; the full stop there is for the topic room). A pause in those states keeps the
+  side pick (`_side_pick`); the
   resumed loop continues that watch (also on a re-created object with the same channel
   id) without a start line, claim reset or points read. With 2 slots, CHANNELS_FETCH
   keeps at most `drop_channel_room()` drop channels: `(MAX_TOPICS -
@@ -1594,7 +1597,9 @@ live in `gui.points`, translated in every locale.
   so the next state has the room; not with `keep_events=True`, see the reload above) and
   the end of a `_run` that ended by itself call `_end_events()`, which removes them all,
   cancels open bet timers and leaves the chat. A bet timer that fires while the loop is
-  down returns without using the event up, so its next update arms it again. New topics never take the slots of the stream topics of listed logins not tracked
+  down returns without using the event up (logged `Bet on prediction <id> waits`), so its
+  next update arms it again. New topics never take the slots of the stream topics of
+  listed logins not tracked
   yet (`_room()`); topics that do not fit, or a pool `MinerException`, log
   `points.log.topic_limit` once until all fit again.
 - Every event action re-checks at send time with `may_act(channel, setting)`: loop
@@ -1642,12 +1647,12 @@ live in `gui.points`, translated in every locale.
   than two outcomes"), the outcome id ("no outcome id"), `prediction_max_pool_percent`
   (0 is off; otherwise the stake becomes at most the chosen outcome's `total_points` *
   percent // 100, and below `MIN_BET` it is "stake above the pool share"; the uncapped
-  "stake below 10 points" check stays before the outcome checks) and `prediction_min_odds` (`PredictionStrategy.odds(outcomes, index,
-  stake)` = (all points + stake) over (the chosen outcome's points + stake), with the
-  stake about to be sent, so the bet's own effect on its payout counts; with a minimum
-  above 1.0 the odds must be at least the minimum: "odds below minimum"; "odds unknown"
-  stays as a defensive branch that a stake of at least `MIN_BET` cannot reach; 1.0 never
-  blocks). `bet()` logs `Bet <points> points on <channel> at odds <x.xx> (pool <points
+  "stake below 10 points" check stays before the outcome checks) and
+  `prediction_min_odds` (`PredictionStrategy.odds(outcomes, index, stake)` = (all points
+  + stake) over (the chosen outcome's points + stake), with the stake about to be sent,
+  so the bet's own effect on its payout counts; a stake of at least `MIN_BET` always
+  gives odds; with a minimum above 1.0 the odds must be at least the minimum: "odds below
+  minimum"; 1.0 never blocks). `bet()` logs `Bet <points> points on <channel> at odds <x.xx> (pool <points
   before the stake>)` and `process_result()` logs `Prediction on <channel> ended: <WIN|LOSE|REFUND>
   (stake <n>, won <n>)` (won 0 unless WIN), so the server log alone gives each bet's
   net. Bad counts count as 0. `prediction_min_odds` is the only float option, stored as a float rounded to 2
