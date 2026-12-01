@@ -39,7 +39,7 @@ from src.models.channel import Channel
 from src.models.reward_campaign import RewardCampaign
 from src.services.channel_service import ChannelService
 from src.services.game_order import TemporaryGameOrder
-from src.services.idle_watch import IdleWatchService
+from src.services.idle_watch import KEEP_EVENTS_STATES, IdleWatchService
 from src.services.inventory_service import REWARD_ERRORS, InventoryService
 from src.services.maintenance import MaintenanceService
 from src.services.message_handlers import MessageHandlerService
@@ -344,9 +344,11 @@ class Twitch:
             self._state = state
             self._idle_watch_allowed = idle_watch and state is State.IDLE
             if not self._idle_watch_allowed:
+                # the short reload states keep the loop's events and chat (see KEEP_EVENTS_STATES)
+                keep = state in KEEP_EVENTS_STATES
                 if not (self.idle_watch.active and self.idle_watch.mode == "side"):
                     was_idle_watching = self.idle_watch.active
-                    self.idle_watch.stop()
+                    self.idle_watch.stop(keep_events=keep)
                     # The stopped loop leaves its idle channel watched; CHANNELS_FETCH would carry it
                     # as a drop candidate. A channel drops can use stays (the loop's own handover).
                     if (
@@ -355,16 +357,19 @@ class Twitch:
                         and not self.can_watch(watching)
                     ):
                         self.stop_watching()
-                self._side_watch_step()
+                # INVENTORY_FETCH never starts side mode, it only keeps one: GAMES_UPDATE pauses side
+                # mode seconds later, so a start would only churn the watch, the points read and the chat
+                if state is not State.INVENTORY_FETCH or self.idle_watch.active:
+                    self._side_watch_step(keep_events=keep)
         self._state_change.set()
 
-    def _side_watch_step(self) -> None:
+    def _side_watch_step(self, *, keep_events: bool = False) -> None:
         """Run idle watching in side mode next to drop mining while it may run (watch_slots 2), else stop side mode."""
         idle = self.idle_watch
         if self._state is not State.EXIT and not self._idle_watch_allowed and idle.side_allowed():
             idle.enter(side=True)
         elif idle.active and idle.mode == "side":
-            idle.stop()
+            idle.stop(keep_events=keep_events)
 
     def idle_channels_changed(self) -> None:
         """Re-run the IDLE step for an edited idle option or the points pause; drop mining needs no games update."""

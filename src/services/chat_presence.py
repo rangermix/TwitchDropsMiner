@@ -39,7 +39,8 @@ class ChatPresence:
     """One IRC websocket in the chat of the idle-watched channel (setting `join_chat`).
 
     It sends PASS (the session's access token), NICK (the account's login), JOIN and PONG only. It
-    leaves on a switch, when the loop stops or pauses, and reconnects with a backoff of at most
+    leaves on a switch, when the loop stops or pauses (not for the short inventory reload, see
+    KEEP_EVENTS_STATES), and reconnects with a backoff of at most
     CHAT_BACKOFF_MAX seconds while the channel is still wanted; the backoff starts over only after a
     connection stayed up CHAT_STABLE_SECONDS. After a refused login it does not connect again until the
     account, the token or the `join_chat` setting changes. The token is never logged.

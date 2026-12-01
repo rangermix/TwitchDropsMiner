@@ -65,6 +65,9 @@ SIDE_DROPS_REFRESH_SECONDS = 900
 SIDE_DROPS_RETRY_SECONDS = 120
 # drop mining rebuilds its channel list here: side mode pauses, so no track() adds channels meanwhile
 SIDE_PAUSE_STATES = frozenset({State.GAMES_UPDATE, State.CHANNELS_CLEANUP, State.CHANNELS_FETCH})
+# the short states of the inventory reload: a loop stopped for them keeps its event topics, armed bets
+# and chat, so the reload every 30 minutes does not leave and rejoin; any other state ends them
+KEEP_EVENTS_STATES = frozenset({State.INVENTORY_FETCH, State.GAMES_UPDATE, State.CHANNELS_CLEANUP})
 STREAK_REASON = "WATCH_STREAK"
 CLAIM_REASON = "CLAIM"
 # tick retries of a failed bonus claim per watched channel; after them claim-available retries it
@@ -273,6 +276,9 @@ class IdleWatchService:
         self.points_paused = paused
         logger.info("Channel points %s", "paused" if paused else "resumed")
         self._twitch.gui.points.paused_changed(paused)
+        if paused and not self.active:
+            # events kept through a reload: nothing would end them before the reload ends
+            self._end_events()
         # the IDLE step stops the loop and its watch (or starts it again); a running loop is poked too
         self._twitch.idle_channels_changed()
 
@@ -280,8 +286,9 @@ class IdleWatchService:
         """Start the loop in main mode, or in side mode; a loop in the other mode stops first."""
         mode = "side" if side else "main"
         if self.active and self.mode != mode:
-            # like any stop: the visit clock pauses, and the side watcher ends before main mode watches
-            self.stop()
+            # the visit clock pauses and the side watcher ends before main mode watches; the new run
+            # starts at once, so its events, armed bets and chat carry over
+            self.stop(keep_events=True)
         if not self.active:
             self.mode = mode
             # a pick handed to drops stays watched: until the loop picks again it is not idle watched
@@ -295,8 +302,12 @@ class IdleWatchService:
             self._task.add_done_callback(lambda _task: self._twitch.gui.points.refresh())
             self._twitch.gui.points.refresh()
 
-    def stop(self) -> asyncio.Task[None] | None:
-        """Cancel the loop and return its task, so a caller can await the cancellation."""
+    def stop(self, *, keep_events: bool = False) -> asyncio.Task[None] | None:
+        """Cancel the loop and return its task, so a caller can await the cancellation.
+
+        keep_events: keep the event topics, armed bets and chat for a loop that restarts soon (a mode
+        switch, or one of KEEP_EVENTS_STATES); the next full stop or state change ends them.
+        """
         task, self._task = self._task, None
         if task is not None and not task.done():
             self._pause()
@@ -304,8 +315,9 @@ class IdleWatchService:
             # a reload pause keeps the side pick for the resumed loop (see enter)
             self._side_pick = self.watched if self.side and self._twitch._state in SIDE_PAUSE_STATES else None
         self._side_stop()
-        # right away, not when the task ends: the next state may need the topic room
-        self._end_events()
+        if not keep_events:
+            # right away, not when the task ends: the next state may need the topic room
+            self._end_events()
         return task
 
     def stop_all(self) -> list[asyncio.Task[None]]:
@@ -523,10 +535,12 @@ class IdleWatchService:
         try:
             await self._loop()
         finally:
-            # a loop that ends by itself (pause, handover, mining hours) drops its events too; one
-            # replaced by a new run after stop() leaves the new run's events alone
+            # a loop that ends by itself (pause, handover, mining hours) drops its events too; after
+            # stop() they are stop()'s business (ended, or kept for a run that starts soon), and one
+            # replaced by a new run leaves the new run's events alone
             if self._task is None or self._task is asyncio.current_task():
-                self._end_events()
+                if self._task is asyncio.current_task():
+                    self._end_events()
                 self._side_stop()
                 self.save_history()
 

@@ -1,6 +1,7 @@
 """Two channels at a time (watch_slots 2): idle watching in side mode next to drop mining."""
 
 import asyncio
+import functools
 import json
 import logging
 import time
@@ -342,10 +343,19 @@ def test_side_mode_keeps_running_across_drop_states(state):
 def test_leaving_main_mode_starts_side_mode_after_the_stop():
     client = side_client(mode="main")
     calls = []
-    client.idle_watch.stop.side_effect = lambda: calls.append("stop")
+    client.idle_watch.stop.side_effect = lambda **kw: calls.append(("stop", kw))
     client.idle_watch.enter.side_effect = lambda **kw: calls.append(("enter", kw))
     client.change_state(State.CHANNEL_SWITCH)
-    assert calls == ["stop", ("enter", {"side": True})]
+    assert calls == [("stop", {"keep_events": False}), ("enter", {"side": True})]
+
+
+def test_inventory_fetch_keeps_a_main_loop_events_and_never_starts_side_mode():
+    # GAMES_UPDATE pauses side mode seconds later: a start would only churn the watch and the chat
+    client = side_client(mode="main")
+    client.idle_watch.stop.side_effect = lambda **kw: setattr(client.idle_watch, "active", False)
+    client.change_state(State.INVENTORY_FETCH)
+    client.idle_watch.stop.assert_called_once_with(keep_events=True)
+    client.idle_watch.enter.assert_not_called()
 
 
 @pytest.mark.parametrize("state", [State.CHANNEL_SWITCH, State.IDLE, State.EXIT])
@@ -667,10 +677,13 @@ async def test_a_channel_reload_with_two_slots_keeps_the_topic_limit_and_the_sid
         _channel(client, 1000 + i) for i in range(MAX_CHANNELS)
     ])
     sides_during_reload = []
+    event_topics_during_reload = []
     fetch = client.get_live_streams.side_effect
 
     def directory(game, **kw):
         sides_during_reload.append(client.idle_watch.active)
+        # CHANNELS_FETCH: the events kept through GAMES_UPDATE and CHANNELS_CLEANUP are gone
+        event_topics_during_reload.append(len(event_topics()))
         return fetch(game, **kw)
 
     client.get_live_streams.side_effect = directory
@@ -711,9 +724,10 @@ async def test_a_channel_reload_with_two_slots_keeps_the_topic_limit_and_the_sid
             break
     assert client.idle_watch.side_channel is not None
     assert len(event_topics()) == 1 + 2 * LISTED
-    # the reload: side mode pauses with its event topics gone
+    # the reload: side mode pauses and keeps its event topics until CHANNELS_FETCH needs the room
     client.change_state(State.GAMES_UPDATE)
-    assert not client.idle_watch.active and client.idle_watch.side_channel is None and not event_topics()
+    assert not client.idle_watch.active and client.idle_watch.side_channel is None
+    assert len(event_topics()) == 1 + 2 * LISTED
     client.change_state(State.CHANNELS_CLEANUP)
     run = asyncio.create_task(client._run())
     with caplog.at_level(logging.WARNING, logger="TwitchDrops"):
@@ -724,6 +738,7 @@ async def test_a_channel_reload_with_two_slots_keeps_the_topic_limit_and_the_sid
                 break
     try:
         assert sides_during_reload == [False]
+        assert event_topics_during_reload == [0]
         assert not run.done()  # no MinerException ended the client
         drops = [c for c in client.channels.values() if c.login not in logins]
         assert len(drops) == client.idle_watch.drop_channel_room() == 157
@@ -892,3 +907,109 @@ async def test_shutdown_saves_the_points_history(tmp_path, monkeypatch):
     await client.shutdown()
     saved = json.loads((tmp_path / "points_history.json").read_text(encoding="utf-8"))
     assert saved["user_id"] == 7 and saved["channels"]["1"]["samples"][-1][1] == 42
+
+
+# --- the inventory reload keeps the idle loop's events and chat ---
+
+
+def reload_client(slots, *, campaign):
+    """The real change_state, _side_watch_step and _idle_watch_step around a real loop on channel a.
+
+    campaign: a's stream lists a drops campaign, so side mode may not pick it."""
+    a = chan(1, "a", drops=campaign)
+    a.drops_enabled = False  # drops cannot use it either way
+    svc, tw = loop_service([a], idle=("a",))
+    tw.settings.watch_slots = slots
+    tw.settings.join_chat = True
+    tw._changing_auth = False
+    tw._state, tw._idle_watch_allowed = State.IDLE, True
+    tw._state_change = MagicMock()
+    tw.idle_watch = svc
+    tw._watching = None
+    for name in ("change_state", "_side_watch_step", "_idle_watch_step", "idle_channels_changed"):
+        setattr(tw, name, functools.partial(getattr(Twitch, name), tw))
+    tw.gui.points = MagicMock()
+    tw.stop_watching = MagicMock(side_effect=lambda: setattr(tw, "_watching", None))
+    svc._chat = MagicMock()
+    svc.events = MagicMock()
+    return svc, tw
+
+
+async def main_loop(svc, tw):
+    tw._idle_watch_step()
+    await settle(0.05)
+    assert svc.active and svc.mode == "main" and svc.watched is not None
+    svc._chat.reset_mock()
+    svc.events.reset_mock()
+
+
+def ended(svc):
+    left = svc._chat.leave.call_count
+    none = sum(1 for c in svc._chat.follow.call_args_list if c.args and c.args[0] is None)
+    return left, svc.events.clear.call_count, none
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("slots", [1, 2])
+@pytest.mark.parametrize("campaign", [True, False])
+@pytest.mark.parametrize("states", [
+    (State.INVENTORY_FETCH, State.GAMES_UPDATE, State.CHANNELS_CLEANUP),
+    # a refresh requested during the reload enters INVENTORY_FETCH again with the loop down
+    (State.INVENTORY_FETCH, State.INVENTORY_FETCH, State.GAMES_UPDATE, State.CHANNELS_CLEANUP),
+    (State.GAMES_UPDATE, State.INVENTORY_FETCH, State.GAMES_UPDATE, State.CHANNELS_CLEANUP),
+])
+async def test_reload_cycle_keeps_chat_and_topics(slots, campaign, states):
+    svc, tw = reload_client(slots, campaign=campaign)
+    await main_loop(svc, tw)
+    for state in states:
+        tw.change_state(state)
+        await settle(0.05)
+        assert not svc.active  # INVENTORY_FETCH never starts side mode
+    tw.change_state(State.IDLE, idle_watch=True)
+    tw._idle_watch_step()
+    await settle(0.06)
+    assert ended(svc) == (0, 0, 0)
+    assert svc.active and svc.mode == "main" and svc._side_task is None
+    await asyncio.gather(*svc.stop_all(), return_exceptions=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("slots", [1, 2])
+@pytest.mark.parametrize("exit_to", ["CHANNELS_FETCH", "CHANNEL_SWITCH", "IDLE", "EXIT", "auth", "pause"])
+async def test_reload_exit_ends_the_kept_events(slots, exit_to):
+    svc, tw = reload_client(slots, campaign=True)
+    await main_loop(svc, tw)
+    for state in (State.INVENTORY_FETCH, State.GAMES_UPDATE):
+        tw.change_state(state)
+        await settle(0.02)
+    assert ended(svc)[:2] == (0, 0)
+    if exit_to == "auth":
+        await asyncio.gather(*svc.stop_all(), return_exceptions=True)
+    elif exit_to == "pause":
+        svc.set_points_paused(True)
+    elif exit_to == "IDLE":
+        tw.change_state(State.IDLE)
+        tw._idle_watch_step()
+    else:
+        tw.change_state(getattr(State, exit_to))
+    await settle(0.05)
+    left, cleared, _ = ended(svc)
+    assert left >= 1 and cleared >= 1
+    assert not (svc.active and svc.mode == "main")
+    await asyncio.gather(*svc.stop_all(), return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_switching_modes_keeps_events_and_chat():
+    svc, tw = side_service([chan(1, "a")])
+    svc._chat = MagicMock()
+    svc.events = MagicMock()
+    svc.enter()
+    await settle()
+    svc.enter(side=True)
+    await settle()
+    svc.enter()
+    await settle()
+    assert svc._chat.leave.call_count == 0 and svc.events.clear.call_count == 0
+    await stopped(svc)
+    assert svc._chat.leave.call_count == 1 and svc.events.clear.call_count == 1

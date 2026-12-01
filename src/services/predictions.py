@@ -107,8 +107,8 @@ class Predictions:
 
     Events come from the `predictions-channel-v1` topic; `predictions-user-v1` reports bets the account
     made (`prediction-made`, also from a browser: no bet from TDM then) and the results of TDM's bets.
-    An event is handled once: when its timer fires, when it ends (not ACTIVE), or when the account bet on
-    it. An update without a usable window is skipped, not handled (logged once, and only while
+    An event is handled once: when its timer fires while the loop runs, when it ends (not ACTIVE), or when
+    the account bet on it. A timer that fires while the loop is down (a reload) leaves the event open. An update without a usable window is skipped, not handled (logged once, and only while
     predictions may act). Every check runs again when the timer fires: the loop runs, points are not
     paused, mining time, the channel is listed, live and not one drops can use, predictions are on,
     the event is still ACTIVE and not bet on, and 10 <= amount <= min(prediction_max_points, balance).
@@ -237,6 +237,9 @@ class Predictions:
     async def _fire(self, event_id: str, delay: float) -> None:
         await asyncio.sleep(delay)
         self._timers.pop(event_id, None)
+        if not self._service.active:
+            # due while the loop is down for a reload: the event stays open, so its next update arms it again
+            return
         await self.bet(event_id)
 
     def _refusal(self, channel: Channel, event: JsonType) -> tuple[str, int, int, float | None] | str:

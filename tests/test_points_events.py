@@ -583,6 +583,22 @@ async def test_an_event_that_ends_before_the_timer_gets_no_bet(status):
 
 
 @pytest.mark.asyncio
+async def test_a_bet_due_while_the_loop_is_down_waits_for_the_next_update():
+    # a reload keeps the armed timer; firing then must not use the event up
+    svc, tw, *_ = setup(reply=BET_OK, prediction_delay_seconds=1, prediction_strategy="most_voted")
+    preds = svc.events.predictions
+    running = svc._task
+    await preds.process_event(1, event(window=2, ago=0.95))
+    svc._task = None  # the loop is down for the reload
+    await asyncio.sleep(0.2)
+    assert sent(tw) == [] and "e1" not in preds._handled and preds._timers == {}
+    svc._task = running
+    await preds.process_event(1, event(window=2, ago=1.0))
+    await asyncio.sleep(0.2)
+    assert len(sent(tw)) == 1
+
+
+@pytest.mark.asyncio
 async def test_a_status_change_seen_only_at_send_time_refuses_the_bet():
     svc, tw, *_ = setup(reply=BET_OK)
     preds = svc.events.predictions

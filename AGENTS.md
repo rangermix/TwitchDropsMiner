@@ -1388,12 +1388,23 @@ live in `gui.points`, translated in every locale.
   `idle_channels_changed()`) calls `enter(side=True)` while `side_allowed()` holds
   (`allowed()`, `watch_slots == 2`, no auth change running), else stops side mode.
   `change_state` leaves a running side loop alone; `enter()` in the other mode stops the
-  loop first, so the IDLE step's `enter()` ends side mode (and its watcher) before main
-  mode watches, and `stop()` ends both. The visit clock pauses across the switch like
-  any stop. `side_allowed()` is also False in `SIDE_PAUSE_STATES` (GAMES_UPDATE,
+  loop first with `stop(keep_events=True)`, so the IDLE step's `enter()` ends side mode
+  (and its watcher) before main mode watches, and the event topics, armed bets and chat
+  carry over to the new run. The visit clock pauses across the switch like any stop.
+  `side_allowed()` is also False in `SIDE_PAUSE_STATES` (GAMES_UPDATE,
   CHANNELS_CLEANUP, CHANNELS_FETCH), so side mode pauses while drop mining rebuilds its
-  channel list: no `track()` then, its event topics go, and it resumes after
-  CHANNELS_FETCH. A pause in those states keeps the side pick (`_side_pick`); the
+  channel list: no `track()` then, and it resumes after CHANNELS_FETCH. The inventory
+  reload (`KEEP_EVENTS_STATES`: INVENTORY_FETCH, GAMES_UPDATE, CHANNELS_CLEANUP) stops
+  the loop with `keep_events=True`, so the reload every 30 minutes neither leaves the
+  chat nor drops the topics and armed bets; INVENTORY_FETCH never starts side mode (it
+  only keeps a running one), because GAMES_UPDATE pauses it seconds later. Any other
+  state entered while the loop is down (CHANNELS_FETCH, which needs the topic room,
+  CHANNEL_SWITCH without a side loop, IDLE without idle watching, EXIT) reaches a full
+  `stop()`, which ends them; so do `stop_all()` (auth change) and
+  `set_points_paused(True)` while the loop is down. Known limits: kept events have no
+  time bound while a reload state hangs (network down), and between CHANNELS_CLEANUP
+  and the first `track()` `listed()` is None, so a LOCKED update can be missed and a
+  kept timer can send a bet Twitch refuses (`bet_failed`, no points spent). A pause in those states keeps the side pick (`_side_pick`); the
   resumed loop continues that watch (also on a re-created object with the same channel
   id) without a start line, claim reset or points read. With 2 slots, CHANNELS_FETCH
   keeps at most `drop_channel_room()` drop channels: `(MAX_TOPICS -
@@ -1580,9 +1591,10 @@ live in `gui.points`, translated in every locale.
   restart, refused bets included), and
   `raid.<id>` (`follow_raids`) for `watched` only (the side channel in side mode). A turned-off option, an offline or
   unlisted channel or a new pick drops its topics on the next tick; `stop()` (right away,
-  so the next state has the room) and the end of `_run` (unless a newer run replaced it)
-  call `_end_events()`, which removes them all, cancels open bet timers and leaves the
-  chat. New topics never take the slots of the stream topics of listed logins not tracked
+  so the next state has the room; not with `keep_events=True`, see the reload above) and
+  the end of a `_run` that ended by itself call `_end_events()`, which removes them all,
+  cancels open bet timers and leaves the chat. A bet timer that fires while the loop is
+  down returns without using the event up, so its next update arms it again. New topics never take the slots of the stream topics of listed logins not tracked
   yet (`_room()`); topics that do not fit, or a pool `MinerException`, log
   `points.log.topic_limit` once until all fit again.
 - Every event action re-checks at send time with `may_act(channel, setting)`: loop
