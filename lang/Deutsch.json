@@ -526,6 +526,8 @@
             "prediction_percent_help": "Anteil des Kanalpunkte-Guthabens des Kanals, der gesetzt wird, von 1 bis 100.",
             "prediction_max_points": "Höchster Einsatz in Punkten",
             "prediction_max_points_help": "Der Einsatz übersteigt diesen Wert nie, von 10 bis 250000. Ein Einsatz unter 10 Punkten wird übersprungen.",
+            "prediction_max_pool_percent": "Größter Anteil am Topf des Ergebnisses (%)",
+            "prediction_max_pool_percent_help": "Setze höchstens diesen Prozentsatz der Punkte, die schon auf dem gewählten Ergebnis liegen, von 0 bis 100, denn ein großer Einsatz in einem kleinen Topf senkt die eigene Auszahlung. Ein begrenzter Einsatz unter 10 Punkten wird übersprungen. 0 schaltet die Grenze aus.",
             "strategy_fixed": "Fest: das Ergebnis mit der unten eingestellten Nummer",
             "prediction_fixed_option": "Ergebnisnummer für Fest",
             "prediction_fixed_option_help": "Fest setzt auf dieses Ergebnis, gezählt ab 1 in der Reihenfolge, in der Twitch sie liefert. Gibt es weniger Ergebnisse, wird die Wette übersprungen.",

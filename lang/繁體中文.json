@@ -526,6 +526,8 @@
             "prediction_percent_help": "下注的頻道點數餘額比例，從 1 到 100。",
             "prediction_max_points": "最高下注點數",
             "prediction_max_points_help": "下注不會超過此值，從 10 到 250000。低於 10 點數的下注會被略過。",
+            "prediction_max_pool_percent": "占該結果獎池的最大比例（%）",
+            "prediction_max_pool_percent_help": "下注不超過所選結果上已有點數的這個百分比，範圍 0 到 100，因為在小獎池中大額下注會降低你自己的賠付。受限後低於 10 點的下注將略過。0 表示關閉限制。",
             "strategy_fixed": "固定：下方所設編號的結果",
             "prediction_fixed_option": "固定模式的結果編號",
             "prediction_fixed_option_help": "「固定」會下注這個結果，依 Twitch 給出的順序從 1 開始計數。結果數量不足時略過下注。",

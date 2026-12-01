@@ -526,6 +526,8 @@
             "prediction_percent_help": "賭けるチャンネルのポイント残高の割合です。1から100まで。",
             "prediction_max_points": "賭けポイントの上限",
             "prediction_max_points_help": "賭けはこの値を超えません。10から250000まで。10ポイント未満の賭けはスキップされます。",
+            "prediction_max_pool_percent": "結果のプールに対する最大割合（%）",
+            "prediction_max_pool_percent_help": "選んだ結果にすでに賭けられているポイントのこの割合までしか賭けません。0から100まで。小さなプールでの大きな賭けは自分の払い戻しを下げるためです。上限で10ポイント未満になった賭けは見送ります。0で上限を無効にします。",
             "strategy_fixed": "固定：下で設定した番号の結果",
             "prediction_fixed_option": "固定の結果番号",
             "prediction_fixed_option_help": "「固定」はこの結果に賭けます。番号はTwitchが返す順に1から数えます。結果がそれより少ない場合、賭けは見送られます。",

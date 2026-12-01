@@ -598,6 +598,14 @@
                                 </div>
                                 <div class="points-field">
                                     <label>
+                                        <span data-points-text="prediction_max_pool_percent">Largest share of the outcome's pool (%)</span>
+                                        <input type="number" id="points-setting-prediction_max_pool_percent" data-points-setting="prediction_max_pool_percent" min="0" max="100" step="1" inputmode="numeric" aria-describedby="points-setting-prediction_max_pool_percent-help" />
+                                    </label>
+                                    <p id="points-setting-prediction_max_pool_percent-help" class="help-text" data-points-text="prediction_max_pool_percent_help">Stake at most this percent of the points already on the chosen outcome, from 0 to 100, because a large stake in a small pool lowers your own payout. A capped stake below 10 points is skipped. 0 turns the cap off.</p>
+                                    <p id="points-setting-prediction_max_pool_percent-error" class="help-text" role="alert" hidden></p>
+                                </div>
+                                <div class="points-field">
+                                    <label>
                                         <span data-points-text="prediction_min_balance">Lowest balance to bet</span>
                                         <input type="number" id="points-setting-prediction_min_balance" data-points-setting="prediction_min_balance" min="0" max="10000000" step="1" inputmode="numeric" aria-describedby="points-setting-prediction_min_balance-help" />
                                     </label>

@@ -526,6 +526,8 @@
             "prediction_percent_help": "Podíl zůstatku bodů kanálu, který se vsadí, od 1 do 100.",
             "prediction_max_points": "Nejvyšší sázka v bodech",
             "prediction_max_points_help": "Sázka nikdy nepřekročí tuto hodnotu, od 10 do 250000. Sázka pod 10 bodů se přeskočí.",
+            "prediction_max_pool_percent": "Největší podíl na banku výsledku (%)",
+            "prediction_max_pool_percent_help": "Vsaď nejvýše toto procento bodů, které už jsou na zvoleném výsledku, od 0 do 100, protože velká sázka v malém banku snižuje tvou vlastní výplatu. Omezená sázka pod 10 bodů se přeskočí. 0 limit vypne.",
             "strategy_fixed": "Pevná: výsledek s číslem nastaveným níže",
             "prediction_fixed_option": "Číslo výsledku pro Pevnou",
             "prediction_fixed_option_help": "Pevná sází na tento výsledek, počítáno od 1 v pořadí, v jakém je posílá Twitch. Při menším počtu výsledků se sázka přeskočí.",

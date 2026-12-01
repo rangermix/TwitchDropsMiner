@@ -526,6 +526,8 @@
             "prediction_percent_help": "Andel af kanalens pointsaldo, der satses, fra 1 til 100.",
             "prediction_max_points": "Højeste indsats i point",
             "prediction_max_points_help": "Indsatsen overstiger aldrig dette, fra 10 til 250000. En indsats under 10 point springes over.",
+            "prediction_max_pool_percent": "Største andel af udfaldets pulje (%)",
+            "prediction_max_pool_percent_help": "Sats højst denne procentdel af de point, der allerede står på det valgte udfald, fra 0 til 100, fordi en stor indsats i en lille pulje sænker din egen udbetaling. En begrænset indsats under 10 point springes over. 0 slår grænsen fra.",
             "strategy_fixed": "Fast: udfaldet med nummeret angivet nedenfor",
             "prediction_fixed_option": "Udfaldsnummer til Fast",
             "prediction_fixed_option_help": "Fast satser på dette udfald, talt fra 1 i den rækkefølge, Twitch sender dem. Er der færre udfald, springes væddemålet over.",

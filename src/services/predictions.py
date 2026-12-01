@@ -268,6 +268,11 @@ class Predictions:
         outcome_id = outcomes[index].get("id")
         if not isinstance(outcome_id, str) or not outcome_id:
             return "no outcome id"
+        if st.prediction_max_pool_percent:
+            # a stake large against the outcome's pool lowers its own payout the most (see docs/usage.md)
+            amount = min(amount, PredictionStrategy._count(outcomes[index], "total_points") * st.prediction_max_pool_percent // 100)
+            if amount < MIN_BET:
+                return "stake above the pool share"
         odds = PredictionStrategy.odds(outcomes, index, amount)
         if st.prediction_min_odds > 1.0:
             if odds is None:

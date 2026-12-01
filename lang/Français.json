@@ -526,6 +526,8 @@
             "prediction_percent_help": "Part du solde de points de la chaîne à miser, de 1 à 100.",
             "prediction_max_points": "Mise maximale en points",
             "prediction_max_points_help": "La mise ne dépasse jamais cette valeur, de 10 à 250000. Une mise inférieure à 10 points est ignorée.",
+            "prediction_max_pool_percent": "Part maximale de la cagnotte du résultat (%)",
+            "prediction_max_pool_percent_help": "Misez au plus ce pourcentage des points déjà placés sur le résultat choisi, de 0 à 100, car une grosse mise dans une petite cagnotte réduit votre propre gain. Une mise plafonnée sous 10 points est ignorée. 0 désactive le plafond.",
             "strategy_fixed": "Fixe : le résultat dont le numéro est réglé ci-dessous",
             "prediction_fixed_option": "Numéro du résultat pour Fixe",
             "prediction_fixed_option_help": "Fixe mise sur ce résultat, numéroté à partir de 1 dans l'ordre donné par Twitch. S'il y a moins de résultats, la mise est ignorée.",

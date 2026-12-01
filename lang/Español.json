@@ -526,6 +526,8 @@
             "prediction_percent_help": "Parte del saldo de puntos del canal que se apuesta, de 1 a 100.",
             "prediction_max_points": "Apuesta máxima en puntos",
             "prediction_max_points_help": "La apuesta nunca supera este valor, de 10 a 250000. Una apuesta inferior a 10 puntos se omite.",
+            "prediction_max_pool_percent": "Mayor parte del bote del resultado (%)",
+            "prediction_max_pool_percent_help": "Apuesta como mucho este porcentaje de los puntos que ya hay en el resultado elegido, de 0 a 100, porque una apuesta grande en un bote pequeño reduce tu propio pago. Una apuesta limitada por debajo de 10 puntos se omite. 0 desactiva el límite.",
             "strategy_fixed": "Fijo: el resultado con el número indicado abajo",
             "prediction_fixed_option": "Número de resultado para Fijo",
             "prediction_fixed_option_help": "Fijo apuesta a este resultado, contado desde 1 en el orden en que lo envía Twitch. Si hay menos resultados, la apuesta se omite.",

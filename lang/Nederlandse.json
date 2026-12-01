@@ -526,6 +526,8 @@
             "prediction_percent_help": "Deel van het puntensaldo van het kanaal dat wordt ingezet, van 1 tot 100.",
             "prediction_max_points": "Hoogste inzet in punten",
             "prediction_max_points_help": "De inzet is nooit hoger dan dit, van 10 tot 250000. Een inzet onder 10 punten wordt overgeslagen.",
+            "prediction_max_pool_percent": "Grootste deel van de pot van de uitkomst (%)",
+            "prediction_max_pool_percent_help": "Zet hoogstens dit percentage in van de punten die al op de gekozen uitkomst staan, van 0 tot 100, want een grote inzet in een kleine pot verlaagt je eigen uitbetaling. Een begrensde inzet onder 10 punten wordt overgeslagen. 0 zet de grens uit.",
             "strategy_fixed": "Vast: de uitkomst met het hieronder ingestelde nummer",
             "prediction_fixed_option": "Uitkomstnummer voor Vast",
             "prediction_fixed_option_help": "Vast wedt op deze uitkomst, geteld vanaf 1 in de volgorde van Twitch. Zijn er minder uitkomsten, dan wordt de weddenschap overgeslagen.",

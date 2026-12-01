@@ -310,7 +310,7 @@ for (const key of ['follow_raids', 'join_chat', 'predictions_enabled']) assert.e
 assert.equal(control('prediction_strategy').value, 'smart');
 assert.equal(control('prediction_percent').value, '5');
 assert.equal(control('prediction_max_points').value, '1000');
-for (const [key, value] of [['prediction_min_balance', '0'], ['prediction_min_voters', '0'], ['prediction_min_odds', '1'],
+for (const [key, value] of [['prediction_max_pool_percent', '10'], ['prediction_min_balance', '0'], ['prediction_min_voters', '0'], ['prediction_min_odds', '1'],
         ['prediction_timing', 'before_close'], ['prediction_delay_seconds', '6'], ['prediction_timer_percent', '50'],
         ['prediction_fixed_option', '1']]) assert.equal(control(key).value, value, key);
 renderPointsSettings({prediction_min_odds: 2.5, prediction_timing: 'percent', prediction_fixed_option: 4});
@@ -332,6 +332,7 @@ assert.equal(control('prediction_max_points').value, '1000', 'a wrong type falls
     ("prediction_percent", "250", 100), ("prediction_percent", "0", 1), ("prediction_percent", "-7", 1),
     ("prediction_percent", "12.9", 12), ("prediction_max_points", "5", 10), ("prediction_max_points", "9999999", 250000),
     ("prediction_max_points", "2500", 2500), ("prediction_max_points", "1e3", 1000 + 0),
+    ("prediction_max_pool_percent", "150", 100), ("prediction_max_pool_percent", "-3", 0),
     ("prediction_min_balance", "-5", 0), ("prediction_min_balance", "99999999", 10_000_000),
     ("prediction_min_balance", "300", 300), ("prediction_min_voters", "2000000", 1_000_000),
     ("prediction_min_voters", "7.9", 7), ("prediction_delay_seconds", "-1", 0), ("prediction_delay_seconds", "4000", 3600),

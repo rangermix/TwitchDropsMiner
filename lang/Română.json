@@ -526,6 +526,8 @@
             "prediction_percent_help": "Partea din soldul de puncte al canalului care este mizată, de la 1 la 100.",
             "prediction_max_points": "Cea mai mare miză în puncte",
             "prediction_max_points_help": "Miza nu depășește niciodată această valoare, de la 10 la 250000. O miză sub 10 puncte este omisă.",
+            "prediction_max_pool_percent": "Cea mai mare parte din potul rezultatului (%)",
+            "prediction_max_pool_percent_help": "Mizează cel mult acest procent din punctele aflate deja pe rezultatul ales, de la 0 la 100, pentru că o miză mare într-un pot mic îți scade propria plată. O miză limitată sub 10 puncte este omisă. 0 dezactivează limita.",
             "strategy_fixed": "Fix: rezultatul cu numărul setat mai jos",
             "prediction_fixed_option": "Numărul rezultatului pentru Fix",
             "prediction_fixed_option_help": "Fix mizează pe acest rezultat, numărat de la 1 în ordinea în care îl trimite Twitch. Cu mai puține rezultate, miza este omisă.",

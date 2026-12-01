@@ -1218,6 +1218,40 @@ async def test_fixed_option_picks_the_outcome_by_position_not_by_counts():
     assert (outcome_id, index) == ("o1", 1)
 
 
+@pytest.mark.parametrize(("percent", "chosen", "expected"), [
+    (10, 200, 20),  # 10% of the 200 points already on the chosen outcome
+    (10, 50, "stake above the pool share"),  # cap 5
+    (10, 0, "stake above the pool share"),  # an empty outcome: cap 0, no error
+    (10, True, "stake above the pool share"),  # a bad count is 0
+    (10, -5, "stake above the pool share"),
+    (0, 200, 1000),  # off: the plain stake
+    (100, 500, 500),
+    (100, 5000, 1000),  # the cap never raises the stake
+])
+@pytest.mark.asyncio
+async def test_pool_share_caps_the_stake(percent, chosen, expected):
+    svc, tw, *_ = setup(reply=BET_OK, prediction_strategy="most_voted", prediction_max_pool_percent=percent)
+    svc.balances[1] = 100_000  # 5% is 5000, max_points 1000
+    message = event(window=600, ago=0, pairs=((10, 0), (5, 100)))
+    message["data"]["event"]["outcomes"][0]["total_points"] = chosen
+    result = refusal(svc.events.predictions, tw, message)
+    assert (result if isinstance(result, str) else result[2]) == expected
+
+
+@pytest.mark.asyncio
+async def test_pool_share_is_checked_after_the_outcome_and_before_the_odds():
+    # the uncapped stake and the choice come first: one outcome is "fewer than two outcomes", not a pool reason
+    svc, tw, *_ = setup(reply=BET_OK, prediction_strategy="most_voted", prediction_max_pool_percent=10)
+    preds = svc.events.predictions
+    assert refusal(preds, tw, event(window=600, ago=0, pairs=((10, 0),))) == "fewer than two outcomes"
+    # the odds use the capped stake: 20 on 200 of 300 gives (300 + 20) / (200 + 20) = 1.45
+    svc.balances[1] = 100_000
+    tw.settings.prediction_min_odds = 1.46
+    assert refusal(preds, tw, event(window=600, ago=0, pairs=((10, 200), (5, 100)))) == "odds below minimum"
+    tw.settings.prediction_min_odds = 1.45
+    assert refusal(preds, tw, event(window=600, ago=0, pairs=((10, 200), (5, 100))))[2] == 20
+
+
 @pytest.mark.parametrize(("pairs", "odds"), [
     (((1, 50), (1, 100)), 3.0), (((1, 0), (1, 100)), math.inf), (((1, 0), (1, 0)), None),
 ])

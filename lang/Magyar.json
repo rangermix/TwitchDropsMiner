@@ -526,6 +526,8 @@
             "prediction_percent_help": "A csatorna pontegyenlegének az a hányada, amelyet megtesz, 1-től 100-ig.",
             "prediction_max_points": "Legmagasabb tét pontban",
             "prediction_max_points_help": "A tét sosem lépi túl ezt az értéket, 10-től 250000-ig. A 10 pontnál kisebb tétet kihagyja.",
+            "prediction_max_pool_percent": "A kimenet kasszájának legnagyobb része (%)",
+            "prediction_max_pool_percent_help": "Legfeljebb ennyi százalékát tedd fel a választott kimeneten már lévő pontoknak, 0 és 100 között, mert egy nagy tét kis kasszában csökkenti a saját kifizetésedet. A 10 pont alá korlátozott tét kimarad. A 0 kikapcsolja a korlátot.",
             "strategy_fixed": "Fix: az alább beállított számú kimenet",
             "prediction_fixed_option": "Kimenet száma a Fix módhoz",
             "prediction_fixed_option_help": "A Fix erre a kimenetre fogad, 1-től számolva a Twitch sorrendjében. Ha kevesebb kimenet van, a fogadás kimarad.",

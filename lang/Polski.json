@@ -526,6 +526,8 @@
             "prediction_percent_help": "Część salda punktów kanału, która jest stawiana, od 1 do 100.",
             "prediction_max_points": "Najwyższa stawka w punktach",
             "prediction_max_points_help": "Stawka nigdy nie przekracza tej wartości, od 10 do 250000. Stawka poniżej 10 punktów jest pomijana.",
+            "prediction_max_pool_percent": "Największy udział w puli wyniku (%)",
+            "prediction_max_pool_percent_help": "Stawiaj najwyżej tyle procent punktów, które już są na wybranym wyniku, od 0 do 100, bo duża stawka w małej puli obniża twoją wypłatę. Ograniczona stawka poniżej 10 punktów jest pomijana. 0 wyłącza limit.",
             "strategy_fixed": "Stały: wynik o numerze ustawionym poniżej",
             "prediction_fixed_option": "Numer wyniku dla trybu Stały",
             "prediction_fixed_option_help": "Stały obstawia ten wynik, licząc od 1 w kolejności podanej przez Twitcha. Przy mniejszej liczbie wyników zakład jest pomijany.",

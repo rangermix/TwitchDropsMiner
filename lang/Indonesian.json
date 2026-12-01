@@ -526,6 +526,8 @@
             "prediction_percent_help": "Bagian dari saldo poin saluran yang dipertaruhkan, dari 1 sampai 100.",
             "prediction_max_points": "Taruhan tertinggi dalam poin",
             "prediction_max_points_help": "Taruhan tidak pernah melebihi nilai ini, dari 10 sampai 250000. Taruhan di bawah 10 poin dilewati.",
+            "prediction_max_pool_percent": "Bagian terbesar dari pot hasil (%)",
+            "prediction_max_pool_percent_help": "Bertaruh paling banyak persentase ini dari poin yang sudah ada pada hasil yang dipilih, dari 0 sampai 100, karena taruhan besar di pot kecil menurunkan pembayaran Anda sendiri. Taruhan yang dibatasi di bawah 10 poin dilewati. 0 mematikan batas.",
             "strategy_fixed": "Tetap: hasil dengan nomor yang diatur di bawah",
             "prediction_fixed_option": "Nomor hasil untuk Tetap",
             "prediction_fixed_option_help": "Tetap bertaruh pada hasil ini, dihitung dari 1 menurut urutan yang dikirim Twitch. Jika hasilnya lebih sedikit, taruhan dilewati.",

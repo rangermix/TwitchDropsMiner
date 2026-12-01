@@ -530,6 +530,8 @@ class GUIPoints(TypedDict):
     prediction_percent_help: str
     prediction_max_points: str
     prediction_max_points_help: str
+    prediction_max_pool_percent: str
+    prediction_max_pool_percent_help: str
     prediction_min_balance: str
     prediction_min_balance_help: str
     prediction_min_voters: str

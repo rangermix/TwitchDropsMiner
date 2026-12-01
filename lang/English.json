@@ -526,6 +526,8 @@
             "prediction_percent_help": "Share of the channel's points balance to bet, from 1 to 100.",
             "prediction_max_points": "Highest stake in points",
             "prediction_max_points_help": "The stake never exceeds this, from 10 to 250000. A stake below 10 points is skipped.",
+            "prediction_max_pool_percent": "Largest share of the outcome's pool (%)",
+            "prediction_max_pool_percent_help": "Stake at most this percent of the points already on the chosen outcome, from 0 to 100, because a large stake in a small pool lowers your own payout. A capped stake below 10 points is skipped. 0 turns the cap off.",
             "strategy_fixed": "Fixed: the outcome with the number set below",
             "prediction_fixed_option": "Outcome number for Fixed",
             "prediction_fixed_option_help": "Fixed bets on this outcome, counted from 1 in the order Twitch lists them. With fewer outcomes the bet is skipped.",

@@ -526,6 +526,8 @@
             "prediction_percent_help": "Kanalın puan bakiyesinin bahse konan payı, 1 ile 100 arası.",
             "prediction_max_points": "Puan olarak en yüksek bahis",
             "prediction_max_points_help": "Bahis bu değeri asla aşmaz, 10 ile 250000 arası. 10 puanın altındaki bahis atlanır.",
+            "prediction_max_pool_percent": "Sonuç havuzundan en büyük pay (%)",
+            "prediction_max_pool_percent_help": "Seçilen sonuçta zaten bulunan puanların en fazla bu yüzdesini yatır, 0 ile 100 arası; çünkü küçük bir havuzda büyük bir bahis kendi ödemeni düşürür. 10 puanın altına sınırlanan bahis atlanır. 0 sınırı kapatır.",
             "strategy_fixed": "Sabit: aşağıda ayarlanan numaralı sonuç",
             "prediction_fixed_option": "Sabit için sonuç numarası",
             "prediction_fixed_option_help": "Sabit bu sonuca bahis yapar, Twitch'in verdiği sırayla 1'den başlayarak sayılır. Daha az sonuç varsa bahis atlanır.",

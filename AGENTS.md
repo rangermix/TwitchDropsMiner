@@ -1627,7 +1627,10 @@ live in `gui.points`, translated in every locale.
   `prediction_min_voters` (sum of `total_users` over all outcomes: "too few voters", 0 is
   off), the strategy (`fixed` bets outcome number `prediction_fixed_option`, 1-based in
   Twitch's order, "option N not offered" when there are fewer; a single outcome is "fewer
-  than two outcomes") and `prediction_min_odds` (`PredictionStrategy.odds(outcomes, index,
+  than two outcomes"), the outcome id ("no outcome id"), `prediction_max_pool_percent`
+  (0 is off; otherwise the stake becomes at most the chosen outcome's `total_points` *
+  percent // 100, and below `MIN_BET` it is "stake above the pool share"; the uncapped
+  "stake below 10 points" check stays before the outcome checks) and `prediction_min_odds` (`PredictionStrategy.odds(outcomes, index,
   stake)` = (all points + stake) over (the chosen outcome's points + stake), with the
   stake about to be sent, so the bet's own effect on its payout counts; with a minimum
   above 1.0 the odds must be at least the minimum: "odds below minimum"; "odds unknown"

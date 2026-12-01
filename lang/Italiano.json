@@ -526,6 +526,8 @@
             "prediction_percent_help": "Quota del saldo di punti del canale da puntare, da 1 a 100.",
             "prediction_max_points": "Puntata massima in punti",
             "prediction_max_points_help": "La puntata non supera mai questo valore, da 10 a 250000. Una puntata inferiore a 10 punti viene saltata.",
+            "prediction_max_pool_percent": "Quota massima del montepremi dell'esito (%)",
+            "prediction_max_pool_percent_help": "Punta al massimo questa percentuale dei punti già sull'esito scelto, da 0 a 100, perché una puntata grande in un montepremi piccolo abbassa la tua vincita. Una puntata limitata sotto i 10 punti viene saltata. 0 disattiva il limite.",
             "strategy_fixed": "Fisso: l'esito con il numero impostato sotto",
             "prediction_fixed_option": "Numero dell'esito per Fisso",
             "prediction_fixed_option_help": "Fisso punta su questo esito, contato da 1 nell'ordine in cui lo invia Twitch. Con meno esiti la puntata viene saltata.",

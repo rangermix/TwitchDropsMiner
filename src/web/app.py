@@ -120,6 +120,7 @@ class SettingsUpdate(BaseModel):
     prediction_strategy: str | None = None
     prediction_percent: StrictInt | None = None
     prediction_max_points: StrictInt | None = None
+    prediction_max_pool_percent: StrictInt | None = None
     prediction_min_balance: StrictInt | None = None
     prediction_min_voters: StrictInt | None = None
     prediction_min_odds: StrictInt | StrictFloat | None = None

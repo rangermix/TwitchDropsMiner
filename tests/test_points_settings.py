@@ -23,6 +23,7 @@ DEFAULTS = {
     "prediction_strategy": "smart",
     "prediction_percent": 5,
     "prediction_max_points": 1000,
+    "prediction_max_pool_percent": 10,
     "prediction_min_balance": 0,
     "prediction_min_voters": 0,
     "prediction_min_odds": 1.0,
@@ -42,6 +43,7 @@ VALID = [
 ] + [
     ("prediction_percent", 1), ("prediction_percent", 100),
     ("prediction_max_points", 10), ("prediction_max_points", 250000),
+    ("prediction_max_pool_percent", 0), ("prediction_max_pool_percent", 100),
     ("prediction_min_balance", 0), ("prediction_min_balance", 10_000_000),
     ("prediction_min_voters", 0), ("prediction_min_voters", 1_000_000),
     ("prediction_min_odds", 1.0), ("prediction_min_odds", 100.0), ("prediction_min_odds", 2), ("prediction_min_odds", 1.25),
@@ -59,6 +61,8 @@ INVALID = [
     ("prediction_percent", True), ("prediction_percent", 5.0), ("prediction_percent", "5"),
     ("prediction_max_points", 9), ("prediction_max_points", 250001), ("prediction_max_points", False),
     ("prediction_max_points", 1000.0),
+    ("prediction_max_pool_percent", -1), ("prediction_max_pool_percent", 101), ("prediction_max_pool_percent", True),
+    ("prediction_max_pool_percent", 5.0), ("prediction_max_pool_percent", "5"),
     ("prediction_min_balance", -1), ("prediction_min_balance", 10_000_001), ("prediction_min_balance", True),
     ("prediction_min_balance", 5.0), ("prediction_min_balance", "5"),
     ("prediction_min_voters", -1), ("prediction_min_voters", 1_000_001), ("prediction_min_voters", False),
@@ -116,7 +120,7 @@ def test_invalid_hand_edited_values_load_as_defaults_with_one_warning_each(tmp_p
            "prediction_strategy": "favorite", "join_chat": "yes", "claim_moments": 0,
            "prediction_min_balance": -1, "prediction_min_voters": True, "prediction_min_odds": "2",
            "prediction_timing": "late", "prediction_delay_seconds": 3601, "prediction_timer_percent": 100,
-           "prediction_fixed_option": 11}
+           "prediction_fixed_option": 11, "prediction_max_pool_percent": 101}
     settings = _load(tmp_path, monkeypatch, caplog, raw)
     assert {key: getattr(settings, key) for key in DEFAULTS} == DEFAULTS
     assert sorted(r.getMessage() for r in caplog.records if r.levelno == logging.WARNING) == [
@@ -126,6 +130,7 @@ def test_invalid_hand_edited_values_load_as_defaults_with_one_warning_each(tmp_p
         "Ignoring invalid prediction_delay_seconds in settings; using the default (6)",
         "Ignoring invalid prediction_fixed_option in settings; using the default (1)",
         "Ignoring invalid prediction_max_points in settings; using the default (1000)",
+        "Ignoring invalid prediction_max_pool_percent in settings; using the default (10)",
         "Ignoring invalid prediction_min_balance in settings; using the default (0)",
         "Ignoring invalid prediction_min_odds in settings; using the default (1.0)",
         "Ignoring invalid prediction_min_voters in settings; using the default (0)",
@@ -141,7 +146,7 @@ def test_valid_values_load_without_warning(tmp_path, monkeypatch, caplog):
            "prediction_strategy": "fixed", "join_chat": True, "idle_streak_first": False,
            "prediction_min_balance": 500, "prediction_min_voters": 20, "prediction_min_odds": 1.5,
            "prediction_timing": "percent", "prediction_delay_seconds": 0, "prediction_timer_percent": 99,
-           "prediction_fixed_option": 10}
+           "prediction_fixed_option": 10, "prediction_max_pool_percent": 50}
     settings = _load(tmp_path, monkeypatch, caplog, raw)
     assert {key: getattr(settings, key) for key in raw} == raw
     assert not caplog.records
@@ -156,7 +161,7 @@ def test_options_survive_save_and_reload_and_an_invalid_one_is_not_saved(tmp_pat
                "prediction_percent": 100, "prediction_max_points": 250000, "claim_moments": False,
                "join_chat": True, "prediction_min_balance": 500, "prediction_min_voters": 20,
                "prediction_min_odds": 2.25, "prediction_timing": "after_open", "prediction_delay_seconds": 3600,
-               "prediction_timer_percent": 1, "prediction_fixed_option": 10}
+               "prediction_timer_percent": 1, "prediction_fixed_option": 10, "prediction_max_pool_percent": 0}
     for key, value in changed.items():
         setattr(settings, key, value)
     settings.save()
@@ -230,6 +235,7 @@ class TestAPI:
     @pytest.mark.parametrize("body", [
         {"prediction_percent": True}, {"prediction_percent": "5"}, {"prediction_percent": 0},
         {"prediction_percent": 101}, {"prediction_max_points": 9}, {"prediction_max_points": 5.5},
+        {"prediction_max_pool_percent": 101}, {"prediction_max_pool_percent": -1}, {"prediction_max_pool_percent": True},
         {"idle_priority": "loudest"}, {"prediction_strategy": "favorite"}, {"join_chat": 1},
         {"follow_raids": "true"},
         {"prediction_min_balance": -1}, {"prediction_min_balance": True}, {"prediction_min_balance": 5.5},

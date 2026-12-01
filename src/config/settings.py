@@ -67,6 +67,7 @@ default_settings = {
     "prediction_strategy": "smart",
     "prediction_percent": 5,
     "prediction_max_points": 1000,
+    "prediction_max_pool_percent": 10,
     "prediction_min_balance": 0,
     "prediction_min_voters": 0,
     "prediction_min_odds": 1.0,
@@ -214,6 +215,7 @@ class PointsSettings:
     RANGES: ClassVar[dict[str, tuple[int, int]]] = {
         "prediction_percent": (1, 100),
         "prediction_max_points": (10, 250000),
+        "prediction_max_pool_percent": (0, 100),
         "prediction_min_balance": (0, 10_000_000),
         "prediction_min_voters": (0, 1_000_000),
         "prediction_delay_seconds": (0, 3600),
@@ -393,6 +395,7 @@ class Settings:
     prediction_strategy: str
     prediction_percent: int
     prediction_max_points: int
+    prediction_max_pool_percent: int
     prediction_min_balance: int
     prediction_min_voters: int
     prediction_min_odds: float

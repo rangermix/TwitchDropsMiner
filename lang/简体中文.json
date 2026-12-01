@@ -526,6 +526,8 @@
             "prediction_percent_help": "押注的频道积分余额比例，从 1 到 100。",
             "prediction_max_points": "最高押注积分",
             "prediction_max_points_help": "押注不会超过此值，从 10 到 250000。低于 10 积分的押注会被跳过。",
+            "prediction_max_pool_percent": "占该结果奖池的最大比例（%）",
+            "prediction_max_pool_percent_help": "押注不超过所选结果上已有积分的这个百分比，范围 0 到 100，因为在小奖池中大额押注会降低你自己的赔付。受限后低于 10 积分的押注将跳过。0 表示关闭限制。",
             "strategy_fixed": "固定：下方所设编号的结果",
             "prediction_fixed_option": "固定模式的结果编号",
             "prediction_fixed_option_help": "“固定”押注这个结果，按 Twitch 给出的顺序从 1 开始计数。结果数量不足时跳过押注。",
