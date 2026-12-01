@@ -534,7 +534,7 @@
             "prediction_min_voters": "Mindestzahl an Abstimmenden",
             "prediction_min_voters_help": "Keine Wette, wenn nicht mindestens so viele Nutzer über alle Ergebnisse abgestimmt haben, von 0 bis 1000000. 0 schaltet die Prüfung aus.",
             "prediction_min_odds": "Mindestquote für eine Wette",
-            "prediction_min_odds_help": "Keine Wette, wenn das gewählte Ergebnis weniger als so viele Punkte pro eingesetztem Punkt auszahlt (alle Punkte geteilt durch seine Punkte), von 1 bis 100. Ein Ergebnis ohne Punkte zählt als unendliche Quote; ohne Punkte überhaupt ist die Quote unbekannt und die Wette wird übersprungen. 1 schaltet die Prüfung aus.",
+            "prediction_min_odds_help": "Keine Wette, wenn das gewählte Ergebnis weniger als so viele Punkte pro eingesetztem Punkt auszahlt, von 1 bis 100. Die Quote zählt den eigenen Einsatz von TDM mit: alle Punkte plus Einsatz geteilt durch die Punkte des Ergebnisses plus Einsatz; ein großer Einsatz in einem kleinen Topf senkt sie also. 1 schaltet die Prüfung aus.",
             "prediction_timing": "Zeitpunkt der Wette",
             "prediction_timing_help": "Wann die Wette gesetzt wird, nie später als 1 Sekunde vor Ende des Zeitfensters. Der Zeitpunkt wird festgelegt, wenn die Vorhersage zum ersten Mal erscheint; eine spätere Änderung verschiebt eine bereits wartende Wette nicht.",
             "timing_before_close": "Vor Ende: eine feste Zahl Sekunden vor Ende des Zeitfensters",

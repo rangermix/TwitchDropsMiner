@@ -534,7 +534,7 @@
             "prediction_min_voters": "Bahis için en az oy veren",
             "prediction_min_voters_help": "Tüm sonuçlarda en az bu kadar kullanıcı oy vermediyse bahis yapılmaz, 0 ile 1000000 arası. 0 denetimi kapatır.",
             "prediction_min_odds": "Bahis için en düşük oran",
-            "prediction_min_odds_help": "Seçilen sonuç, yatırılan her puan için en az bu kadar puan ödemiyorsa bahis yapılmaz (tüm puanlar sonucun puanına bölünür), 1 ile 100 arası. Puanı olmayan sonuç sonsuz oran sayılır; hiç puan yoksa oran bilinmez ve bahis atlanır. 1 denetimi kapatır.",
+            "prediction_min_odds_help": "Seçilen sonuç, yatırılan her puan için en az bu kadar puan ödemiyorsa bahis yapılmaz, 1 ile 100 arası. Oran TDM'nin kendi bahsini de sayar: tüm puanlar artı bahis, sonucun puanı artı bahse bölünür; bu yüzden küçük bir havuzda büyük bir bahis oranı düşürür. 1 denetimi kapatır.",
             "prediction_timing": "Bahis zamanı",
             "prediction_timing_help": "Bahsin ne zaman yapılacağı, pencere kapanmadan en geç 1 saniye önce. Zaman, tahmin ilk görüldüğünde belirlenir; sonraki bir değişiklik zaten bekleyen bahsi taşımaz.",
             "timing_before_close": "Kapanıştan önce: pencere kapanmadan belirli sayıda saniye önce",

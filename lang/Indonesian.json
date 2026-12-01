@@ -534,7 +534,7 @@
             "prediction_min_voters": "Pemilih tersedikit untuk bertaruh",
             "prediction_min_voters_help": "Tidak bertaruh kecuali setidaknya sebanyak ini pengguna telah memilih, dari semua hasil, dari 0 sampai 1000000. 0 mematikan pemeriksaan.",
             "prediction_min_odds": "Odds terendah untuk bertaruh",
-            "prediction_min_odds_help": "Tidak bertaruh kecuali hasil yang dipilih membayar setidaknya sebanyak ini poin per poin taruhan (semua poin dibagi poinnya), dari 1 sampai 100. Hasil tanpa poin dihitung sebagai odds tak terhingga; tanpa poin sama sekali odds tidak diketahui dan taruhan dilewati. 1 mematikan pemeriksaan.",
+            "prediction_min_odds_help": "Tidak bertaruh kecuali hasil yang dipilih membayar setidaknya sebanyak ini poin per poin taruhan, dari 1 sampai 100. Odds menghitung taruhan TDM sendiri: semua poin ditambah taruhan, dibagi poin hasil itu ditambah taruhan, jadi taruhan besar di pot kecil menurunkannya. 1 mematikan pemeriksaan.",
             "prediction_timing": "Waktu taruhan",
             "prediction_timing_help": "Kapan taruhan dipasang, tidak pernah lebih dari 1 detik sebelum jendela ditutup. Waktu ditetapkan saat prediksi pertama kali terlihat; perubahan berikutnya tidak menggeser taruhan yang sudah menunggu.",
             "timing_before_close": "Sebelum tutup: sejumlah detik sebelum jendela ditutup",

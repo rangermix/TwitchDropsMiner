@@ -617,7 +617,7 @@
                                         <span data-points-text="prediction_min_odds">Lowest odds to bet</span>
                                         <input type="number" id="points-setting-prediction_min_odds" data-points-setting="prediction_min_odds" min="1" max="100" step="0.01" inputmode="decimal" aria-describedby="points-setting-prediction_min_odds-help" />
                                     </label>
-                                    <p id="points-setting-prediction_min_odds-help" class="help-text" data-points-text="prediction_min_odds_help">No bet unless the chosen outcome pays at least this many points per point staked (all points divided by its points), from 1 to 100. An outcome without points counts as infinite odds; with no points at all the odds are unknown and the bet is skipped. 1 turns the check off.</p>
+                                    <p id="points-setting-prediction_min_odds-help" class="help-text" data-points-text="prediction_min_odds_help">No bet unless the chosen outcome pays at least this many points per point staked, from 1 to 100. The odds count TDM's own stake: all points plus the stake, divided by the outcome's points plus the stake, so a large stake in a small pool lowers them. 1 turns the check off.</p>
                                     <p id="points-setting-prediction_min_odds-error" class="help-text" role="alert" hidden></p>
                                 </div>
                                 <div class="points-field points-field-wide">

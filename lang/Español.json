@@ -534,7 +534,7 @@
             "prediction_min_voters": "Mínimo de votantes para apostar",
             "prediction_min_voters_help": "No se apuesta salvo que hayan votado al menos tantos usuarios, entre todos los resultados, de 0 a 1000000. 0 desactiva la comprobación.",
             "prediction_min_odds": "Cuota mínima para apostar",
-            "prediction_min_odds_help": "No se apuesta salvo que el resultado elegido pague al menos tantos puntos por punto apostado (todos los puntos divididos entre los suyos), de 1 a 100. Un resultado sin puntos cuenta como cuota infinita; sin puntos en ninguno, la cuota es desconocida y la apuesta se omite. 1 desactiva la comprobación.",
+            "prediction_min_odds_help": "No se apuesta salvo que el resultado elegido pague al menos tantos puntos por punto apostado, de 1 a 100. La cuota incluye la propia apuesta de TDM: todos los puntos más la apuesta, divididos entre los puntos del resultado más la apuesta, así que una apuesta grande en un bote pequeño la reduce. 1 desactiva la comprobación.",
             "prediction_timing": "Momento de la apuesta",
             "prediction_timing_help": "Cuándo se hace la apuesta, nunca más tarde de 1 segundo antes de que cierre la ventana. El momento se fija cuando se ve la predicción por primera vez; un cambio posterior no mueve una apuesta que ya espera.",
             "timing_before_close": "Antes del cierre: un número de segundos antes de que cierre la ventana",

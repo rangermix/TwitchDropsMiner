@@ -534,7 +534,7 @@
             "prediction_min_voters": "Nejméně hlasujících pro sázku",
             "prediction_min_voters_help": "Žádná sázka, pokud nehlasovalo alespoň tolik uživatelů napříč všemi výsledky, od 0 do 1000000. 0 kontrolu vypne.",
             "prediction_min_odds": "Nejnižší kurz pro sázku",
-            "prediction_min_odds_help": "Žádná sázka, pokud zvolený výsledek nevyplácí alespoň tolik bodů na vsazený bod (všechny body dělené jeho body), od 1 do 100. Výsledek bez bodů se počítá jako nekonečný kurz; bez bodů vůbec je kurz neznámý a sázka se přeskočí. 1 kontrolu vypne.",
+            "prediction_min_odds_help": "Žádná sázka, pokud zvolený výsledek nevyplácí alespoň tolik bodů na vsazený bod, od 1 do 100. Kurz započítává vlastní sázku TDM: všechny body plus sázka, dělené body výsledku plus sázka, takže velká sázka v malém banku ho snižuje. 1 kontrolu vypne.",
             "prediction_timing": "Čas sázky",
             "prediction_timing_help": "Kdy se sázka vsadí, nejpozději 1 sekundu před zavřením okna. Čas se určí, když je předpověď poprvé vidět; pozdější změna nepřesune sázku, která už čeká.",
             "timing_before_close": "Před zavřením: pevný počet sekund před zavřením okna",

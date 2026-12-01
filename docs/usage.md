@@ -476,10 +476,10 @@ Twitch credits points and drops for two watches at a time is unknown.
     balance is below it. `prediction_min_voters` (0 to 1000000, default 0) skips unless at
     least that many users voted over all outcomes. `prediction_min_odds` (1 to 100,
     default 1, two decimals) skips unless the chosen outcome pays at least that many
-    points per point staked, which is all points divided by the points of the chosen
-    outcome. An outcome without points counts as infinite odds; when no outcome has
-    points the odds are unknown and the bet is skipped. The filters use the vote counts
-    seen last, when the bet is due.
+    points per point staked. The odds count TDM's own stake: all points plus the stake,
+    divided by the chosen outcome's points plus the stake, because a bet lowers its own
+    payout (in a small pool it can halve it). The filters use the vote counts seen last,
+    when the bet is due.
   - The stake is `prediction_percent` (default 5) of the channel's balance, rounded
     down, at most `prediction_max_points` (default 1000) and never more than the balance.
     No bet is placed below 10 points, with an unknown balance, or when the prediction is

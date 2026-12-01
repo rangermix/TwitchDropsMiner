@@ -534,7 +534,7 @@
             "prediction_min_voters": "Minste aantal stemmers om te wedden",
             "prediction_min_voters_help": "Geen weddenschap tenzij minstens zoveel gebruikers hebben gestemd, over alle uitkomsten, van 0 tot 1000000. 0 zet de controle uit.",
             "prediction_min_odds": "Laagste odds om te wedden",
-            "prediction_min_odds_help": "Geen weddenschap tenzij de gekozen uitkomst minstens zoveel punten per ingezet punt uitbetaalt (alle punten gedeeld door de punten van de uitkomst), van 1 tot 100. Een uitkomst zonder punten telt als oneindige odds; zonder punten bij alle uitkomsten zijn de odds onbekend en wordt de weddenschap overgeslagen. 1 zet de controle uit.",
+            "prediction_min_odds_help": "Geen weddenschap tenzij de gekozen uitkomst minstens zoveel punten per ingezet punt uitbetaalt, van 1 tot 100. De odds tellen de eigen inzet van TDM mee: alle punten plus de inzet, gedeeld door de punten van de uitkomst plus de inzet, dus een grote inzet in een kleine pot verlaagt ze. 1 zet de controle uit.",
             "prediction_timing": "Tijdstip van de weddenschap",
             "prediction_timing_help": "Wanneer de weddenschap wordt geplaatst, nooit later dan 1 seconde voor het sluiten van het venster. Het tijdstip wordt vastgelegd wanneer de voorspelling voor het eerst wordt gezien; een latere wijziging verplaatst een weddenschap die al wacht niet.",
             "timing_before_close": "Voor sluiting: een vast aantal seconden voordat het venster sluit",

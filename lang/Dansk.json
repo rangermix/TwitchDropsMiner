@@ -534,7 +534,7 @@
             "prediction_min_voters": "Færreste stemmer for at satse",
             "prediction_min_voters_help": "Intet væddemål, medmindre mindst så mange brugere har stemmet, på tværs af alle udfald, fra 0 til 1000000. 0 slår kontrollen fra.",
             "prediction_min_odds": "Laveste odds for at satse",
-            "prediction_min_odds_help": "Intet væddemål, medmindre det valgte udfald udbetaler mindst så mange point pr. sat point (alle point delt med dets point), fra 1 til 100. Et udfald uden point tæller som uendelige odds; uden point overhovedet er oddsene ukendte, og væddemålet springes over. 1 slår kontrollen fra.",
+            "prediction_min_odds_help": "Intet væddemål, medmindre det valgte udfald udbetaler mindst så mange point pr. sat point, fra 1 til 100. Oddsene tæller TDM's egen indsats med: alle point plus indsatsen delt med udfaldets point plus indsatsen, så en stor indsats i en lille pulje sænker dem. 1 slår kontrollen fra.",
             "prediction_timing": "Tidspunkt for væddemålet",
             "prediction_timing_help": "Hvornår væddemålet placeres, aldrig senere end 1 sekund før vinduet lukker. Tidspunktet fastlægges, når forudsigelsen ses første gang; en senere ændring flytter ikke et væddemål, der allerede venter.",
             "timing_before_close": "Før lukning: et fast antal sekunder før vinduet lukker",

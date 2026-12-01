@@ -534,7 +534,7 @@
             "prediction_min_voters": "Fewest voters to bet",
             "prediction_min_voters_help": "No bet unless at least this many users have voted, over all outcomes, from 0 to 1000000. 0 turns the check off.",
             "prediction_min_odds": "Lowest odds to bet",
-            "prediction_min_odds_help": "No bet unless the chosen outcome pays at least this many points per point staked (all points divided by its points), from 1 to 100. An outcome without points counts as infinite odds; with no points at all the odds are unknown and the bet is skipped. 1 turns the check off.",
+            "prediction_min_odds_help": "No bet unless the chosen outcome pays at least this many points per point staked, from 1 to 100. The odds count TDM's own stake: all points plus the stake, divided by the outcome's points plus the stake, so a large stake in a small pool lowers them. 1 turns the check off.",
             "prediction_timing": "Bet time",
             "prediction_timing_help": "When the bet is placed, never later than 1 second before the window closes. The time is set when the prediction is first seen; a later change does not move a bet that is already waiting.",
             "timing_before_close": "Before close: a set number of seconds before the window closes",

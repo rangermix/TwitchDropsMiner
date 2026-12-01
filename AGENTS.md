@@ -1627,11 +1627,15 @@ live in `gui.points`, translated in every locale.
   `prediction_min_voters` (sum of `total_users` over all outcomes: "too few voters", 0 is
   off), the strategy (`fixed` bets outcome number `prediction_fixed_option`, 1-based in
   Twitch's order, "option N not offered" when there are fewer; a single outcome is "fewer
-  than two outcomes") and `prediction_min_odds` (odds = all points over the chosen
-  outcome's points; an outcome without points is infinite when the total is above 0 and
-  unknown when it is 0; with a minimum above 1.0 the odds must be known and at least the
-  minimum: "odds unknown" or "odds below minimum"; 1.0 never blocks). Bad counts count as
-  0. `prediction_min_odds` is the only float option, stored as a float rounded to 2
+  than two outcomes") and `prediction_min_odds` (`PredictionStrategy.odds(outcomes, index,
+  stake)` = (all points + stake) over (the chosen outcome's points + stake), with the
+  stake about to be sent, so the bet's own effect on its payout counts; with a minimum
+  above 1.0 the odds must be at least the minimum: "odds below minimum"; "odds unknown"
+  stays as a defensive branch that a stake of at least `MIN_BET` cannot reach; 1.0 never
+  blocks). `bet()` logs `Bet <points> points on <channel> at odds <x.xx> (pool <points
+  before the stake>)` and `process_result()` logs `Prediction on <channel> ended: <WIN|LOSE|REFUND>
+  (stake <n>, won <n>)` (won 0 unless WIN), so the server log alone gives each bet's
+  net. Bad counts count as 0. `prediction_min_odds` is the only float option, stored as a float rounded to 2
   decimals by `PointsSettings.normalize()` (load, API, manager and save), and accepts an int or a float, not a
   bool; otherwise `bet_skipped`, except when `may_act` refuses (only an INFO
   line). The fired event leaves `_latest`. Every sent bet is kept in `_placed` before

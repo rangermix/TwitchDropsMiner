@@ -534,7 +534,7 @@
             "prediction_min_voters": "Numărul minim de votanți pentru a miza",
             "prediction_min_voters_help": "Nicio miză dacă nu au votat cel puțin atâția utilizatori, pe toate rezultatele, de la 0 la 1000000. 0 dezactivează verificarea.",
             "prediction_min_odds": "Cota minimă pentru a miza",
-            "prediction_min_odds_help": "Nicio miză dacă rezultatul ales nu plătește cel puțin atâtea puncte pentru fiecare punct mizat (toate punctele împărțite la ale lui), de la 1 la 100. Un rezultat fără puncte are cotă infinită; fără puncte deloc, cota este necunoscută și miza este omisă. 1 dezactivează verificarea.",
+            "prediction_min_odds_help": "Nicio miză dacă rezultatul ales nu plătește cel puțin atâtea puncte pentru fiecare punct mizat, de la 1 la 100. Cota include miza proprie a TDM: toate punctele plus miza, împărțite la punctele rezultatului plus miza, așa că o miză mare într-un pot mic o scade. 1 dezactivează verificarea.",
             "prediction_timing": "Momentul mizei",
             "prediction_timing_help": "Când se plasează miza, niciodată mai târziu de 1 secundă înainte de închiderea ferestrei. Momentul se stabilește când predicția este văzută prima dată; o schimbare ulterioară nu mută o miză care așteaptă deja.",
             "timing_before_close": "Înainte de închidere: un număr de secunde înainte ca fereastra să se închidă",

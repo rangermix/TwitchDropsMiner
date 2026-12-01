@@ -534,7 +534,7 @@
             "prediction_min_voters": "Mínimo de votantes para apostar",
             "prediction_min_voters_help": "Sem aposta a menos que pelo menos este número de usuários tenha votado, em todos os resultados, de 0 a 1000000. 0 desativa a verificação.",
             "prediction_min_odds": "Odds mínimas para apostar",
-            "prediction_min_odds_help": "Sem aposta a menos que o resultado escolhido pague pelo menos este número de pontos por ponto apostado (todos os pontos divididos pelos dele), de 1 a 100. Um resultado sem pontos conta como odds infinitas; sem pontos em nenhum, as odds são desconhecidas e a aposta é ignorada. 1 desativa a verificação.",
+            "prediction_min_odds_help": "Sem aposta a menos que o resultado escolhido pague pelo menos este número de pontos por ponto apostado, de 1 a 100. As odds contam a própria aposta do TDM: todos os pontos mais a aposta, divididos pelos pontos do resultado mais a aposta, então uma aposta grande num bolo pequeno as reduz. 1 desativa a verificação.",
             "prediction_timing": "Momento da aposta",
             "prediction_timing_help": "Quando a aposta é feita, nunca depois de 1 segundo antes de a janela fechar. O momento é definido quando a previsão é vista pela primeira vez; uma mudança posterior não move uma aposta que já espera.",
             "timing_before_close": "Antes do fecho: um número de segundos antes de a janela fechar",

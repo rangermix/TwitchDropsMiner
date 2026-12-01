@@ -534,7 +534,7 @@
             "prediction_min_voters": "Minimo di votanti per puntare",
             "prediction_min_voters_help": "Nessuna puntata se non hanno votato almeno tanti utenti, su tutti gli esiti, da 0 a 1000000. 0 disattiva il controllo.",
             "prediction_min_odds": "Quota minima per puntare",
-            "prediction_min_odds_help": "Nessuna puntata se l'esito scelto non paga almeno tanti punti per punto puntato (tutti i punti divisi per i suoi), da 1 a 100. Un esito senza punti conta come quota infinita; senza punti su nessun esito la quota è sconosciuta e la puntata viene saltata. 1 disattiva il controllo.",
+            "prediction_min_odds_help": "Nessuna puntata se l'esito scelto non paga almeno tanti punti per punto puntato, da 1 a 100. La quota conta la puntata di TDM: tutti i punti più la puntata, divisi per i punti dell'esito più la puntata, quindi una puntata grande in un montepremi piccolo la abbassa. 1 disattiva il controllo.",
             "prediction_timing": "Momento della puntata",
             "prediction_timing_help": "Quando viene fatta la puntata, mai oltre 1 secondo prima della chiusura della finestra. Il momento è fissato alla prima vista della previsione; una modifica successiva non sposta una puntata già in attesa.",
             "timing_before_close": "Prima della chiusura: un numero di secondi prima che la finestra si chiuda",

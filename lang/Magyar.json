@@ -534,7 +534,7 @@
             "prediction_min_voters": "Legkevesebb szavazó a fogadáshoz",
             "prediction_min_voters_help": "Nincs fogadás, hacsak legalább ennyi felhasználó nem szavazott az összes kimeneten, 0 és 1000000 között. A 0 kikapcsolja az ellenőrzést.",
             "prediction_min_odds": "Legalacsonyabb szorzó a fogadáshoz",
-            "prediction_min_odds_help": "Nincs fogadás, hacsak a választott kimenet legalább ennyi pontot nem fizet minden megtett pontra (az összes pont osztva a kimenet pontjaival), 1 és 100 között. A pont nélküli kimenet végtelen szorzónak számít; ha sehol sincs pont, a szorzó ismeretlen, és a fogadás kimarad. Az 1 kikapcsolja az ellenőrzést.",
+            "prediction_min_odds_help": "Nincs fogadás, hacsak a választott kimenet legalább ennyi pontot nem fizet minden megtett pontra, 1 és 100 között. A szorzó beszámítja a TDM saját tétjét: az összes pont plusz a tét, osztva a kimenet pontjai plusz a téttel, így egy nagy tét kis kasszában csökkenti. Az 1 kikapcsolja az ellenőrzést.",
             "prediction_timing": "A fogadás ideje",
             "prediction_timing_help": "Mikor történik a fogadás, legkésőbb 1 másodperccel az ablak zárása előtt. Az idő akkor dől el, amikor a jóslatot először látjuk; egy későbbi módosítás nem mozgatja a már várakozó fogadást.",
             "timing_before_close": "Zárás előtt: meghatározott számú másodperccel az ablak zárása előtt",

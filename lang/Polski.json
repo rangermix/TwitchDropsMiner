@@ -534,7 +534,7 @@
             "prediction_min_voters": "Najmniej głosujących do zakładu",
             "prediction_min_voters_help": "Brak zakładu, chyba że zagłosowało co najmniej tylu użytkowników we wszystkich wynikach, od 0 do 1000000. 0 wyłącza sprawdzanie.",
             "prediction_min_odds": "Najniższy kurs do zakładu",
-            "prediction_min_odds_help": "Brak zakładu, chyba że wybrany wynik wypłaca co najmniej tyle punktów za punkt stawki (wszystkie punkty podzielone przez jego punkty), od 1 do 100. Wynik bez punktów liczy się jako nieskończony kurs; bez punktów w ogóle kurs jest nieznany i zakład jest pomijany. 1 wyłącza sprawdzanie.",
+            "prediction_min_odds_help": "Brak zakładu, chyba że wybrany wynik wypłaca co najmniej tyle punktów za punkt stawki, od 1 do 100. Kurs uwzględnia własną stawkę TDM: wszystkie punkty plus stawka, podzielone przez punkty wyniku plus stawka, więc duża stawka w małej puli go obniża. 1 wyłącza sprawdzanie.",
             "prediction_timing": "Czas zakładu",
             "prediction_timing_help": "Kiedy zakład jest stawiany, nigdy później niż 1 sekundę przed zamknięciem okna. Czas ustala się, gdy przewidywanie zostanie zobaczone po raz pierwszy; późniejsza zmiana nie przesuwa zakładu, który już czeka.",
             "timing_before_close": "Przed zamknięciem: stała liczba sekund przed zamknięciem okna",

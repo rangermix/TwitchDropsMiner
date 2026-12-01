@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import math
 import re
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -1189,14 +1190,15 @@ def refusal(preds, tw, message):
     ({"prediction_min_voters": 31}, ((10, 1), (20, 1)), 1000, "too few voters"),
     ({"prediction_min_voters": 0}, ((0, 0), (0, 0)), 1000, "ok"),  # no voters, no minimum
     ({"prediction_min_voters": 1}, ((0, 0), (0, 0)), 1000, "too few voters"),
-    # odds of the chosen outcome (most_voted: the first): 150 / 50 = 3
-    ({"prediction_min_odds": 3}, ((10, 50), (5, 100)), 1000, "ok"),  # exactly the minimum
-    ({"prediction_min_odds": 3.01}, ((10, 50), (5, 100)), 1000, "odds below minimum"),
+    # odds of the chosen outcome (most_voted: the first) after the stake of 50: (150 + 50) / (50 + 50) = 2
+    ({"prediction_min_odds": 2}, ((10, 50), (5, 100)), 1000, "ok"),  # exactly the minimum
+    ({"prediction_min_odds": 2.01}, ((10, 50), (5, 100)), 1000, "odds below minimum"),
     ({"prediction_min_odds": 1.0}, ((10, 100), (5, 0)), 1000, "ok"),  # 1.0 never blocks
     ({"prediction_min_odds": 1.0}, ((10, 0), (5, 0)), 1000, "ok"),
-    ({"prediction_min_odds": 50}, ((10, 0), (5, 100)), 1000, "ok"),  # no points on the choice: infinite
-    ({"prediction_min_odds": 1.5}, ((10, 0), (5, 0)), 1000, "odds unknown"),  # no points at all
-    ({"prediction_min_odds": 1.5}, ((10, 100), (5, 0)), 1000, "odds below minimum"),  # odds 1
+    ({"prediction_min_odds": 3}, ((10, 0), (5, 100)), 1000, "ok"),  # no points on the choice: 150 / 50
+    ({"prediction_min_odds": 50}, ((10, 0), (5, 100)), 1000, "odds below minimum"),
+    ({"prediction_min_odds": 1.5}, ((10, 0), (5, 0)), 1000, "odds below minimum"),  # no points at all: 50 / 50
+    ({"prediction_min_odds": 1.5}, ((10, 100), (5, 0)), 1000, "odds below minimum"),  # 150 / 150
     ({"prediction_strategy": "fixed", "prediction_fixed_option": 2}, ((10, 1), (20, 1)), 1000, "ok"),
     ({"prediction_strategy": "fixed", "prediction_fixed_option": 3}, ((10, 1), (20, 1)), 1000, "option 3 not offered"),
     ({"prediction_strategy": "fixed", "prediction_fixed_option": 1}, ((10, 1),), 1000, "fewer than two outcomes"),
@@ -1212,8 +1214,48 @@ async def test_prediction_filters_and_fixed_option(options, pairs, balance, expe
 @pytest.mark.asyncio
 async def test_fixed_option_picks_the_outcome_by_position_not_by_counts():
     svc, tw, *_ = setup(reply=BET_OK, prediction_strategy="fixed", prediction_fixed_option=2)
-    outcome_id, index, _ = refusal(svc.events.predictions, tw, event(window=600, ago=0, pairs=((99, 99), (1, 1), (50, 50))))
+    outcome_id, index, *_ = refusal(svc.events.predictions, tw, event(window=600, ago=0, pairs=((99, 99), (1, 1), (50, 50))))
     assert (outcome_id, index) == ("o1", 1)
+
+
+@pytest.mark.parametrize(("pairs", "odds"), [
+    (((1, 50), (1, 100)), 3.0), (((1, 0), (1, 100)), math.inf), (((1, 0), (1, 0)), None),
+])
+def test_odds_without_stake_match_the_old_formula(pairs, odds):
+    assert PredictionStrategy.odds(outcomes(*pairs), 0) == odds
+
+
+@pytest.mark.parametrize(("pairs", "stake", "odds"), [
+    (((1, 50), (1, 100)), 50, 2.0), (((1, 0), (1, 100)), 50, 3.0), (((1, 0), (1, 0)), 50, 1.0),
+    (((1, 1), (1, 1)), 50, 52 / 51),
+])
+def test_odds_count_the_own_stake(pairs, stake, odds):
+    assert PredictionStrategy.odds(outcomes(*pairs), 0, stake) == pytest.approx(odds)
+
+
+@pytest.mark.asyncio
+async def test_placed_bet_logs_odds_and_pool(caplog):
+    # most_voted picks o1 (50 of 150 points); the stake is 50: (150 + 50) / (50 + 50) = 2
+    svc, tw, *_ = setup(reply=BET_OK, prediction_strategy="most_voted")
+    with caplog.at_level(logging.INFO, logger="TwitchDrops"):
+        await svc.events.predictions.process_event(1, event())
+        await settle()
+    assert "Bet 50 points on A at odds 2.00 (pool 150)" in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("message", "line"), [
+    (result("WIN", won=120), "ended: WIN (stake 50, won 120)"),
+    (result("LOSE"), "ended: LOSE (stake 50, won 0)"),
+    (result("REFUND"), "ended: REFUND (stake 50, won 0)"),
+])
+async def test_result_line_carries_stake_and_payout(caplog, message, line):
+    svc, tw, *_ = setup(reply=BET_OK)
+    await svc.events.predictions.process_event(1, event())
+    await settle()
+    with caplog.at_level(logging.INFO, logger="TwitchDrops"):
+        await svc.events.predictions.process_result(42, message)
+    assert f"Prediction on A {line}" in caplog.text
 
 
 @pytest.mark.asyncio
