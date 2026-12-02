@@ -123,7 +123,9 @@ class SessionTransport:
             if self.diagnostics is not None:
                 self.diagnostics.record(self.diagnostics.endpoint(url, method),
                                         outcome="timeout" if isinstance(error, TimeoutError) else "connection")
-            raise _TransientRequest().annotate(reason="timeout" if isinstance(error, TimeoutError) else "connection") from None
+            reason = ("dns" if isinstance(error, aiohttp.ClientConnectorDNSError)
+                      else "timeout" if isinstance(error, TimeoutError) else "connection")
+            raise _TransientRequest().annotate(reason=reason) from None
         except (aiohttp.ClientError, ValueError):
             if self.diagnostics is not None:
                 self.diagnostics.record(self.diagnostics.endpoint(url, method), outcome="decode")

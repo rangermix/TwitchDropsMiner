@@ -103,7 +103,8 @@ class BrowserLoginPanel {
         if (helper?.state === 'error' && helper.error) helperMessage += ' (' + helper.error + ')';
         if (helperActive) message = helperMessage;
         if (this.statusError) message = t.action_failed || '';
-        else if (this.viewerError && !helperActive) message = t.viewer_closed || '';
+        // A closed viewer matters only while signing in; never mask a reported failure code.
+        else if (this.viewerError && !helperActive && browser?.state === 'sign_in') message = t.viewer_closed || '';
         this.element('twitch-login-status').textContent = message;
         this.element('twitch-login-error').textContent = t[this.actionError] || '';
         this.element('twitch-logout-result').textContent = t[this.actionError] || '';

@@ -142,8 +142,8 @@ async def sdk_peer(*, fault=None, sdk_started=None, transport="pipe" if os.name 
             assert len(headers['client-request-id']) == 32
             assert 'accept-language' not in headers
             assert 'device-id' not in headers
-            if fault == "sdk_timeout":
-                result = {"result": {"value": {"failure": "sdk_timeout"}}}
+            if fault in ("sdk_timeout", "sdk_script"):
+                result = {"result": {"value": {"failure": fault}}}
             else:
                 body = {**issued}
                 if fault == "unchanged":
@@ -272,6 +272,19 @@ async def test_sdk_issuer_rejects_false_proof_and_cleans_up(fault):
         assert "private" not in str(error.value)
         assert state == {"running": False, "exits": 1}
         assert closed == ["owned"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("fault", "reason"), [("sdk_script", "sdk_script"), ("sdk_timeout", "timeout")])
+async def test_sdk_issuance_failure_names_its_reason(fault, reason):
+    """A DNS-blocked k.twitchcdn.net must not be reported as an unknown failure."""
+    from src.auth.server_renewal import SDKIssuer
+
+    seed = ServerSeed.from_dict(seed_data(), now=1000)
+    async with sdk_peer(fault=fault) as (browser, _commands, _closed, _state):
+        with pytest.raises(SessionError) as error:
+            await SDKIssuer(browser, clock=lambda: 1000, timeout=2).issue(seed)
+    assert (error.value.code, error.value.diagnostic.reason) == ("SDK_ISSUANCE", reason)
 
 
 @pytest.mark.asyncio
