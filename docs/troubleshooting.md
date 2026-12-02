@@ -89,8 +89,9 @@ pick up the change; after a failed sign-in, sign in again.
 
 `code=CONFIG` with `reason=proxy` at `server_issuance` or `renewal_issuance` means the
 saved proxy URL is not a single `http://` or `https://` proxy address (optional
-user:password, host and optional port, no path, query or list), for example a
-`socks5://` URL. Change it under **Settings → General**; see
+user:password, host and optional port, no path, query or list) or `socks5://` or
+`socks5h://` address (host and port, no user:password), for example a `socks4://`
+URL or a SOCKS URL with a password. Change it under **Settings → General**; see
 [proxy routing](authentication.md#proxy-routing). Renewal retries pick up the change.
 
 Other useful stages are:

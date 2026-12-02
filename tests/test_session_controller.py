@@ -311,8 +311,8 @@ def logged_diagnostics(caplog):
 
 
 def socks_issuer(clock):
-    # A SOCKS setting must fail before any browser launch, on every issuance path.
-    return SDKIssuer(MagicMock(), clock=lambda: clock[0], proxy=lambda: "socks5://proxy.test:1080")
+    # An unsupported proxy setting must fail before any browser launch, on every issuance path.
+    return SDKIssuer(MagicMock(), clock=lambda: clock[0], proxy=lambda: "socks4://proxy.test:1080")
 
 
 @pytest.mark.asyncio

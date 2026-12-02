@@ -546,7 +546,7 @@ async def test_dashboard_outbound_apis_capture_responses_and_failures(tmp_path, 
     session.__aenter__ = AsyncMock(return_value=session)
     session.__aexit__ = AsyncMock(return_value=False)
     session.get.return_value = response_context(response)
-    monkeypatch.setattr("aiohttp.ClientSession", lambda: session)
+    monkeypatch.setattr("aiohttp.ClientSession", lambda **_: session)
     category = "github_version" if api == "version" else "twitch_page"
     if api == "version":
         await web.get_version()

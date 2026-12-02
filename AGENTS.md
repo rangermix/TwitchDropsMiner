@@ -660,13 +660,25 @@ progress to an ignored drop while the miner intentionally targets another reward
   bounded retries and same-account/freshness validation. Mining GraphQL stays in
   Python. Preserve safe-read retry rules; never replay ambiguous mutations.
 - Resolve the current `SessionTransport` proxy at each `OwnedChromium` launch for
-  server SDK issuance and renewal. Accept one HTTP or HTTPS proxy endpoint and put
-  only its address in the browser arguments. Supply Basic credentials over the owned
-  browser control channel only for challenges from that proxy. Keep credentials out
+  server SDK issuance and renewal. Accept one HTTP, HTTPS or SOCKS5 (`socks5`,
+  `socks5h`) proxy endpoint and put only its address in the browser arguments
+  (`socks5h` becomes `socks5`; Chromium resolves hostnames at a SOCKS5 proxy). Reject
+  SOCKS with credentials: Chromium cannot authenticate to SOCKS. Supply Basic
+  credentials over the owned browser control channel only for challenges from an
+  HTTP(S) proxy. Keep credentials out
   of process arguments, diagnostics and the interactive browser. The embedded
   sign-in browser and desktop helper follow their own network routes. A rejected
-  setting (such as SOCKS) raises `CONFIG` with reason `proxy`, and the dashboard's
+  setting (such as SOCKS4) raises `CONFIG` with reason `proxy`, and the dashboard's
   proxy Verify rejects the same URLs through `BrowserProxy.from_setting`.
+- aiohttp sends only HTTP proxies per request (`proxy=`). A SOCKS5 setting with a host
+  and port goes into the session's `aiohttp-socks` connector instead
+  (`src/utils/proxy.py`, remote DNS); `SocksConnector` turns aiohttp-socks errors into
+  aiohttp connection and timeout errors so retry loops and the websocket backoff handle
+  them. The miner side passes SOCKS credentials on; renewal and Verify reject them.
+  `HTTPClient.get_session()` and `SessionTransport` build a new session when the
+  SOCKS setting changes, share the cookie jar, and keep the old session open until
+  `close()` for requests and websockets still using it. The websocket reads the
+  proxy and session on each connect attempt. Coverage: `tests/test_socks_proxy.py`.
 - On POSIX, `OwnedChromium` (renewal/SDK issuance, run as root) uses
   `--remote-debugging-pipe` and never opens a DevTools TCP port: CDP has no
   authentication, and the `tdm-browser` login UID shares loopback. A small exec

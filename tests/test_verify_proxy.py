@@ -8,7 +8,8 @@ from src.web.app import ProxyVerifyRequest, verify_proxy
 
 
 UNSUPPORTED_PROXY = (
-    "Use one http:// or https:// proxy URL (host and optional port, no path); "
+    "Use one http:// or https:// proxy URL (host and optional port, no path), "
+    "or socks5:// or socks5h:// with a port and no user name or password; "
     "percent-encode special characters in the user name and password"
 )
 
@@ -102,7 +103,8 @@ class TestVerifyProxy(unittest.TestCase):
 
     def test_verify_proxy_rejects_url_renewal_cannot_use(self):
         # Verify must not report success for a URL that server renewal rejects.
-        for proxy in ("socks5://proxy.test:1080", "http://proxy.test:8080/path"):
+        for proxy in ("socks5://user:pass@example.com:1080", "socks4://proxy.test:1080",
+                      "socks5://proxy.test", "http://proxy.test:8080/path"):
             with self.subTest(proxy=proxy):
                 result = asyncio.run(verify_proxy(ProxyVerifyRequest(proxy=proxy)))
                 self.assertEqual(result, {"success": False, "message": UNSUPPORTED_PROXY})
