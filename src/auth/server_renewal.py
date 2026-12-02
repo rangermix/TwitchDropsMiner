@@ -459,7 +459,11 @@ class SDKAcquisition:
         acquired = result.get("result", {}).get("value")
         if (result.get("exceptionDetails") or not isinstance(acquired, dict)
                 or acquired.get("failure") or acquired.get("status") != 200):
-            raise SessionError("SDK_ISSUANCE")
+            # A blocked SDK host (e.g. DNS ad blocking of k.twitchcdn.net) surfaces as sdk_script.
+            failure = str(acquired.get("failure")) if isinstance(acquired, dict) else ""
+            reason = {"sdk_script": "sdk_script", "sdk_timeout": "timeout",
+                      "issuance_fetch": "connection"}.get(failure, "unknown")
+            raise SessionError("SDK_ISSUANCE", reason=reason)
         data = acquired.get("data")
         observed = await exchange.proof
         if (not isinstance(data, dict) or not isinstance(observed, dict)

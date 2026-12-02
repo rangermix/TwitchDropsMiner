@@ -151,6 +151,21 @@ el('twitch-token-panel').listeners.toggle();assert.equal(el('twitch-token-input'
 
 
 @pytest.mark.skipif(NODE is None, reason="Node required")
+def test_rejected_token_shows_server_error_instead_of_closed_viewer():
+    run_panel(r"""
+panel.updateStatus(status('sign_in'));await tick();
+el('twitch-token-input').value='synthetic-token';
+// The server cancels the embedded browser while the token request is pending.
+fetcher=async(url,options={})=>{calls.push({url,options});
+ if(url==='/api/session/token'){viewers[0].events.disconnect();return {ok:false};}
+ return {ok:true,json:async()=>({...status('error'),browser:{state:'error',attempt:2,error:'SDK_ISSUANCE'}})};};
+await panel.submitToken();
+assert.equal(el('twitch-login-status').textContent,'Failed (SDK_ISSUANCE)');
+assert.equal(el('twitch-login-retry').hidden,false);
+""")
+
+
+@pytest.mark.skipif(NODE is None, reason="Node required")
 def test_logout_confirm_and_errors_do_not_replay_action():
     run_panel(r"""
 panel.updateStatus(status('idle',true));confirmed=false;

@@ -50,6 +50,15 @@ and reports an integrity rejection of its proof as reason `headless_fallback` in
 of `integrity`. Install both packages, or use Docker. Automatic renewal retries pick up
 the change; a failed sign-in needs a new attempt.
 
+`SDK_ISSUANCE` with reason `sdk_script` means the server browser could not load
+Twitch's integrity script from `k.twitchcdn.net`. DNS ad blockers (for example
+AdGuard Home or Pi-hole with HaGeZi blocklists) often block that host. Allow
+`k.twitchcdn.net` for the miner host, then select Retry or sign in again.
+
+`REQUEST` with reason `dns` means the miner could not resolve Twitch's hostname, so
+check the DNS servers of the miner host or container rather than the computer running
+the desktop helper. Restart the container if the host's DNS was not ready when it started.
+
 ## Docker and timezone
 
 Use the `rangermix/twitch-drops-miner:2.7.0` image or build the current source.
