@@ -261,10 +261,24 @@ their temporary profiles; an abrupt host crash cannot guarantee profile cleanup.
 ## Proxy routing
 
 Current source builds use the proxy saved under **Settings → General** for server
-verification and automatic renewal. Enter one HTTP or HTTPS proxy URL. If your
-proxy requires Basic authentication, include the username and password in the URL.
-TDM supplies these credentials only when that proxy requests authentication. Use a
-proxy you trust. New settings apply the next time the server browser starts.
+verification and automatic renewal. Enter one HTTP, HTTPS or SOCKS5 proxy URL. If
+an HTTP or HTTPS proxy requires Basic authentication, include the username and
+password in the URL. TDM supplies these credentials only when that proxy requests
+authentication. Use a proxy you trust. New settings apply the next time the server
+browser starts.
+
+A SOCKS5 proxy is entered as `socks5://host:port` or `socks5h://host:port`, with
+the port. Both forms let the proxy resolve Twitch's hostnames, so the miner host's
+DNS is not used for Twitch. SOCKS proxies with a username or password are not
+supported: the miner's own requests would authenticate, but the server browser
+cannot, so **Verify** rejects such a URL and renewal reports `CONFIG` with reason
+`proxy`. SOCKS4 is not supported. A SOCKS or mixed inbound without
+authentication, such as a local Xray, v2rayN or Clash inbound, fits these rules.
+A `socks5://` URL is now spoken to as SOCKS: if it points at an HTTP-only port,
+change the scheme to `http://`.
+
+TDM's own Twitch requests (mining, websocket) do not read the `HTTP_PROXY` or
+`HTTPS_PROXY` environment variables; set the proxy under **Settings → General**.
 
 The embedded sign-in browser follows the container’s network. The desktop helper
 signs in using its computer’s network. Keep the sign-in and miner routes to Twitch
