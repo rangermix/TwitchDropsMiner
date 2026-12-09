@@ -87,7 +87,8 @@ class WatchPriority:
 
 
 class PointsReader:
-    """Every POINTS_READ_SECONDS, read ChannelPointsContext of the other live listed channels in one batch;
+    """Every POINTS_READ_SECONDS, read ChannelPointsContext of the live listed channels in one batch (the watched
+    one only when no read path read it since the last batch);
     once per start or account change, read every tracked listed channel that has no read yet.
 
     Each answer updates the balance and multipliers and claims an open bonus (IdleWatchService.apply_points).
@@ -140,12 +141,16 @@ class PointsReader:
         # nothing) or while claim() refused it would otherwise stop its bonuses until the next switch
         watched = self._service.watched
         channels = [c for c in live if c is not watched and not self._twitch.can_watch(c)]
-        if (
-            watched is not None and watched.id not in self._fresh_ids
-            and watched in live and not self._twitch.can_watch(watched)
-        ):
-            channels.append(watched)
-        if not channels or (self._read_at is not None and now - self._read_at < POINTS_READ_SECONDS):
+        usable = watched if watched is not None and watched in live and not self._twitch.can_watch(watched) else None
+        if usable is not None and usable.id not in self._fresh_ids:
+            channels.append(usable)
+        if self._read_at is not None and now - self._read_at < POINTS_READ_SECONDS:
+            return
+        if not channels:
+            # a freshly read lone watched channel: the period still ends, so the next one reads it
+            if usable is not None:
+                self._read_at = now
+                self._fresh_ids.clear()
             return
         self._read_at = now
         await self._read(channels)

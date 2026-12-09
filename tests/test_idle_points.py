@@ -780,6 +780,24 @@ async def test_a_bonus_the_watched_channel_missed_is_claimed_by_a_later_periodic
 
 
 @pytest.mark.asyncio
+async def test_a_lone_watched_channel_gets_its_missed_bonus_claimed_too(monkeypatch):
+    # without another channel to read no batch is sent, yet the period still starts: the pick's own read keeps
+    # it out of the first period only, and it is not read twice in one period
+    a = listed(1, "a")
+    svc, tw, _, clock = reads_setup(monkeypatch, a)
+    await svc._tick()
+    assert batches(tw) == []
+    tw.gql_request.side_effect = reads_gql(claims=True).side_effect
+    clock[0] += POINTS_READ_SECONDS - 1
+    await svc._tick()
+    assert batches(tw) == []
+    clock[0] += 1
+    await svc._tick()
+    assert batches(tw) == [["a"]]
+    assert claims(tw) == ["ca"]
+
+
+@pytest.mark.asyncio
 async def test_the_new_pick_is_read_once_and_claimed_once(monkeypatch):
     svc, tw, _, _ = reads_setup(monkeypatch, listed(1, "a"), gql=reads_gql(claims=True))
     await svc._tick()

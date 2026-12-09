@@ -1560,7 +1560,7 @@ live in `gui.points`, translated in every locale.
   tick then runs `refresh_points()` again, at most `CLAIM_RETRIES` (2) times per
   watched channel, until the claim succeeds, the read shows no open bonus or the
   channel changes. A success or a channel change resets the count; after the last
-  retry only `claim-available` retries the claim.
+  retry only `claim-available` or the next `read_due` batch retries the claim.
 - Points read: `PointsReader` reads `ChannelPointsContext` for the live listed
   channels other than `watched` (and not `can_watch()`), plus `watched` last when no read
   path read it since the last batch (`_fresh_ids`; its `claim-available` comes once and the

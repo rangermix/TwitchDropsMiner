@@ -424,7 +424,8 @@ the reason per channel when it changes, so a stream that keeps the slot empty ca
   counts only when Twitch returns it. After a failed claim on the
   watched channel, TDM reads its points again on the next idle steps (about every 30
   seconds) and retries at most twice per watched channel; after that it waits for
-  Twitch's next bonus message or another channel. A successful claim allows two retries
+  Twitch's next bonus message, the next periodic points read (about every 5 minutes) or
+  another channel. A successful claim allows two retries
   again. A failed claim on another listed channel is retried by the next points read.
 - About every 5 minutes while idle watching, TDM reads the channel points of the live
   listed channels in one request: balance, active multipliers and an open bonus, which it
