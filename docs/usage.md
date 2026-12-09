@@ -306,8 +306,10 @@ A listed channel that a drop can use goes to drop mining instead.
 **Channels watched at a time** (`watch_slots`, 1 or 2, under **Settings → Points**): with 2,
 idle watching also runs while a drop is mined. TDM then watches one listed channel next
 to the drop channel, on a second watch of its own. It uses only listed channels that
-drops cannot use and whose current stream lists no drops campaign at all, earnable or
-not (TDM asks Twitch when the stream starts and again every 15 minutes, so a campaign
+drops cannot use and whose current stream lists no drops campaign for a game TDM mines
+with a drop still to earn. A campaign for another game, a finished campaign, or a
+Twitch-wide drop that is not in the inventory (such as Twitch Recap) does not count
+(TDM asks Twitch when the stream starts and again every 15 minutes, so a campaign
 that starts mid-stream can go unnoticed for up to 15 minutes, or longer while the repeat
 check keeps failing, because the last answer is kept; while the first check has
 no answer, or failed, the channel is not used, and a failed check is retried after 2

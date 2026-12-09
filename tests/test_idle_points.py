@@ -346,6 +346,18 @@ def context(claim_id="x"):
     }}}}}}
 
 
+def mined_campaign(game, *, earn=True):
+    """An inventory campaign of game with a drop TDM can still earn, unless not earn."""
+    return SimpleNamespace(game=game, can_earn=MagicMock(return_value=earn))
+
+
+def mine(tw, *ids):
+    """ids become campaigns of a game TDM mines with a drop left: a stream listing one stays out of the second slot."""
+    game = SimpleNamespace(name="Mined", is_special=lambda: False)
+    tw.wanted_games = [game]
+    tw._campaigns = {i: mined_campaign(game) for i in ids}
+
+
 def tick_setup(gql, *live):
     """A real _tick on a fake client: live channels in list order, track() a no-op."""
     live = live or (SimpleNamespace(id=123, name="A", login="a", online=True, banned=False, broadcast_id=77),)
@@ -362,6 +374,8 @@ def tick_setup(gql, *live):
         stop_watching=MagicMock(),
         change_state=MagicMock(),
         watch=MagicMock(side_effect=lambda c, update_status=True: current.__setitem__("watching", c)),
+        _campaigns={},
+        wanted_games=[],
     )
     svc = IdleWatchService(tw)
     svc._task = MagicMock(done=lambda: False)
@@ -591,7 +605,8 @@ async def test_first_tick_reads_every_listed_balance_once(monkeypatch):
     a, b, c = listed(1, "a"), listed(2, "b", online=False), listed(3, "c")
     svc, tw, _, clock = reads_setup(monkeypatch, a, b, c, side=True)
     tw.can_watch = MagicMock(side_effect=lambda ch: ch is c)
-    svc._side_drops[a.broadcast_id] = (False, clock[0], ())
+    mine(tw, "camp")
+    svc._side_drops[a.broadcast_id] = (("camp",), clock[0], ())
     await svc._tick()
     assert batches(tw) == [["a", "b", "c"]]
     assert svc.balances == {1: 900, 2: 900, 3: 900}
@@ -744,7 +759,8 @@ async def test_account_change_reads_again(monkeypatch):
 async def test_side_mode_periodic_read_includes_non_candidates(monkeypatch):
     a = listed(1, "a")
     svc, tw, _, clock = reads_setup(monkeypatch, a, side=True)
-    svc._side_drops[a.broadcast_id] = (False, clock[0], ())
+    mine(tw, "camp")
+    svc._side_drops[a.broadcast_id] = (("camp",), clock[0], ())
     await svc._tick()
     clock[0] += POINTS_READ_SECONDS
     await svc._tick()

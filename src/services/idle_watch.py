@@ -180,9 +180,9 @@ class IdleWatchService:
         # the side watcher: the channel it watches and its task
         self.side_channel: Channel | None = None
         self._side_task: asyncio.Task[None] | None = None
-        # broadcast id -> (True when AvailableDrops listed no campaign at all on it, read time, campaign
-        # names), newest SIDE_DROPS_KEPT; and broadcast id -> time of its last failed read
-        self._side_drops: dict[int, tuple[bool, float, tuple[str, ...]]] = {}
+        # broadcast id -> (ids of the campaigns AvailableDrops listed on it, read time, campaign names),
+        # newest SIDE_DROPS_KEPT; and broadcast id -> time of its last failed read
+        self._side_drops: dict[int, tuple[tuple[str, ...], float, tuple[str, ...]]] = {}
         self._side_failed_at: dict[int, float] = {}
         self._side_drops_failed = False
         # the side pick when side mode paused for a channel reload: the resumed loop continues its watch
@@ -252,16 +252,30 @@ class IdleWatchService:
             return reason
         broadcast = channel.broadcast_id or 0
         if (answer := self._side_drops.get(broadcast)) is not None:
-            return None if answer[0] else "campaign"
+            return "campaign" if self._blocking(channel, answer[0]) else None
         return "check_failed" if broadcast in self._side_failed_at else "not_checked"
 
     def side_candidate(self, channel: Channel) -> bool:
         """Whether side mode may watch channel: drops cannot use it, it is not the drop channel and
-        AvailableDrops listed no campaign at all on its broadcast (any campaign may take drop progress).
+        AvailableDrops listed no blocking campaign on its broadcast (see _blocking()).
 
         An unread or failed broadcast is no candidate; _read_side_drops() fills the answers."""
         answer = self._side_drops.get(channel.broadcast_id or 0)
-        return self._drops_reason(channel) is None and answer is not None and answer[0]
+        return self._drops_reason(channel) is None and answer is not None and not self._blocking(channel, answer[0])
+
+    def _blocking(self, channel: Channel, campaign_ids: tuple[str, ...]) -> bool:
+        """Whether a listed campaign may take drop progress TDM wants: one for a game in wanted_games with a
+        drop TDM can still earn. Judged at each check, since wanted_games changes at each inventory reload.
+
+        An id the inventory does not know (a Twitch-wide drop such as Twitch Recap), a campaign for another
+        game and a finished campaign do not block."""
+        tw = self._twitch
+        return any(
+            (campaign := tw._campaigns.get(campaign_id)) is not None
+            and campaign.game in tw.wanted_games
+            and campaign.can_earn(channel, ignore_channel_status=True)
+            for campaign_id in campaign_ids
+        )
 
     @staticmethod
     def _campaign_name(campaign: object) -> str:
@@ -274,17 +288,19 @@ class IdleWatchService:
 
     def _store_side_drops(self, channel: Channel, broadcast: int, campaigns: list[JsonType], now: float) -> None:
         names = tuple(self._campaign_name(c) for c in campaigns)
+        ids = tuple(c["id"] for c in campaigns if isinstance(c, dict) and isinstance(c.get("id"), str))
         old = self._side_drops.pop(broadcast, None)  # newest last, so the oldest answer is dropped first
-        self._side_drops[broadcast] = (not campaigns, now, names)
+        self._side_drops[broadcast] = (ids, now, names)
         while len(self._side_drops) > SIDE_DROPS_KEPT:
             del self._side_drops[next(iter(self._side_drops))]
         # shortcut: temporary diagnostic for the decision on the second slot campaign rule; remove it or
         # move it to debug after that decision (campaign names are public, but more than other lines log)
         if campaigns and (old is None or old[2] != names):
             shown = ", ".join(name for name in names if name)
-            logger.info("Second slot: %s's stream lists %d drops campaigns%s",
-                        channel.name, len(campaigns), f" ({shown})" if shown else "")
-        elif not campaigns and old is not None and not old[0]:
+            logger.info("Second slot: %s's stream lists %d drops campaigns%s%s",
+                        channel.name, len(campaigns), f" ({shown})" if shown else "",
+                        "" if self._blocking(channel, ids) else " (ignored: no mined game)")
+        elif not campaigns and old is not None and old[2]:
             # fetch_drop_campaigns() turns a null list into []: an answer that flaps must show
             logger.info("Second slot: %s's stream lists no drops campaign any more", channel.name)
 
@@ -665,7 +681,7 @@ class IdleWatchService:
         live, now = self.live_channels(), time.monotonic()
         candidates = live
         if self.side:
-            # the drop channel, channels drops can use and streams with any drops campaign are never picked
+            # the drop channel, channels drops can use and streams with a campaign for a mined game are never picked
             await self._read_side_drops(live)
             candidates = [c for c in live if self.side_candidate(c)]
         channel = self.pick(candidates, now)

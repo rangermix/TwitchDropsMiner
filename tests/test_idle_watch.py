@@ -43,6 +43,8 @@ def service(channels=None, idle=(), gql=None, visits_path=None):
         websocket=MagicMock(),
         _message_handler_service=handlers,
         _channel_service=SimpleNamespace(filter_banned_channels=AsyncMock(side_effect=list)),
+        _campaigns={},
+        wanted_games=[],
     )
     twitch._add_channel_topics = lambda channels: Twitch._add_channel_topics(twitch, channels)
     return IdleWatchService(twitch, visits_path), twitch

@@ -1416,8 +1416,13 @@ live in `gui.points`, translated in every locale.
   with 1 slot it stays `MAX_CHANNELS`. Side candidates (`side_candidate()`) are live
   listed channels with `drops_enabled` False (A1: the AvailableDrops check of
   `track()`), not `can_watch()`, not `watching_channel` (by id), and whose broadcast has
-  an AvailableDrops answer with an empty or null `viewerDropCampaigns`: any campaign,
-  earnable or not, may be credited drop progress that the drop code does not track.
+  an AvailableDrops answer without a blocking campaign (`_blocking()`, owner decision
+  2026-12-09): a blocking id maps through `_campaigns` to a campaign whose `game` is in
+  `wanted_games` and that `can_earn(channel, ignore_channel_status=True)`. `_side_drops`
+  keeps the campaign ids, judged at each check because `wanted_games` changes at every
+  inventory reload. Unknown ids (Twitch-wide drops such as Recap), other games and
+  finished campaigns do not block; whether Twitch credits their progress to the second
+  watch is untested and accepted.
   `track()` reads it for a new live channel (`_check_drops()`, one `fetch_drop_campaigns()`
   that sets the drops flag and seeds the answer); `_read_side_drops()` reads it per
   broadcast in the side tick (inside `private_gql_discovery`), again after
