@@ -877,7 +877,7 @@ Only the two "nothing to mine" IDLE entries (`change_state(State.IDLE, idle_watc
   not held for a campaign the stalled one progresses, the channel is held, the console prints
   `status.drop_stalled` and the state goes to CHANNEL_SWITCH. The hold escalates per channel:
   `STALL_COOLDOWN_SECONDS` (1800) doubled for each earlier stall that switched, up to
-  `STALL_HOLD_MAX_SECONDS` (14400), so a dead channel is not picked again every 30 minutes and flat
+  `STALL_HOLD_MAX_SECONDS` (14400), so a dead channel is not picked again every 30 minutes (a user pick in CHANNEL_SWITCH calls `DropStall.release`) and flat
   progress everywhere rotates ever slower (4 hours: 5 switches with 2 channels, 8 with 3). Progress on the
   channel (rising minutes, a new drop after another one reported, a claim; not a read or the first reading
   after a switch) resets its count. A stall without an alternative sets no hold and keeps the count.

@@ -117,6 +117,11 @@ class DropStall:
         count = self._stalls[channel_id] = self._stalls.get(channel_id, 0) + 1
         self._holds[channel_id] = monotonic() + min(STALL_COOLDOWN_SECONDS * 2 ** (count - 1), STALL_HOLD_MAX_SECONDS)
 
+    def release(self, channel_id: int) -> None:
+        """The user picked channel_id: end its hold and its stall count."""
+        self._holds.pop(channel_id, None)
+        self._stalls.pop(channel_id, None)
+
     def held(self, channel_id: int) -> bool:
         until = self._holds.get(channel_id)
         if until is not None and monotonic() >= until:

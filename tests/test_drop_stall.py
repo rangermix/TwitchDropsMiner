@@ -467,6 +467,19 @@ def test_the_cooldown_holds_the_channel_out_for_thirty_minutes():
         assert service.can_watch(stalled) and not service.held_out(stalled)
 
 
+def test_picking_a_held_channel_in_the_dashboard_releases_it():
+    # the user's pick wins over a stall hold, and its next stall is held 30 minutes again
+    service, twitch, (stalled, _) = mining()
+    with Clock() as clock:
+        service.stall.hold(stalled.id)
+        service.stall.hold(stalled.id)
+        service.stall.release(stalled.id)
+        assert service.can_watch(stalled)
+        service.stall.hold(stalled.id)
+        clock.now = STALL_COOLDOWN_SECONDS
+        assert service.can_watch(stalled)
+
+
 def test_two_held_channels_without_another_keep_drop_mining_going():
     service, _, (first, second) = mining()
     with Clock():

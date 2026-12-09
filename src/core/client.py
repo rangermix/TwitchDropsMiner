@@ -960,7 +960,9 @@ class Twitch:
                 selected_channel: Channel | None = self.gui.channels.get_selection()
                 watching_channel: Channel | None = self.watching_channel.get_with_default(None)  # type: ignore[no-redef]
 
-                # Handle user selection
+                # Handle user selection; the user's pick wins over a drop stall hold
+                if selected_channel is not None:
+                    self._watch_service.stall.release(selected_channel.id)
                 if selected_channel is not None and self.can_watch(selected_channel):
                     # Check if this is a game change -> enter manual mode
                     if watching_channel and selected_channel.game != watching_channel.game:
