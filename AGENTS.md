@@ -1278,6 +1278,7 @@ The application uses a web-based interface accessible via browser:
 - `console_output` - New log lines
 - `channel_add/update/remove` - Channel list changes
 - `points_update`, `points_paused_update`, `points_output` - Points tab state, the channel points pause and its log lines
+- `points_bets` (the logged-in account's whole bet list), `points_bet` (one new or changed bet record) - the bet list of the History tab
 - `drop_progress` - Drop mining progress
 - `campaign_add` - New campaign added
 - `login_required` - Prompt for credentials
@@ -1422,7 +1423,20 @@ live in `gui.points`, translated in every locale.
   keeps the campaign ids, judged at each check because `wanted_games` changes at every
   inventory reload. Unknown ids (Twitch-wide drops such as Recap), other games and
   finished campaigns do not block; whether Twitch credits their progress to the second
-  watch is untested and accepted.
+  watch is untested and accepted. `_store_side_drops(channel, broadcast, campaigns, now)`
+  stores `(campaign ids, read time, "Game: campaign" names)` and logs the names (INFO, only on
+  a change; marked `shortcut:` as a temporary diagnostic for the campaign rule decision).
+  Why a channel is no pick: `_side_reason(channel)` returns one `SIDE_REASONS` key
+  (`mining_hours`, `offline`, `banned`, `drop_channel`, `drops_usable`, `drops_flag`,
+  `campaign`, `check_failed`, `not_checked`; `visited_or_limit` counts candidates `pick()`
+  passed over), the same order and the same drop checks as `side_candidate()`
+  (`_drops_reason()`). Each tick `_note_side_idle()` logs a channel's changed reason (INFO)
+  and, while `pick()` returns None, sets `side_idle` (`{key: count}`, null while the slot
+  watches or outside side mode; `_forget_side_idle()` at `stop()` and `enter()`)
+  and writes the `side_idle` points log line when it changes; `_log_side_stop()` writes
+  `side_stopped` with the translated reason when a side watch ends by itself, `side_again`
+  when that channel is picked again. Texts: `gui.points.side_reason_<key>`, `side_idle_status`,
+  `side_idle`, `side_idle_none_live`, `side_stopped`, `side_again`, `side_reason_count`.
   `track()` reads it for a new live channel (`_check_drops()`, one `fetch_drop_campaigns()`
   that sets the drops flag and seeds the answer); `_read_side_drops()` reads it per
   broadcast in the side tick (inside `private_gql_discovery`), again after
@@ -1506,25 +1520,46 @@ live in `gui.points`, translated in every locale.
   `POINTS_READ_SECONDS` (300). `apply_points()` (shared with `refresh_points()`) stores
   `balances` and `multipliers` (factor tuples), skips an answer whose
   `community.channel.id` names another channel, and claims an open bonus. A failed or
-  partial batch waits for the next read.
+  partial batch waits for the next read. `read_new()` runs first in the tick (`read_due()`
+  only when it sent no batch): one batch for every tracked listed channel without a read
+  since the start or `reset()` (an account change), offline ones too (`tracked_channels()`),
+  channels drops can use included. That is the exception to the `can_watch()` rule, a read
+  only (`claim()` still refuses their bonus). `apply_points()` calls `note_read()` for each
+  balance, by any read path; a channel left unanswered is retried after
+  `POINTS_READ_SECONDS`. It needs `active` and not paused, so with one slot and a mined
+  drop nothing is read.
 - Points tab state: `PointsManager` (`src/web/managers/points.py`) owns the last gain
   per login, the points log (`gui.points_log`, a `ConsoleOutputManager` with event
-  `points_output` and no logger echo) and the `points_update` broadcast, sent only when
+  `points_output` and no logger echo; like the main console, `ConsoleOutputManager` keeps
+  at most 1000 lines and drops lines older than `max_age_seconds` (86400, by `clock`) at
+  each `print()` and `get_history()`) and the `points_update` broadcast, sent only when
   the state changed: `{"paused", "active", "channels": [{"login", "name", "live",
-  "balance", "last_gain": {"points", "reason", "at"} | null, "side"}]}` (`side`: the
-  channel side mode watches);
-  `initial_state.points` adds `log`. The service calls `gui.points.log(key, **values)`
+  "balance", "stored", "last_gain": {"points", "reason", "at"} | null, "side",
+  "watching"}], "side_idle": {reason key: count} | null}` (`side`: the
+  channel side mode watches; `stored`: `balance` is the last sample of `PointsHistory`
+  because the channel has no read yet, shown greyed and used by nothing else;
+  `side_idle`: `IdleWatchService.side_idle`, the listed channels per `SIDE_REASONS` key
+  while the second slot watches nothing, else null);
+  `initial_state.points` adds `log`, `history` and `bets`. `bet_changed(record)` emits
+  `points_bet`, `refresh_bets()` emits `points_bets` (at login and on an account change).
+  The service calls `gui.points.log(key, **values)`
   with a `points.log.*` key (translated in every locale) and
   keeps its English INFO line.
 - Points history (`PointsHistory`, `src/services/points_history.py`, owned by the service
   as `history`): `data/points_history.json`, `{"version": 1, "user_id", "channels":
   {"<channel id>": {"login", "samples": [[unix seconds, balance]], "gains": {category:
-  points}, "bets": {"won", "lost", "refunded", "points_won"}}}}`, written like
+  points}, "bets": {"won", "lost", "refunded", "points_won"}, "since": unix seconds}}}`
+  (`since`: when the entry was created; absent in an older file, which the dashboard shows as
+  "Since the points history began"), written like
   `idle_visits.json` (one account: `use_account()` clears it for another one; a file that
   cannot be read, parsed or has a wrong top level, version or `user_id` is never
   overwritten, one warning with the exception type only, recording continues in memory;
-  bad channel entries are skipped with a count). Bounds: 288 samples per channel, 20
-  channels, channels not in `idle_channels` dropped at `save()`. A sample is added by
+  bad channel entries are skipped with a count). Bounds: 30 days of samples per channel
+  (`_thin()`: every 5 minutes for the last 24 hours, the last sample of each hour before
+  that, nothing older than 30 days, the newest sample always kept; applied at load and on
+  each sample), 20
+  channels, channels not in `idle_channels` dropped at `save()`. `last_balance(login)` gives
+  the newest stored balance for the Points tab. A sample is added by
   `IdleWatchService.record_balance()` when a listed channel's balance changes (the
   `points-earned` message and `apply_points()`): unchanged is skipped, one in the
   same 5-minute slot (`time // 300`) as the last sample updates its balance and keeps
@@ -1532,9 +1567,11 @@ live in `gui.points`, translated in every locale.
   (any reason containing WATCH), `bonus` (CLAIM), `raid`, `streak` (WATCH_STREAK) or
   `other`; a reason containing PREDICTION adds nothing (the result message counts it).
   `bet` and the bet counts come from `Predictions.process_result()` for bets TDM placed
-  (`_placed` keeps the stake): `bet` is the net (WIN `points_won - stake`, LOSE
+  (the `BetLog` record keeps the stake; `_placed` only holds ids until their result and no
+  longer gates results): `bet` is the net (WIN `points_won - stake`, LOSE
   `-stake`, REFUND 0; the only gain that may be negative), `bets.points_won` the gross
-  payout. `save()` runs from the idle tick, only when changed and at most once a minute;
+  payout. `save()` runs from the idle tick, only when changed and at most every 5 minutes
+  (`SAVE_INTERVAL_SECONDS` 300; `process_result()` also forces `save_history()`);
   `save_history()` forces it (still never over a damaged file) at the end of every loop
   run and from `Twitch.shutdown()`. A failed write is retried with one warning per
   failing streak. The dashboard gets `initial_state.points.history`
@@ -1595,8 +1632,9 @@ live in `gui.points`, translated in every locale.
   and points are not paused: `predictions-channel-v1.<id>` (`predictions_enabled`) and
   `community-moments-channel-v1.<id>` (`claim_moments`) for every live listed channel,
   `predictions-user-v1.<user>` while any of them has predictions on or a sent bet has no
-  result yet (`Predictions.open_bets`, kept until the result, an account change or a
-  restart, refused bets included), and
+  result yet (`Predictions.open_bets`: `_placed` ids, kept until the result, an account change
+  or a restart, refused bets included, or a pending `BetLog` record of the account, which
+  survives a restart; see `has_pending()`), and
   `raid.<id>` (`follow_raids`) for `watched` only (the side channel in side mode). A turned-off option, an offline or
   unlisted channel or a new pick drops its topics on the next tick; `stop()` (right away,
   so the next state has the room; not with `keep_events=True`, see the reload above) and
@@ -1663,8 +1701,11 @@ live in `gui.points`, translated in every locale.
   net. Bad counts count as 0. `prediction_min_odds` is the only float option, stored as a float rounded to 2
   decimals by `PointsSettings.normalize()` (load, API, manager and save), and accepts an int or a float, not a
   bool; otherwise `bet_skipped`, except when `may_act` refuses (only an INFO
-  line). The fired event leaves `_latest`. Every sent bet is kept in `_placed` before
-  sending. A reply whose `makePrediction.error` is not null is `bet_failed`, as is a
+  line). The fired event leaves `_latest`. `bet()` first writes the bet to the
+  `BetLog` (`bet_log.sending()`, on disk before sending; without a logged-in user or when the
+  write fails there is no bet, the points log gets `bet_not_recorded`), then keeps the id in
+  `_placed`; a restart finds it through `bet_log.has()`, so an event with any record is never
+  bet on again. A reply whose `makePrediction.error` is not null is `bet_failed`, as is a
   plain `GQLException`; any other send failure (`GQLServerError`, timeout, connection,
   unconfirmed HTTP reply) is `bet_unknown`. `PredictionStrategy.choose()` needs two outcomes; counts that are not
   positive ints count as 0; ties keep the first; `smart` takes the two outcomes with the
@@ -1672,7 +1713,20 @@ live in `gui.points`, translated in every locale.
   (no users counts as even), bets the one of the two with fewer points (a tie keeps the
   earlier), else `most_voted` over all outcomes. Results of sent bets (`prediction-result`
   WIN/LOSE/REFUND, kept until an auth change) go to the points log while the user topic
-  is subscribed.
+  is subscribed; `process_result()` counts one only when `bet_log.ended()` accepts it (a
+  known event of this account without a result), so it works after a restart and once.
+- Bet log (`BetLog`, `src/services/bet_log.py`, owned by the service as `bet_log`, built
+  before `events`): `data/bets.jsonl`, JSON lines `sending` (account, channel, title,
+  outcome, stake, odds, `placed_at`), `placed` or `refused`, and `result` (WIN, LOSE or
+  REFUND, `points_won`, `ended_at`), folded per event id at load. Appended before the bet
+  is sent; a failed write sets a flag and the next write rewrites the file atomically.
+  Load: invalid lines are skipped with a count; damage before the last line keeps the
+  original as `bets.jsonl.bad` and rewrites the file; a cut-off last line and records older
+  than 90 days (`BET_LOG_DAYS`) are dropped by the rewrite; an unreadable file or an
+  unsaveable `.bad` copy sets `_broken` (no write, `sending()` returns None, no bet).
+  `entries(user_id)` gives the account's non-refused records of the last 90 days, newest
+  first, at most 500, without `user_id`; `PointsManager` sends them as `points_bets` and
+  `initial_state.points.bets`.
 - Chat presence (`ChatPresence`, `src/services/chat_presence.py`, `join_chat`): the tick
   calls `follow(watched)` when `may_act(watched, "join_chat")`, else `follow(None)`;
   `follow()` and `_wanted()` match the channel by `id`, so a re-tracked Channel object

@@ -324,6 +324,16 @@ it as below. When nothing can be mined, idle watching runs as with one slot. Two
 double the video traffic. This mode has not been tested against Twitch yet: whether
 Twitch credits points and drops for two watches at a time is unknown.
 
+While the second slot watches nothing, the status line of the **Points** tab reads
+**Active, but the second slot watches nothing** and counts the listed channels per reason:
+outside mining hours, offline, banned, watched for drops, usable by drops, drops flag set,
+with a drops campaign, drops check failed, not checked yet, and visited or at their points
+limit. When no listed channel is live it says so instead. The channel points log gets
+one line when that picture changes ("Second slot watches nothing: 3 listed channels (...)"),
+one line when the second watch of a channel ends, with its reason, and one when it watches
+that channel again. The server log also names the reason per channel when it changes and
+the drops campaigns a stream lists, so a stream that keeps the slot empty can be found.
+
 - Each live listed channel gets one visit of up to 7 minutes per stream, to count toward
   its watch streak. Finished visits are kept in `data/idle_visits.json` together with
   the account they belong to, so a restart or a new login with the same account does not
@@ -398,6 +408,14 @@ Twitch credits points and drops for two watches at a time is unknown.
 - About every 5 minutes while idle watching, TDM reads the channel points of the other
   live listed channels in one request: balance, active multipliers and an open bonus,
   which it claims. A failed or partial read waits for the next one.
+- When idle watching starts, and after an account change, TDM reads the balance of every
+  tracked listed channel that has none yet, offline channels too, in one request. This
+  includes channels that drops can use: for those it only reads the balance and never
+  claims a bonus. A channel left without an answer is tried again after 5 minutes. The
+  read runs only while idle watching runs, so with one slot (see above) the balances wait
+  until nothing can be mined. Until a channel is read, the **Points** tab shows its last
+  saved balance from the points history, greyed; the saved value is shown only and is not
+  used for bets or the priority order.
 - **Pause channel points** (the button on the **Points** tab, or `POST /api/points/pause`
   with `{"paused": true}` or `false`) stops idle watching and its watch until resumed or
   until TDM restarts. Drop mining is not affected. The status line of the tab shows
@@ -407,7 +425,7 @@ Twitch credits points and drops for two watches at a time is unknown.
   balance and the last gain (amount, reason and time); a dash means TDM has not seen a
   balance or a gain yet. Below it, the channel points log keeps its own lines (gains,
   claims, visits, shares, pause), separate from the main console and kept for the
-  current run. The settings of this section are under **Settings → Points** (the Points tab has a shortcut button) and save when changed; a
+  current run. Like the main console, it drops lines older than 24 hours. The settings of this section are under **Settings → Points** (the Points tab has a shortcut button) and save when changed; a
   failed save shows an error and restores the previous value.
 - The **Channel points** view of the **History** tab (a shortcut button on the **Points** tab opens it) shows one listed channel at a time
   or **All channels** together (pick it in the select). For one channel it draws a line
@@ -460,12 +478,26 @@ Twitch credits points and drops for two watches at a time is unknown.
   counts seen last. Bets spend points and are visible to the streamer. The timing uses the
   host clock against Twitch's start time, so keep the clock synchronised: a clock that
   is more than a few seconds off bets too early on early counts, or not at all.
-  - Once means one bet per prediction while TDM runs. TDM never sends a second bet on a
+  - Once means one bet per prediction. TDM never sends a second bet on a
     prediction, also not after a failed or unanswered bet. It places no bet on a
     prediction that was locked, ended or canceled, or that Twitch reported the account
     already bet on while TDM listened (for example a bet placed in a browser). TDM keeps
-    this in memory only: after a restart or a new login it can bet again on a prediction
-    that is still open, because Twitch reports a bet only at the moment it is placed.
+    the latter in memory only: after a restart or a new login it can bet again on a
+    prediction that is still open, because Twitch reports a bet only at the moment it is
+    placed. A bet TDM sent itself is different, see the bet log below.
+  - `data/bets.jsonl` is the bet log, one JSON line per step of each bet TDM sends. A record
+    holds the event id, account, channel, prediction title, picked outcome, stake, odds,
+    the time it was placed, whether Twitch confirmed or refused it, and the result
+    (won, lost or refunded, the payout, the net and the end time) once Twitch reports it.
+    It feeds the bet list of the **History** tab and keeps the result line coming after a
+    restart. Records older than 90 days are dropped when the file loads. The line is
+    written before the bet is sent, so a restart never bets on the same prediction twice,
+    whatever the reply was. If the line cannot be written, TDM places no bet and the
+    points log says so. A line that is damaged in the middle of the file is skipped; TDM
+    then keeps the original as `bets.jsonl.bad` and rewrites the file from the valid
+    lines. A last line cut off by a crash is dropped without a copy. If the file cannot be
+    read, or the copy cannot be kept, TDM does not write it and places no bet until that is
+    fixed.
   - `prediction_strategy` picks the outcome: `smart` (default) takes the two outcomes
     with the most users and, when their user split is within 20 percentage points, bets
     on the one of the two with fewer points, otherwise on the outcome with the most users; `most_voted` picks the most
