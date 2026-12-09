@@ -3369,6 +3369,18 @@ body.dark-mode #history-filter-since { color-scheme: dark; }
 }
 .points-history-table th:nth-child(n+2), .points-history-table td:nth-child(n+2) { text-align: right; font-variant-numeric: tabular-nums; }
 .points-history-table caption { text-align: left; color: var(--text-secondary); font-size: 12px; font-weight: 600; padding: 8px 10px 0; }
+.points-history-total td { font-weight: 600; }
+.points-history-bet-header { color: var(--text-secondary); font-size: 12px; font-weight: 600; margin: 20px 10px 4px; }
+.points-bet { border-bottom: 1px solid var(--border-color); font-size: 14px; }
+/* summary keeps display: list-item, so the browser draws its own arrow */
+.points-bet summary { padding: 8px 10px; cursor: pointer; overflow-wrap: anywhere; }
+.points-bet summary span { margin-right: 12px; }
+.points-bet-time, .points-bet-channel { color: var(--text-secondary); }
+.points-bet-result { font-weight: 600; font-variant-numeric: tabular-nums; }
+.points-bet-fields { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0 10px 10px 28px; }
+.points-bet-fields dt { color: var(--text-secondary); }
+.points-bet-fields dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#points-history-bet-more { margin: 12px 10px 0; }
 @media (max-width: 480px) {
     .points-container .settings-section select,
     .points-container .settings-section input[type="number"] { display: block; width: 100%; margin: 6px 0 0; }

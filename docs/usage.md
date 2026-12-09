@@ -409,13 +409,21 @@ Twitch credits points and drops for two watches at a time is unknown.
   claims, visits, shares, pause), separate from the main console and kept for the
   current run. The settings of this section are under **Settings → Points** (the Points tab has a shortcut button) and save when changed; a
   failed save shows an error and restores the previous value.
-- The **Channel points** view of the **History** tab (a shortcut button on the **Points** tab opens it) shows, for one listed channel at a time
-  (pick it in the select), a line chart of its balance over time, a table of the points
-  gained by source (watching, bonus claim, watch streak, raid, prediction win, other) and
-  the bets TDM placed there: won, lost, refunded and the points won (Twitch's payout,
-  the stake included). The prediction row of the gains table is the net of those bets:
-  a win adds its payout less the stake, a loss subtracts the stake, so it can be
-  negative. Balance changes are kept as one sample per 5 minutes for the last 24
+- The **Channel points** view of the **History** tab (a shortcut button on the **Points** tab opens it) shows one listed channel at a time
+  or **All channels** together (pick it in the select). For one channel it draws a line
+  chart of its balance over time. Below the chart, a table of the points gained by source
+  (watching, bonus claim, raid, watch streak, prediction, other) with their total, and the
+  bets TDM placed: won, lost, refunded and their net. The prediction row and the net are
+  the same number: a win adds its payout less the stake, a loss subtracts the stake, so
+  it can be negative. These counts run since TDM first recorded the channel, the date
+  shown above the table; a channel recorded before TDM kept that date shows "Since the
+  points history began". **All channels** adds up every channel's counts and draws no
+  chart. Under the tables, the bet list shows the bets of the last 90 days, newest first
+  and 20 at a time, with the time, the prediction's title and the result with its net.
+  Open a row for the picked outcome, the stake, the odds, the payout and the times the bet
+  was placed and ended. A bet without a result shows "Pending", and "No result" a day
+  after it was placed; "(unconfirmed)" means Twitch did not confirm the bet. The list
+  shows the logged-in account's bets on the listed channels only. Balance changes are kept as one sample per 5 minutes for the last 24
   hours, then one per hour; samples older than 30 days are dropped, and a 24 h / 7 d /
   30 d selector sets the period the chart shows. It fills as TDM
   sees balance changes, so a new install starts empty. The data is kept in

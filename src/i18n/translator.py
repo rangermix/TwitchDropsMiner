@@ -595,7 +595,27 @@ class GUIPoints(TypedDict):
     history_bet_won: str
     history_bet_lost: str
     history_bet_refunded: str
-    history_bet_points_won: str
+    history_bet_net: str
+    history_total: str
+    history_since: str
+    history_since_start: str
+    history_all_channels: str
+    history_bet_list: str
+    history_bet_none: str
+    history_bet_more: str
+    bet_result_won: str
+    bet_result_lost: str
+    bet_result_refunded: str
+    bet_result_pending: str
+    bet_result_no_result: str
+    bet_result_unconfirmed: str
+    bet_field_outcome: str
+    bet_field_stake: str
+    bet_field_odds: str
+    bet_field_paid: str
+    bet_field_net: str
+    bet_field_placed: str
+    bet_field_ended: str
     reasons: GUIPointsReasons
 
 

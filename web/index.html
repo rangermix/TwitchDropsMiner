@@ -960,6 +960,7 @@
                     <p id="points-history-empty" class="help-text" data-points-text="history_empty">No balance history yet for the listed channels.</p>
                     <div id="points-history-body" hidden>
                         <div id="points-history-chart" class="points-history-chart"></div>
+                        <p id="points-history-since" class="help-text"></p>
                         <div class="points-history-tables">
                             <div class="points-table-wrap">
                                 <table class="points-table points-history-table">
@@ -980,13 +981,17 @@
                                             <th scope="col" data-points-text="history_bet_won">Won</th>
                                             <th scope="col" data-points-text="history_bet_lost">Lost</th>
                                             <th scope="col" data-points-text="history_bet_refunded">Refunded</th>
-                                            <th scope="col" data-points-text="history_bet_points_won">Points won</th>
+                                            <th scope="col" data-points-text="history_bet_net">Net</th>
                                         </tr>
                                     </thead>
                                     <tbody id="points-history-bets"></tbody>
                                 </table>
                             </div>
                         </div>
+                        <h3 class="points-history-bet-header" data-points-text="history_bet_list">Bets, last 90 days</h3>
+                        <p id="points-history-bet-none" class="help-text" data-points-text="history_bet_none">No bets in the last 90 days.</p>
+                        <div id="points-history-bet-list" class="points-bet-list"></div>
+                        <button type="button" id="points-history-bet-more" class="small-btn" data-points-text="history_bet_more" hidden>Show 20 more</button>
                     </div>
                 </section>
             </div>

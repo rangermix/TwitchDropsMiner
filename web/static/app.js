@@ -278,6 +278,17 @@ socket.on('points_history', (data) => {
     updatePointsHistory(data);
 });
 
+// before points_bets: a test finds each handler by its prefix
+socket.on('points_bet', (data) => {
+    updatePointsBet(data?.bet);
+});
+
+socket.on('points_bets', (data) => {
+    if (!Array.isArray(data?.bets)) return;
+    pointsBets = data.bets;
+    renderPointsHistory();
+});
+
 socket.on('points_paused_update', (data) => {
     if (typeof data?.paused !== 'boolean') return;
     state.points = {...state.points, paused: data.paused};
@@ -2987,7 +2998,10 @@ function updatePointsState(data, withLog = false) {
         if (log) log.replaceChildren();
         data.log.forEach(line => appendLogLine('points-log', line));
     }
+    if (Array.isArray(data.bets)) pointsBets = data.bets;
     if (data.history) updatePointsHistory(data.history);
+    // the bet list and the channel select follow the listed channels
+    else if (typeof renderPointsHistory === 'function') renderPointsHistory();
     renderPoints();
 }
 
@@ -3069,9 +3083,17 @@ function renderPoints() {
     }));
 }
 
-// Balance history of the listed channels: pointsHistory is {channel id: {login, samples, gains, bets}}.
+// Balance history of the listed channels: pointsHistory is {channel id: {login, since, samples, gains, bets}}.
 const HISTORY_CATEGORY_LABELS = {watch: 'watch', bonus: 'claim', raid: 'raid', streak: 'watch_streak', bet: 'prediction', other: 'other'};
-const HISTORY_BET_KEYS = ['won', 'lost', 'refunded', 'points_won'];
+const HISTORY_BET_KEYS = ['won', 'lost', 'refunded'];
+const HISTORY_ALL = 'all';
+// the bet log records of the logged-in account; open rows and the number of rows shown survive a redraw
+let pointsBets = [];
+const pointsBetsOpen = new Set();
+const HISTORY_BET_PAGE = 20;
+let pointsBetsShown = HISTORY_BET_PAGE;
+// BetLog PENDING_SECONDS: a bet without a result after this shows "No result"
+const BET_PENDING_SECONDS = 86400;
 // drawn at the element's own width (one SVG unit per CSS pixel), so the 12px axis text never scales
 const HISTORY_CHART = {width: 320, height: 200, left: 64, right: 12, top: 10, bottom: 28};
 let pointsHistoryWidth = 0;
@@ -3140,42 +3162,128 @@ function renderPointsHistory() {
     const rangeSelect = document.getElementById('points-history-range');
     const t = state.translations.gui?.points || {};
     const valid = s => Array.isArray(s) && Number.isFinite(s[0]) && Number.isFinite(s[1]);
-    const withData = Object.entries(pointsHistory).filter(([, entry]) => Array.isArray(entry?.samples) && entry.samples.some(valid));
-    if (!withData.some(([id]) => id === pointsHistoryChannel)) pointsHistoryChannel = withData[0]?.[0] ?? '';
-    select.replaceChildren(...withData.map(([id, entry]) => makeElement('option', {value: id}, entry.login)));
+    const listed = new Set((state.points?.channels || []).map(channel => channel.login));
+    const bets = pointsBets.filter(bet => typeof bet?.event_id === 'string' && Number.isFinite(bet.placed_at) && listed.has(bet.login))
+        .sort((a, b) => b.placed_at - a.placed_at);
+    const options = Object.entries(pointsHistory).filter(([, entry]) => Array.isArray(entry?.samples) && entry.samples.some(valid))
+        .map(([id, entry]) => [id, entry.login]);
+    // a listed channel with bets but no balance samples
+    bets.forEach(bet => {
+        if (!options.some(([id]) => id === String(bet.channel_id))) options.push([String(bet.channel_id), bet.login]);
+    });
+    if (options.length) options.push([HISTORY_ALL, t.history_all_channels || 'All channels']);
+    if (!options.some(([id]) => id === pointsHistoryChannel)) pointsHistoryChannel = options[0]?.[0] ?? '';
+    select.replaceChildren(...options.map(([id, label]) => makeElement('option', {value: id}, label)));
     select.value = pointsHistoryChannel;
     rangeSelect.replaceChildren(...Object.keys(HISTORY_RANGES).map(key => makeElement('option', {value: key},
         t[`history_range_${key}`] || {day: '24 h', week: '7 d', month: '30 d'}[key])));
     rangeSelect.value = pointsHistoryRange;
-    const none = withData.length === 0;
+    const none = options.length === 0;
     document.getElementById('points-history-empty').hidden = !none;
     document.getElementById('points-history-body').hidden = none;
     document.getElementById('points-history-select').hidden = none;
     document.getElementById('points-history-range-select').hidden = none;
     if (none) return;
-    const entry = pointsHistory[pointsHistoryChannel];
+    const all = pointsHistoryChannel === HISTORY_ALL;
+    const entries = (all ? Object.values(pointsHistory) : [pointsHistory[pointsHistoryChannel]])
+        .filter(entry => entry && typeof entry === 'object');
     const now = Math.floor(Date.now() / 1000);
-    const samples = rangeSamples(entry.samples.filter(valid), now - HISTORY_RANGES[pointsHistoryRange], now);
-    const times = samples.map(s => s[0]);
-    const values = samples.map(s => s[1]);
-    const label = (t.history_chart || 'Balance of {channel} from {from} to {to}, between {min} and {max} points')
-        .replace('{channel}', entry.login)
-        .replace('{from}', formatHistoryTime(Math.min(...times)))
-        .replace('{to}', formatHistoryTime(Math.max(...times)))
-        .replace('{min}', Math.min(...values).toLocaleString())
-        .replace('{max}', Math.max(...values).toLocaleString());
     const chart = document.getElementById('points-history-chart');
-    pointsHistoryWidth = chart.clientWidth || 0;
-    chart.replaceChildren(buildHistoryChart(samples, label, pointsHistoryWidth || HISTORY_CHART.width));
+    // no chart for "All channels" or a channel with bets but no samples
+    const own = all ? [] : (entries[0]?.samples || []).filter(valid);
+    chart.hidden = own.length === 0;
+    document.getElementById('points-history-range-select').hidden = chart.hidden;
+    if (own.length) {
+        const samples = rangeSamples(own, now - HISTORY_RANGES[pointsHistoryRange], now);
+        const times = samples.map(s => s[0]);
+        const values = samples.map(s => s[1]);
+        const label = (t.history_chart || 'Balance of {channel} from {from} to {to}, between {min} and {max} points')
+            .replace('{channel}', entries[0].login)
+            .replace('{from}', formatHistoryTime(Math.min(...times)))
+            .replace('{to}', formatHistoryTime(Math.max(...times)))
+            .replace('{min}', Math.min(...values).toLocaleString())
+            .replace('{max}', Math.max(...values).toLocaleString());
+        pointsHistoryWidth = chart.clientWidth || 0;
+        chart.replaceChildren(buildHistoryChart(samples, label, pointsHistoryWidth || HISTORY_CHART.width));
+    }
+    // the counters run since each entry was created; an entry from before `since` existed has older counters
+    const since = entries.map(entry => entry.since);
+    document.getElementById('points-history-since').textContent = since.length && since.every(Number.isInteger)
+        ? (t.history_since || 'Since {date}').replace('{date}', formatHistoryTime(Math.min(...since)))
+        : (t.history_since_start || 'Since the points history began');
+    const sum = (group, key) => entries.reduce((total, entry) => total + Number(entry[group]?.[key] ?? 0), 0);
     const reasons = t.reasons || {};
+    const total = Object.keys(HISTORY_CATEGORY_LABELS).reduce((points, category) => points + sum('gains', category), 0);
     document.getElementById('points-history-gains').replaceChildren(...Object.entries(HISTORY_CATEGORY_LABELS).map(
         ([category, key]) => makeElement('tr', {'data-category': category}, null, row => {
             row.appendChild(makeElement('td', {}, reasons[key] || category));
-            row.appendChild(makeElement('td', {}, Number(entry.gains?.[category] ?? 0).toLocaleString()));
-        })));
-    document.getElementById('points-history-bets').replaceChildren(makeElement('tr', {}, null, row => {
-        HISTORY_BET_KEYS.forEach(key => row.appendChild(makeElement('td', {}, Number(entry.bets?.[key] ?? 0).toLocaleString())));
+            row.appendChild(makeElement('td', {}, sum('gains', category).toLocaleString()));
+        })), makeElement('tr', {class: 'points-history-total'}, null, row => {
+        row.appendChild(makeElement('td', {}, t.history_total || 'Total'));
+        row.appendChild(makeElement('td', {}, total.toLocaleString()));
     }));
+    // the prediction source is the net of the bets
+    document.getElementById('points-history-bets').replaceChildren(makeElement('tr', {}, null, row => {
+        HISTORY_BET_KEYS.forEach(key => row.appendChild(makeElement('td', {}, sum('bets', key).toLocaleString())));
+        row.appendChild(makeElement('td', {}, formatSignedPoints(sum('gains', 'bet'))));
+    }));
+    const shown = all ? bets : bets.filter(bet => String(bet.channel_id) === pointsHistoryChannel);
+    document.getElementById('points-history-bet-list').replaceChildren(
+        ...shown.slice(0, pointsBetsShown).map(bet => buildBetRow(bet, t, now, all)));
+    document.getElementById('points-history-bet-none').hidden = shown.length > 0;
+    document.getElementById('points-history-bet-more').hidden = shown.length <= pointsBetsShown;
+}
+
+function formatSignedPoints(points) {
+    return (points > 0 ? '+' : '') + points.toLocaleString();
+}
+
+// One bet as a <details> row: the summary line, and its fields when opened.
+function buildBetRow(bet, t, now, withChannel) {
+    const id = bet.event_id;
+    const row = makeElement('details', {class: 'points-bet', 'data-event': id});
+    if (pointsBetsOpen.has(id)) row.open = true;
+    row.addEventListener('toggle', () => (row.open ? pointsBetsOpen.add(id) : pointsBetsOpen.delete(id)));
+    const results = {WIN: t.bet_result_won || 'Won', LOSE: t.bet_result_lost || 'Lost', REFUND: t.bet_result_refunded || 'Refunded'};
+    let result = Object.hasOwn(results, bet.result) ? results[bet.result]
+        : now - bet.placed_at < BET_PENDING_SECONDS ? (t.bet_result_pending || 'Pending') : (t.bet_result_no_result || 'No result');
+    if (bet.status === 'sending') result += ' ' + (t.bet_result_unconfirmed || '(unconfirmed)');
+    const net = Number.isInteger(bet.net) ? formatSignedPoints(bet.net) : '';
+    row.appendChild(makeElement('summary', {}, null, summary => {
+        summary.appendChild(makeElement('span', {class: 'points-bet-time'}, formatHistoryTime(bet.placed_at)));
+        if (withChannel) summary.appendChild(makeElement('span', {class: 'points-bet-channel'}, bet.channel ?? bet.login));
+        summary.appendChild(makeElement('span', {class: 'points-bet-title'}, bet.title ?? ''));
+        summary.appendChild(makeElement('span', {class: 'points-bet-result'}, net ? `${result} ${net}` : result));
+    }));
+    const number = value => (Number.isInteger(value) ? value.toLocaleString() : '');
+    const fields = [
+        ['outcome', t.bet_field_outcome || 'Picked', bet.outcome ?? ''],
+        ['stake', t.bet_field_stake || 'Stake', number(bet.stake)],
+        ['odds', t.bet_field_odds || 'Odds', Number.isFinite(bet.odds)
+            ? bet.odds.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : ''],
+        ['paid', t.bet_field_paid || 'Paid out', number(bet.points_won)],
+        ['net', t.bet_field_net || 'Net', net],
+        ['placed', t.bet_field_placed || 'Placed', formatHistoryTime(bet.placed_at)],
+        ['ended', t.bet_field_ended || 'Ended', Number.isFinite(bet.ended_at) ? formatHistoryTime(bet.ended_at) : ''],
+    ];
+    row.appendChild(makeElement('dl', {class: 'points-bet-fields'}, null, list => fields.forEach(([key, label, value]) => {
+        list.appendChild(makeElement('dt', {}, label));
+        list.appendChild(makeElement('dd', {'data-field': key}, value));
+    })));
+    return row;
+}
+
+// points_bet: one new or changed record replaces the row of its event id; a refused bet leaves the list
+function updatePointsBet(bet) {
+    if (typeof bet?.event_id !== 'string' || !Number.isFinite(bet.placed_at)) return;
+    pointsBets = pointsBets.filter(known => known?.event_id !== bet.event_id);
+    if (bet.status !== 'refused') pointsBets.push(bet);
+    renderPointsHistory();
+}
+
+function onPointsHistoryBetMore() {
+    pointsBetsShown += HISTORY_BET_PAGE;
+    renderPointsHistory();
 }
 
 // the chart is drawn at its element's width: draw it again when that width changes, also when its view opens
@@ -3186,6 +3294,7 @@ function onPointsChartResize() {
 
 function onPointsHistoryChannelChange(event) {
     pointsHistoryChannel = event.target.value;
+    pointsBetsShown = HISTORY_BET_PAGE;
     renderPointsHistory();
 }
 
@@ -4380,6 +4489,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('points-pause-btn').addEventListener('click', togglePointsPause);
     document.getElementById('points-history-channel').addEventListener('change', onPointsHistoryChannelChange);
     document.getElementById('points-history-range').addEventListener('change', onPointsHistoryRangeChange);
+    document.getElementById('points-history-bet-more').addEventListener('click', onPointsHistoryBetMore);
     document.querySelectorAll('[data-points-setting]').forEach(input =>
         input.addEventListener('change', () => savePointsSetting(input.dataset.pointsSetting)));
     renderPoints();
