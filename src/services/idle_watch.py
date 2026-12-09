@@ -273,14 +273,16 @@ class IdleWatchService:
         """Whether a listed campaign may take drop progress TDM wants: one for a game in wanted_games with a
         drop TDM can still earn. Judged at each check, since wanted_games changes at each inventory reload.
 
-        An id the inventory does not know (a Twitch-wide drop such as Twitch Recap), a campaign for another
-        game and a finished campaign do not block."""
+        An id the inventory does not know, a campaign in a special category (both Twitch-wide drops such as
+        Twitch Recap, earned on any stream, the drop channel's too), a campaign for another game and a
+        finished campaign do not block. A special campaign limited to channels is kept out by can_watch()."""
         # shortcut: after "clear cache" _campaigns and wanted_games stay empty until the inventory reload
         # ends, so nothing blocks in that window; upgrade if a side watch on a mined game's stream shows up live
         tw = self._twitch
         return any(
             (campaign := tw._campaigns.get(campaign_id)) is not None
             and campaign.game in tw.wanted_games
+            and not campaign.game.is_special()
             and campaign.can_earn(channel, ignore_channel_status=True)
             for campaign_id in campaign_ids
         )

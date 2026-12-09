@@ -241,6 +241,8 @@ class BetLog:
         cut = lines.pop()
         invalid: list[int] = []
         for index, raw in enumerate([*lines, cut] if cut else lines):
+            if not raw.strip():
+                continue  # a blank line holds no record
             try:
                 valid = self._apply(json.loads(raw.decode("utf8")))
             except (UnicodeDecodeError, ValueError, RecursionError):

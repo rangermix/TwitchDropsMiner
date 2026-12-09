@@ -308,7 +308,7 @@ idle watching also runs while a drop is mined. TDM then watches one listed chann
 to the drop channel, on a second watch of its own. It uses only listed channels that
 drops cannot use and whose current stream lists no drops campaign for a game TDM mines
 with a drop still to earn. A campaign for another game, a finished campaign, or a
-Twitch-wide drop that is not in the inventory (such as Twitch Recap) does not count
+Twitch-wide drop such as Twitch Recap (not in the inventory, or in a special category) does not count
 (TDM asks Twitch when the stream starts and again every 15 minutes, so a campaign
 that starts mid-stream can go unnoticed for up to 15 minutes, or longer while the repeat
 check keeps failing, because the last answer is kept; while the first check has
@@ -331,7 +331,7 @@ with a campaign for a game TDM mines, drops check failed, not checked yet, and v
 at their points limit. When no listed channel is live it says so instead. The channel points log gets
 one line when that picture changes ("Second slot watches nothing: 3 listed channels (...)"),
 one line when the second watch of a channel ends, with its reason, and one when it watches
-that channel again. The server log also names the reason per channel when it changes and
+that channel again. At debug level the server log also names the reason per channel when it changes and
 the drops campaigns a stream lists, so a stream that keeps the slot empty can be found.
 
 - Each live listed channel gets one visit of up to 7 minutes per stream, to count toward

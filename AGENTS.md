@@ -1420,7 +1420,7 @@ live in `gui.points`, translated in every locale.
   2026-12-09): a blocking id maps through `_campaigns` to a campaign whose `game` is in
   `wanted_games` and that `can_earn(channel, ignore_channel_status=True)`. `_side_drops`
   keeps the campaign ids, judged at each check because `wanted_games` changes at every
-  inventory reload. Unknown ids (Twitch-wide drops such as Recap), other games and
+  inventory reload. Unknown ids and special-category campaigns (Twitch-wide drops such as Recap), other games and
   finished campaigns do not block; whether Twitch credits their progress to the second
   watch is untested and accepted. The stream's drops flag alone does not block: `track()`
   sets it for any earnable inventory campaign (also Recap or an unmined game), so a channel

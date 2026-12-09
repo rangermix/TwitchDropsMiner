@@ -633,7 +633,15 @@ def test_side_drops_answers_are_bounded():
 # --- only a campaign for a game TDM mines, with a drop left, keeps a stream from the second slot ---
 
 
-GAME, OTHER = SimpleNamespace(name="G"), SimpleNamespace(name="O")
+GAME, OTHER = SimpleNamespace(name="G", is_special=lambda: False), SimpleNamespace(name="O", is_special=lambda: False)
+SPECIAL = SimpleNamespace(name="Special Events", is_special=lambda: True)
+
+
+def test_a_campaign_in_a_special_category_does_not_block():
+    # a Twitch-wide drop such as Twitch Recap in a special category TDM mines counts on any stream, the
+    # drop channel's too; a special campaign limited to channels is kept out by can_watch instead
+    svc, _, a = listing({"c": mined_campaign(SPECIAL)}, wanted=(SPECIAL,))
+    assert svc.side_candidate(a) and svc._side_reason(a) is None
 
 
 def listing(campaigns, *, wanted=(GAME,)):

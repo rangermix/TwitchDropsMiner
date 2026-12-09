@@ -135,6 +135,15 @@ def test_a_cut_off_last_line_is_skipped_and_the_file_repaired(tmp_path, caplog):
     assert not (tmp_path / "bets.jsonl.bad").exists()
 
 
+def test_blank_lines_are_no_damage(tmp_path, caplog):
+    path = tmp_path / "bets.jsonl"
+    path.write_text("\n" + sending_line() + "\n\n \r\n", encoding="utf8")
+    with caplog.at_level(logging.WARNING, logger="TwitchDrops"):
+        log = BetLog(path, now=Clock())
+    assert log.has("e") and "invalid" not in caplog.text
+    assert not (tmp_path / "bets.jsonl.bad").exists()
+
+
 @pytest.mark.parametrize(("last", "copied"), [
     ('{"type": "res', False),  # no newline: a cut-off write
     ('{"type": "res\n', True),  # complete but invalid: damage like a middle line
