@@ -216,6 +216,19 @@ class TestProxySecret:
         assert used == [stored]
         assert response.json() == {"success": False, "message": "Connection failed"}
 
+    def test_verify_proxy_rejects_stored_socks_url_without_connecting(self, isolated, monkeypatch):
+        stored = "socks5://user:secret@example.com:1080"
+        monkeypatch.setattr(web, "gui_manager", SimpleNamespace(settings=self.manager(stored)))
+        connect = MagicMock()
+        monkeypatch.setattr(aiohttp, "ClientSession", connect)
+        with isolated() as client:
+            response = client.post("/api/settings/verify-proxy",
+                                   json={"proxy": mask_url_password(stored)})
+        body = response.json()
+        assert body["success"] is False and body["message"].startswith("Use one http://")
+        assert "secret" not in response.text
+        connect.assert_not_called()
+
 
 class TestTelegramSecret:
     TOKEN = "123456:secret-token"
