@@ -1179,14 +1179,19 @@ class IdleWatchService:
         points = balance.get("balance") if isinstance(balance, dict) else None
         total = gain.get("total_points") if isinstance(gain, dict) else None
         # Twitch reports every gain of the account (drop mining, another device, outside mining hours): the
-        # history counts them all, so the History total follows the balance and not only idle watching
+        # history counts them all, so the History total follows the balance and not only idle watching;
+        # the account is set here too, since a gain can come before idle watching ever starts
+        if self.history.use_account(self._twitch.logged_in_user_id()):
+            self._twitch.gui.points.refresh_history(force=True)
         if (login := self._history_login(channel_id)) is not None:
             if isinstance(points, int) and not isinstance(points, bool):
                 self.history.sample(int(channel_id), login, points)
             if isinstance(reason, str) and type(total) is int:
                 self.history.gain(int(channel_id), login, reason, total)
         if not self.active:
+            # the idle loop's tick does both while it runs
             self.history.save(self._twitch.settings.idle_channels)
+            self._twitch.gui.points.refresh_history()
             return
         watched = self.idle_watched(channel_id)
         listed = self.listed(channel_id)

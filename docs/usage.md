@@ -434,8 +434,9 @@ level the reason per channel when it changes, so a stream that keeps the slot em
   bets TDM placed: won, lost, refunded and their net. The prediction row and the net are
   the same number: a win adds its payout less the stake, a loss subtracts the stake, so
   it can be negative. Gains count whenever Twitch reports them for the account, also
-  while drop mining runs, outside mining hours or while you watch on another device;
-  points you spend are not subtracted. These counts run since TDM first recorded the channel, the date
+  while drop mining runs, outside mining hours or while you watch on another device,
+  once TDM has looked the channel up (idle watching does that when it starts). Points
+  you spend are not subtracted, and predictions you place yourself are not counted. These counts run since TDM first recorded the channel, the date
   shown above the table; a channel recorded before TDM kept that date shows "Since the
   points history began". **All channels** adds up every channel's counts and draws no
   chart. Under the tables, the bet list shows the bets of the last 90 days, newest first

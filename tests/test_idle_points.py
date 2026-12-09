@@ -106,6 +106,26 @@ async def test_history_counts_gains_while_not_idle():
 
 
 @pytest.mark.asyncio
+async def test_a_gain_before_idle_watching_starts_belongs_to_the_logged_in_account():
+    svc, tw, _ = setup(active=False)
+    await svc.process_points(1, earned("WATCH", gain=10))
+    assert svc.history.account == 1  # set at once: without an account nothing would be saved
+    svc, tw, _ = setup(active=False)
+    svc.history.use_account(2)
+    svc.history.gain(123, "a", "WATCH", 100)  # another account's file
+    await svc.process_points(1, earned("WATCH", gain=10))
+    assert svc.history.account == 1 and svc.history.channels[123]["gains"]["watch"] == 10
+    tw.gui.points.refresh_history.assert_any_call(force=True)
+
+
+@pytest.mark.asyncio
+async def test_an_open_history_tab_follows_gains_while_not_idle():
+    svc, tw, _ = setup(active=False)
+    await svc.process_points(1, earned("WATCH", gain=10))
+    tw.gui.points.refresh_history.assert_called()
+
+
+@pytest.mark.asyncio
 async def test_history_counts_a_listed_channel_that_is_not_tracked():
     # a channel cleanup at an inventory reload can drop the Channel; the history still knows its login
     svc, tw, _ = setup(active=False)

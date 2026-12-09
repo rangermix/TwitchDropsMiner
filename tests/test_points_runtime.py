@@ -496,6 +496,7 @@ def test_no_recovery_visit(how):
         full_visit(svc, live, 1)
     if how == "gain":
         svc._twitch.watching_channel = SimpleNamespace(get_with_default=lambda d: d)
+        svc._twitch.logged_in_user_id = lambda: 1
         asyncio.run(svc.process_points(1, earned("WATCH_STREAK", channel_id="1")))
     elif how == "off":
         svc._twitch.settings.streak_recovery = False
