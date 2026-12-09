@@ -513,6 +513,19 @@
             "watch_slots_two": "To: passiv visning ved siden af drops",
             "watch_slots_help": "Med to kører passiv visning også, mens et drop mines: den ser én kanal fra listen ved siden af drop-kanalen. Den anden plads bruger kun kanaler fra listen, som drops ikke kan bruge, og hvis stream ikke viser nogen drops-kampagne, så drop-mining beholder sin kanal. Det fordobler videotrafikken. Endnu ikke testet live.",
             "side_watching": "Ser (anden plads)",
+            "side_idle_status": "Aktiv, men anden plads ser ingenting: {reasons}",
+            "side_reason_count": "{count} {reason}",
+            "side_reason_mining_hours": "uden for minedriftstiden",
+            "side_reason_offline": "offline",
+            "side_reason_banned": "udelukket",
+            "side_reason_drop_channel": "ses for drops",
+            "side_reason_drops_usable": "kan bruges af drops",
+            "side_reason_drops_flag": "drops-flag sat",
+            "side_reason_campaign": "med en drops-kampagne",
+            "side_reason_check_failed": "drops-tjek mislykkedes",
+            "side_reason_not_checked": "ikke tjekket endnu",
+            "side_reason_visited_or_limit": "besøgt eller ved pointgrænsen",
+            "side_reason_none_live": "ingen listet kanal er live",
             "predictions_header": "Forudsigelser",
             "predictions_enabled": "Afgiv forudsigelser på live listede kanaler",
             "predictions_enabled_help": "Advarsel: forudsigelser bruger dine kanalpoint og kan miste dem. En tabt forudsigelse refunderes ikke.",
@@ -670,7 +683,11 @@
             "moment_claimed": "Hentede et moment på {channel}",
             "chat_joined": "Deltog i chatten på {channel}",
             "chat_left": "Forlod chatten på {channel}",
-            "topic_limit": "For mange sporede kanaler: nogle begivenheder med kanalpoint følges ikke"
+            "topic_limit": "For mange sporede kanaler: nogle begivenheder med kanalpoint følges ikke",
+            "side_stopped": "Anden plads stoppede med at se {channel} ({reason})",
+            "side_idle": "Anden plads ser ingenting: {count} listede kanaler ({reasons})",
+            "side_idle_none_live": "Anden plads ser ingenting: ingen listet kanal er live",
+            "side_again": "Anden plads ser {channel} igen"
         }
     }
 }

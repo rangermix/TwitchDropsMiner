@@ -16,7 +16,7 @@ import logging
 import time
 from dataclasses import dataclass
 from itertools import zip_longest
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import aiohttp
 
@@ -68,6 +68,12 @@ SIDE_PAUSE_STATES = frozenset({State.GAMES_UPDATE, State.CHANNELS_CLEANUP, State
 # the short states of the inventory reload: a loop stopped for them keeps its event topics, armed bets
 # and chat, so the reload every 30 minutes does not leave and rejoin; any other state ends them
 KEEP_EVENTS_STATES = frozenset({State.INVENTORY_FETCH, State.GAMES_UPDATE, State.CHANNELS_CLEANUP})
+# why a listed channel is no second slot pick, in the order _side_reason() checks them; the last one
+# counts candidates that pick() passed over
+SIDE_REASONS = (
+    "mining_hours", "offline", "banned", "drop_channel", "drops_usable", "drops_flag", "campaign",
+    "check_failed", "not_checked", "visited_or_limit",
+)
 STREAK_REASON = "WATCH_STREAK"
 CLAIM_REASON = "CLAIM"
 # tick retries of a failed bonus claim per watched channel; after them claim-available retries it
@@ -174,13 +180,20 @@ class IdleWatchService:
         # the side watcher: the channel it watches and its task
         self.side_channel: Channel | None = None
         self._side_task: asyncio.Task[None] | None = None
-        # broadcast id -> (True when AvailableDrops listed no campaign at all on it, read time), newest
-        # SIDE_DROPS_KEPT; and broadcast id -> time of its last failed read
-        self._side_drops: dict[int, tuple[bool, float]] = {}
+        # broadcast id -> (True when AvailableDrops listed no campaign at all on it, read time, campaign
+        # names), newest SIDE_DROPS_KEPT; and broadcast id -> time of its last failed read
+        self._side_drops: dict[int, tuple[bool, float, tuple[str, ...]]] = {}
         self._side_failed_at: dict[int, float] = {}
         self._side_drops_failed = False
         # the side pick when side mode paused for a channel reload: the resumed loop continues its watch
         self._side_pick: Channel | None = None
+        # why the second slot watches nothing: listed channels per SIDE_REASONS key; None while it watches,
+        # outside side mode and until a run's first tick. The last logged value, each channel's last
+        # reason, and the channel whose side watch ended with a logged reason
+        self.side_idle: dict[str, int] | None = None
+        self._side_idle_logged: dict[str, int] | None = None
+        self._side_reasons: dict[int, str | None] = {}
+        self._side_stop_logged: int | None = None
 
     @property
     def active(self) -> bool:
@@ -217,10 +230,30 @@ class IdleWatchService:
         listed = len(tw.settings.idle_channels)
         return max((MAX_TOPICS - PointsEvents.most_topics(listed)) // TOPICS_PER_CHANNEL - listed, 0)
 
-    def _side_basic(self, channel: Channel) -> bool:
+    def _drops_reason(self, channel: Channel) -> str | None:
+        """Why drop mining keeps channel from the second slot (a SIDE_REASONS key), None when it does not."""
         tw = self._twitch
         drop = tw.watching_channel.get_with_default(None)
-        return not channel.drops_enabled and not tw.can_watch(channel) and (drop is None or drop.id != channel.id)
+        if drop is not None and drop.id == channel.id:
+            return "drop_channel"
+        if tw.can_watch(channel):
+            return "drops_usable"
+        return "drops_flag" if channel.drops_enabled else None
+
+    def _side_reason(self, channel: Channel) -> str | None:
+        """Why side mode may not watch channel now (a SIDE_REASONS key), None when it may."""
+        if not self._twitch.is_mining_time():
+            return "mining_hours"
+        if not channel.online:
+            return "offline"
+        if channel.banned:
+            return "banned"
+        if (reason := self._drops_reason(channel)) is not None:
+            return reason
+        broadcast = channel.broadcast_id or 0
+        if (answer := self._side_drops.get(broadcast)) is not None:
+            return None if answer[0] else "campaign"
+        return "check_failed" if broadcast in self._side_failed_at else "not_checked"
 
     def side_candidate(self, channel: Channel) -> bool:
         """Whether side mode may watch channel: drops cannot use it, it is not the drop channel and
@@ -228,20 +261,39 @@ class IdleWatchService:
 
         An unread or failed broadcast is no candidate; _read_side_drops() fills the answers."""
         answer = self._side_drops.get(channel.broadcast_id or 0)
-        return self._side_basic(channel) and answer is not None and answer[0]
+        return self._drops_reason(channel) is None and answer is not None and answer[0]
 
-    def _store_side_drops(self, broadcast: int, no_campaign: bool, now: float) -> None:
-        self._side_drops.pop(broadcast, None)  # newest last, so the oldest answer is dropped first
-        self._side_drops[broadcast] = (no_campaign, now)
+    @staticmethod
+    def _campaign_name(campaign: object) -> str:
+        """"Game: campaign" from an AvailableDrops campaign, either part when only one is a string."""
+        if not isinstance(campaign, dict):
+            return ""
+        game = campaign.get("game")
+        parts = (game.get("displayName") if isinstance(game, dict) else None, campaign.get("name"))
+        return ": ".join(part for part in parts if isinstance(part, str))
+
+    def _store_side_drops(self, channel: Channel, broadcast: int, campaigns: list[JsonType], now: float) -> None:
+        names = tuple(self._campaign_name(c) for c in campaigns)
+        old = self._side_drops.pop(broadcast, None)  # newest last, so the oldest answer is dropped first
+        self._side_drops[broadcast] = (not campaigns, now, names)
         while len(self._side_drops) > SIDE_DROPS_KEPT:
             del self._side_drops[next(iter(self._side_drops))]
+        # shortcut: temporary diagnostic for the decision on the second slot campaign rule; remove it or
+        # move it to debug after that decision (campaign names are public, but more than other lines log)
+        if campaigns and (old is None or old[2] != names):
+            shown = ", ".join(name for name in names if name)
+            logger.info("Second slot: %s's stream lists %d drops campaigns%s",
+                        channel.name, len(campaigns), f" ({shown})" if shown else "")
+        elif not campaigns and old is not None and not old[0]:
+            # fetch_drop_campaigns() turns a null list into []: an answer that flaps must show
+            logger.info("Second slot: %s's stream lists no drops campaign any more", channel.name)
 
     async def _read_side_drops(self, live: list[Channel]) -> None:
         """Read AvailableDrops per broadcast of the live channels side mode could pick: again after
         SIDE_DROPS_REFRESH_SECONDS, and not before SIDE_DROPS_RETRY_SECONDS after a failed read."""
         now = time.monotonic()
         self._side_failed_at = {b: t for b, t in self._side_failed_at.items() if now - t < SIDE_DROPS_RETRY_SECONDS}
-        todo = [(c, self._broadcast_id(c)) for c in live if self._side_basic(c)]
+        todo = [(c, self._broadcast_id(c)) for c in live if self._drops_reason(c) is None]
         todo = [(c, b) for c, b in todo if b not in self._side_failed_at
                 and (b not in self._side_drops or now - self._side_drops[b][1] >= SIDE_DROPS_REFRESH_SECONDS)]
         if not todo:
@@ -252,14 +304,14 @@ class IdleWatchService:
                 return_exceptions=True,
             )
         failed: str | None = None
-        for (_c, broadcast), result in zip(todo, results, strict=True):
+        for (channel, broadcast), result in zip(todo, results, strict=True):
             if isinstance(result, BaseException):
                 if not isinstance(result, READ_ERRORS) or isinstance(result, ExitRequest):
                     raise result
                 failed = failed or type(result).__name__
                 self._side_failed_at[broadcast] = now
                 continue
-            self._store_side_drops(broadcast, not result, now)
+            self._store_side_drops(channel, broadcast, result, now)
         if failed is not None and not self._side_drops_failed:
             # once per failing streak; the unread broadcasts are retried after SIDE_DROPS_RETRY_SECONDS
             logger.warning("Drops check of second slot channels failed (%s), retrying", failed)
@@ -314,6 +366,7 @@ class IdleWatchService:
             task.cancel()
             # a reload pause keeps the side pick for the resumed loop (see enter)
             self._side_pick = self.watched if self.side and self._twitch._state in SIDE_PAUSE_STATES else None
+        self._forget_side_idle()
         self._side_stop()
         if not keep_events:
             # right away, not when the task ends: the next state may need the topic room
@@ -364,10 +417,20 @@ class IdleWatchService:
                     channel.check_online()
         finally:
             if self._side_task is asyncio.current_task():
+                # an end by itself, not a cancel
+                self._log_side_stop()
                 self._side_task = None
                 self.side_channel = None
                 self._twitch.gui.points.refresh()
                 self.poke()
+
+    def _log_side_stop(self) -> None:
+        """Log why the side watch of side_channel ends; an end without a reason (the watch raised) logs nothing."""
+        channel = self.side_channel
+        if channel is not None and (reason := self._side_reason(channel)) is not None:
+            self._side_stop_logged = channel.id
+            logger.info("Second slot stopped watching %s: %s", channel.name, reason)
+            self._twitch.gui.points.log("side_stopped", channel=channel.name, reason=self._reason_text(reason))
 
     def _end_events(self) -> None:
         """Unsubscribe the event topics, drop open predictions and leave the chat."""
@@ -529,6 +592,8 @@ class IdleWatchService:
         # each idle entry retries the logins the previous run gave up on
         self._skipped.clear()
         self._ban_ends.clear()
+        # and logs again why the second slot watches nothing
+        self._forget_side_idle()
         if self._paused_at is not None and self.visit is not None:
             self.visit.started += time.monotonic() - self._paused_at
         self._paused_at = None
@@ -603,6 +668,11 @@ class IdleWatchService:
             await self._read_side_drops(live)
             live = [c for c in live if self.side_candidate(c)]
         channel = self.pick(live, now)
+        if self.side:
+            if channel is None:
+                # the tick may see the reason before the side watcher does: it ends that watch below
+                self._log_side_stop()
+            self._note_side_idle(channel)
         self._save()
         self.history.save(tw.settings.idle_channels)
         tw.gui.points.refresh_history()
@@ -684,6 +754,56 @@ class IdleWatchService:
         else:
             text = _.t["status"]["idle_watching_points"].format(channel=channel.name, points=points)
         self._twitch.gui.status.update(text)
+
+    @staticmethod
+    def _reason_text(key: str, count: int | None = None) -> str:
+        """The translated SIDE_REASONS key, led by its count when given."""
+        texts = cast("dict[str, str]", _.t["gui"]["points"])
+        text = texts[f"side_reason_{key}"]
+        return text if count is None else texts["side_reason_count"].format(count=count, reason=text)
+
+    def _forget_side_idle(self) -> None:
+        """Clear side_idle and what was logged of it, so the next run's first tick logs the reason again."""
+        self.side_idle = self._side_idle_logged = None
+        self._side_reasons.clear()
+
+    def _note_side_idle(self, pick: Channel | None) -> None:
+        """Count every listed channel under its reason into side_idle when the second slot has no pick, and
+        log a change of that count and of each channel's reason; a pick clears side_idle."""
+        tw = self._twitch
+        counts = dict.fromkeys(SIDE_REASONS, 0)
+        for channel in self.tracked_channels():
+            reason = self._side_reason(channel)
+            if reason != self._side_reasons.get(channel.id):
+                self._side_reasons[channel.id] = reason
+                if reason == "drops_flag":
+                    # a flag drops never verified looks the same as a real one: show which it is
+                    logger.info("Second slot: %s %s (acl_based=%s, verify_drops=%s, drops_unverified=%s)",
+                                channel.name, reason, channel.acl_based, channel._verify_drops, channel.drops_unverified)
+                elif reason is not None:
+                    logger.info("Second slot: %s %s", channel.name, reason)
+            counts[reason or "visited_or_limit"] += 1
+        if pick is not None:
+            if pick.id == self._side_stop_logged:
+                logger.info("Second slot watches %s again", pick.name)
+                tw.gui.points.log("side_again", channel=pick.name)
+            self._side_stop_logged = None
+            self.side_idle = self._side_idle_logged = None
+            return
+        idle = {key: count for key, count in counts.items() if count}
+        self.side_idle = idle
+        if idle == self._side_idle_logged:
+            return
+        self._side_idle_logged = idle
+        if idle.keys() <= {"offline", "banned"}:
+            logger.info("Second slot watches nothing: no listed channel is live")
+            tw.gui.points.log("side_idle_none_live")
+            return
+        total = sum(idle.values())
+        logger.info("Second slot watches nothing: %d listed channels (%s)",
+                    total, ", ".join(f"{key}={count}" for key, count in idle.items()))
+        reasons = ", ".join(self._reason_text(key, count) for key, count in idle.items())
+        tw.gui.points.log("side_idle", count=total, reasons=reasons)
 
     def idle_watched(self, channel_id: object) -> Channel | None:
         """The channel being idle watched (in the second slot in side mode), if channel_id is it and the loop is running."""
@@ -1157,10 +1277,14 @@ class IdleWatchService:
         elif full:
             self._recovery[visit.broadcast_id] = (visit.channel_id, 0, now)
 
-    def live_channels(self) -> list[Channel]:
+    def tracked_channels(self) -> list[Channel]:
+        """The listed channels that are tracked, in list order."""
         by_login = {c.login: c for c in self._twitch.channels.values()}
         channels = (by_login.get(login) for login in self._twitch.settings.idle_channels)
-        return [c for c in channels if c is not None and c.online and not c.banned]
+        return [c for c in channels if c is not None]
+
+    def live_channels(self) -> list[Channel]:
+        return [c for c in self.tracked_channels() if c.online and not c.banned]
 
     async def _send_split(self, ops: list[GQLRequest]) -> Sequence[JsonType | None]:
         """Answers for a batch, in order; a GQL error in a batch is narrowed to the entries that cause it (None)."""
@@ -1205,7 +1329,7 @@ class IdleWatchService:
                 # a false True would hand the channel to drop mining; CHANNELS_FETCH still finds a real one
                 enabled = channel._check_drops_enabled(result, game=channel.game)
                 if channel.broadcast_id is not None:
-                    self._store_side_drops(channel.broadcast_id, not result, now)
+                    self._store_side_drops(channel, channel.broadcast_id, result, now)
             if channel._stream is not None:
                 channel._stream.drops_enabled = enabled
         if failed:

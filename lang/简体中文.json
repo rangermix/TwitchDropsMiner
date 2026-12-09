@@ -513,6 +513,19 @@
             "watch_slots_two": "两个：在掉宝旁挂机观看",
             "watch_slots_help": "选两个时，挖掘掉宝期间也会挂机观看：在掉宝频道之外再观看列表中的一个频道。第二个位置只使用掉宝无法使用且其直播未列出任何掉宝活动的列表频道，因此掉宝挖掘保留自己的频道。这会使视频流量翻倍。尚未实际测试。",
             "side_watching": "观看中（第二个位置）",
+            "side_idle_status": "已启用，但第二个位置没有观看任何频道：{reasons}",
+            "side_reason_count": "{reason}：{count}",
+            "side_reason_mining_hours": "不在开采时段",
+            "side_reason_offline": "离线",
+            "side_reason_banned": "被封禁",
+            "side_reason_drop_channel": "正在为掉宝观看",
+            "side_reason_drops_usable": "掉宝可用",
+            "side_reason_drops_flag": "已设掉宝标记",
+            "side_reason_campaign": "有掉宝活动",
+            "side_reason_check_failed": "掉宝检查失败",
+            "side_reason_not_checked": "尚未检查",
+            "side_reason_visited_or_limit": "已访问或已达积分上限",
+            "side_reason_none_live": "列表中没有频道在直播",
             "predictions_header": "预测",
             "predictions_enabled": "在列表中直播中的频道进行预测",
             "predictions_enabled_help": "警告：预测会花费你的频道积分，并可能输掉。输掉的预测不会退还。",
@@ -670,7 +683,11 @@
             "moment_claimed": "已在 {channel} 领取时刻",
             "chat_joined": "已加入 {channel} 的聊天",
             "chat_left": "已离开 {channel} 的聊天",
-            "topic_limit": "跟踪的频道过多：部分频道积分事件不会被跟踪"
+            "topic_limit": "跟踪的频道过多：部分频道积分事件不会被跟踪",
+            "side_stopped": "第二个位置停止观看 {channel}（{reason}）",
+            "side_idle": "第二个位置没有观看任何频道：列表中 {count} 个频道（{reasons}）",
+            "side_idle_none_live": "第二个位置没有观看任何频道：列表中没有频道在直播",
+            "side_again": "第二个位置再次观看 {channel}"
         }
     }
 }

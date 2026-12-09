@@ -513,6 +513,19 @@
             "watch_slots_two": "Two: idle watching next to drops",
             "watch_slots_help": "With two, idle watching also runs while a drop is mined: it watches one listed channel next to the drop channel. The second slot only uses listed channels that drops cannot use and whose stream lists no drops campaign, so drop mining keeps its channel. This doubles the video traffic. Not tested live yet.",
             "side_watching": "Watching (second slot)",
+            "side_idle_status": "Active, but the second slot watches nothing: {reasons}",
+            "side_reason_count": "{count} {reason}",
+            "side_reason_mining_hours": "outside mining hours",
+            "side_reason_offline": "offline",
+            "side_reason_banned": "banned",
+            "side_reason_drop_channel": "watched for drops",
+            "side_reason_drops_usable": "usable by drops",
+            "side_reason_drops_flag": "drops flag set",
+            "side_reason_campaign": "with a drops campaign",
+            "side_reason_check_failed": "drops check failed",
+            "side_reason_not_checked": "not checked yet",
+            "side_reason_visited_or_limit": "visited or at their points limit",
+            "side_reason_none_live": "no listed channel is live",
             "predictions_header": "Predictions",
             "predictions_enabled": "Place predictions on live listed channels",
             "predictions_enabled_help": "Warning: predictions spend your channel points and can lose them. A lost prediction is not refunded.",
@@ -670,7 +683,11 @@
             "moment_claimed": "Claimed a moment on {channel}",
             "chat_joined": "Joined the chat of {channel}",
             "chat_left": "Left the chat of {channel}",
-            "topic_limit": "Too many tracked channels: some channel points events are not followed"
+            "topic_limit": "Too many tracked channels: some channel points events are not followed",
+            "side_stopped": "Second slot stopped watching {channel} ({reason})",
+            "side_idle": "Second slot watches nothing: {count} listed channels ({reasons})",
+            "side_idle_none_live": "Second slot watches nothing: no listed channel is live",
+            "side_again": "Second slot watches {channel} again"
         }
     }
 }

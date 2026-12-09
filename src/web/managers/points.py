@@ -77,7 +77,8 @@ class PointsManager:
                 "side": watching and side is not None and side.login == login,
                 "watching": watching,
             })
-        return {"paused": idle.points_paused, "active": idle.active, "channels": channels}
+        # why the second slot watches nothing: listed channels per reason key, None while it watches
+        return {"paused": idle.points_paused, "active": idle.active, "channels": channels, "side_idle": idle.side_idle}
 
     def get_initial(self) -> dict[str, Any]:
         history = self._twitch.idle_watch.history

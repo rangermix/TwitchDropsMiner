@@ -513,6 +513,19 @@
             "watch_slots_two": "İki: drop yanında pasif izleme",
             "watch_slots_help": "İki seçildiğinde pasif izleme bir drop kazılırken de çalışır: drop kanalının yanında listedeki bir kanalı izler. İkinci yuva yalnızca drop'ların kullanamadığı ve yayınında hiçbir drop kampanyası listelenmeyen listedeki kanalları kullanır, böylece drop kazımı kendi kanalını korur. Bu, video trafiğini iki katına çıkarır. Henüz canlı test edilmedi.",
             "side_watching": "İzleniyor (ikinci yuva)",
+            "side_idle_status": "Etkin, ancak ikinci yuva hiçbir şey izlemiyor: {reasons}",
+            "side_reason_count": "{reason}: {count}",
+            "side_reason_mining_hours": "madencilik saatleri dışında",
+            "side_reason_offline": "çevrimdışı",
+            "side_reason_banned": "yasaklı",
+            "side_reason_drop_channel": "drop için izleniyor",
+            "side_reason_drops_usable": "drop tarafından kullanılabilir",
+            "side_reason_drops_flag": "drop işareti açık",
+            "side_reason_campaign": "drop kampanyası var",
+            "side_reason_check_failed": "drop kontrolü başarısız",
+            "side_reason_not_checked": "henüz kontrol edilmedi",
+            "side_reason_visited_or_limit": "ziyaret edildi veya puan sınırında",
+            "side_reason_none_live": "listedeki hiçbir kanal canlı değil",
             "predictions_header": "Tahminler",
             "predictions_enabled": "Listedeki canlı kanallarda tahmin yap",
             "predictions_enabled_help": "Uyarı: tahminler kanal puanlarını harcar ve kaybedebilir. Kaybedilen tahmin iade edilmez.",
@@ -670,7 +683,11 @@
             "moment_claimed": "{channel} kanalında bir an alındı",
             "chat_joined": "{channel} kanalının sohbetine katılındı",
             "chat_left": "{channel} kanalının sohbetinden ayrılındı",
-            "topic_limit": "Çok fazla izlenen kanal: bazı kanal puanı olayları takip edilmiyor"
+            "topic_limit": "Çok fazla izlenen kanal: bazı kanal puanı olayları takip edilmiyor",
+            "side_stopped": "İkinci yuva {channel} izlemeyi bıraktı ({reason})",
+            "side_idle": "İkinci yuva hiçbir şey izlemiyor: listede {count} kanal ({reasons})",
+            "side_idle_none_live": "İkinci yuva hiçbir şey izlemiyor: listedeki hiçbir kanal canlı değil",
+            "side_again": "İkinci yuva {channel} kanalını yeniden izliyor"
         }
     }
 }

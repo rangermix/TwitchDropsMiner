@@ -513,6 +513,19 @@
             "watch_slots_two": "兩個：在掉寶旁掛機觀看",
             "watch_slots_help": "選兩個時，挖掘掉寶期間也會掛機觀看：在掉寶頻道之外再觀看清單中的一個頻道。第二個位置只使用掉寶無法使用且其直播未列出任何掉寶活動的清單頻道，因此掉寶挖掘保留自己的頻道。這會使影片流量加倍。尚未實際測試。",
             "side_watching": "觀看中（第二個位置）",
+            "side_idle_status": "已啟用，但第二個位置沒有觀看任何頻道：{reasons}",
+            "side_reason_count": "{reason}：{count}",
+            "side_reason_mining_hours": "不在開採時段",
+            "side_reason_offline": "離線",
+            "side_reason_banned": "被封鎖",
+            "side_reason_drop_channel": "正在為掉寶觀看",
+            "side_reason_drops_usable": "掉寶可用",
+            "side_reason_drops_flag": "已設掉寶標記",
+            "side_reason_campaign": "有掉寶活動",
+            "side_reason_check_failed": "掉寶檢查失敗",
+            "side_reason_not_checked": "尚未檢查",
+            "side_reason_visited_or_limit": "已造訪或已達點數上限",
+            "side_reason_none_live": "清單中沒有頻道在直播",
             "predictions_header": "預測",
             "predictions_enabled": "在清單中直播中的頻道進行預測",
             "predictions_enabled_help": "警告：預測會花費你的頻道點數，並可能輸掉。輸掉的預測不會退還。",
@@ -670,7 +683,11 @@
             "moment_claimed": "已在 {channel} 領取時刻",
             "chat_joined": "已加入 {channel} 的聊天",
             "chat_left": "已離開 {channel} 的聊天",
-            "topic_limit": "追蹤的頻道過多：部分頻道點數事件不會被追蹤"
+            "topic_limit": "追蹤的頻道過多：部分頻道點數事件不會被追蹤",
+            "side_stopped": "第二個位置停止觀看 {channel}（{reason}）",
+            "side_idle": "第二個位置沒有觀看任何頻道：清單中 {count} 個頻道（{reasons}）",
+            "side_idle_none_live": "第二個位置沒有觀看任何頻道：清單中沒有頻道在直播",
+            "side_again": "第二個位置再次觀看 {channel}"
         }
     }
 }

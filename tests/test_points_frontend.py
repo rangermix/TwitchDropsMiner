@@ -490,6 +490,36 @@ assert.equal(tableRows()[0].children[0].children[0].textContent, 'Second slot');
 
 
 @needs_node
+def test_points_status_shows_the_second_slot_reasons():
+    run_points("state.translations.gui.points = " + json.dumps(ENGLISH["points"]) + ";\n" + r"""
+const status = () => document.getElementById('points-status').textContent;
+updatePointsState({paused: false, active: true, channels: [], side_idle: {campaign: 2, offline: 1, '<b>x</b>': 1}});
+assert.equal(status(), 'Active, but the second slot watches nothing: 2 with a drops campaign, 1 offline, 1 <b>x</b>');
+assert.equal(document.getElementById('points-status').children.length, 0);
+assert.equal(document.getElementById('points-status').dataset.state, 'active');
+updatePointsState({paused: false, active: true, channels: [], side_idle: {offline: 3, banned: 1}});
+assert.equal(status(), 'Active, but the second slot watches nothing: no listed channel is live');
+updatePointsState({paused: false, active: true, channels: [], side_idle: {}});
+assert.equal(status(), 'Active, but the second slot watches nothing: no listed channel is live');
+// a watched second slot, or a payload without the field, keeps the plain active text
+updatePointsState({paused: false, active: true, channels: [], side_idle: null});
+assert.equal(status(), 'Active: watching your listed channels');
+updatePointsState({paused: false, active: true, channels: []});
+assert.equal(status(), 'Active: watching your listed channels');
+// paused or inactive wins over the reasons
+updatePointsState({paused: true, active: true, channels: [], side_idle: {campaign: 1}});
+assert.ok(status().startsWith('Paused'));
+updatePointsState({paused: false, active: false, channels: [], side_idle: {campaign: 1}});
+assert.ok(status().startsWith('Inactive'));
+// another language: its templates and reason texts
+state.translations.gui.points = {side_idle_status: 'Leeg: {reasons}', side_reason_count: '{reason} ({count})',
+                                 side_reason_campaign: 'campagne'};
+updatePointsState({paused: false, active: true, channels: [], side_idle: {campaign: 2}});
+assert.equal(status(), 'Leeg: campagne (2)');
+""")
+
+
+@needs_node
 def test_the_watched_row_is_marked_current_with_a_label_only_once():
     run_points(r"""
 state.translations.gui.channels = {now_watching: '<i>Nu</i>'};

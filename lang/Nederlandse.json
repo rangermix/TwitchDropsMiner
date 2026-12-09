@@ -513,6 +513,19 @@
             "watch_slots_two": "Twee: passief kijken naast drops",
             "watch_slots_help": "Met twee loopt passief kijken ook terwijl een drop wordt gemined: het kijkt één kanaal uit de lijst naast het dropkanaal. De tweede plek gebruikt alleen kanalen uit de lijst die drops niet kunnen gebruiken en waarvan de stream geen dropcampagne vermeldt, zodat drop-mining zijn kanaal houdt. Dit verdubbelt het videoverkeer. Nog niet live getest.",
             "side_watching": "Bekeken (tweede plek)",
+            "side_idle_status": "Actief, maar de tweede plek kijkt naar niets: {reasons}",
+            "side_reason_count": "{count} {reason}",
+            "side_reason_mining_hours": "buiten de mijntijden",
+            "side_reason_offline": "offline",
+            "side_reason_banned": "verbannen",
+            "side_reason_drop_channel": "bekeken voor drops",
+            "side_reason_drops_usable": "bruikbaar voor drops",
+            "side_reason_drops_flag": "dropsvlag gezet",
+            "side_reason_campaign": "met een dropscampagne",
+            "side_reason_check_failed": "dropscontrole mislukt",
+            "side_reason_not_checked": "nog niet gecontroleerd",
+            "side_reason_visited_or_limit": "bezocht of op hun puntenlimiet",
+            "side_reason_none_live": "geen kanaal uit de lijst is live",
             "predictions_header": "Voorspellingen",
             "predictions_enabled": "Voorspellingen plaatsen op live kanalen in de lijst",
             "predictions_enabled_help": "Waarschuwing: voorspellingen kosten kanaalpunten en je kunt die verliezen. Een verloren voorspelling wordt niet terugbetaald.",
@@ -670,7 +683,11 @@
             "moment_claimed": "Moment geclaimd op {channel}",
             "chat_joined": "Meegedaan aan de chat van {channel}",
             "chat_left": "De chat van {channel} verlaten",
-            "topic_limit": "Te veel gevolgde kanalen: sommige gebeurtenissen voor kanaalpunten worden niet gevolgd"
+            "topic_limit": "Te veel gevolgde kanalen: sommige gebeurtenissen voor kanaalpunten worden niet gevolgd",
+            "side_stopped": "Tweede plek kijkt niet meer naar {channel} ({reason})",
+            "side_idle": "Tweede plek kijkt naar niets: {count} kanalen in de lijst ({reasons})",
+            "side_idle_none_live": "Tweede plek kijkt naar niets: geen kanaal uit de lijst is live",
+            "side_again": "Tweede plek kijkt weer naar {channel}"
         }
     }
 }

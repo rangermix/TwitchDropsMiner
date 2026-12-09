@@ -513,6 +513,19 @@
             "watch_slots_two": "Dois: exibição passiva ao lado dos drops",
             "watch_slots_help": "Com dois, a exibição passiva também funciona enquanto um drop é minerado: ela assiste a um canal da lista ao lado do canal do drop. A segunda vaga usa apenas canais da lista que os drops não podem usar e cuja transmissão não lista nenhuma campanha de drops, assim a mineração de drops mantém o seu canal. Isso dobra o tráfego de vídeo. Ainda não testado ao vivo.",
             "side_watching": "Assistindo (segunda vaga)",
+            "side_idle_status": "Ativo, mas a segunda vaga não assiste a nada: {reasons}",
+            "side_reason_count": "{count} {reason}",
+            "side_reason_mining_hours": "fora do horário de mineração",
+            "side_reason_offline": "offline",
+            "side_reason_banned": "banido",
+            "side_reason_drop_channel": "assistido para drops",
+            "side_reason_drops_usable": "utilizável por drops",
+            "side_reason_drops_flag": "marcador de drops ativo",
+            "side_reason_campaign": "com uma campanha de drops",
+            "side_reason_check_failed": "verificação de drops falhou",
+            "side_reason_not_checked": "ainda não verificado",
+            "side_reason_visited_or_limit": "visitado ou no limite de pontos",
+            "side_reason_none_live": "nenhum canal da lista está ao vivo",
             "predictions_header": "Previsões",
             "predictions_enabled": "Fazer previsões nos canais da lista ao vivo",
             "predictions_enabled_help": "Aviso: as previsões gastam seus pontos do canal e podem perdê-los. Uma previsão perdida não é reembolsada.",
@@ -670,7 +683,11 @@
             "moment_claimed": "Momento resgatado em {channel}",
             "chat_joined": "Entrou no chat de {channel}",
             "chat_left": "Saiu do chat de {channel}",
-            "topic_limit": "Muitos canais acompanhados: alguns eventos de pontos do canal não são acompanhados"
+            "topic_limit": "Muitos canais acompanhados: alguns eventos de pontos do canal não são acompanhados",
+            "side_stopped": "A segunda vaga parou de assistir {channel} ({reason})",
+            "side_idle": "A segunda vaga não assiste a nada: {count} canais na lista ({reasons})",
+            "side_idle_none_live": "A segunda vaga não assiste a nada: nenhum canal da lista está ao vivo",
+            "side_again": "A segunda vaga assiste {channel} novamente"
         }
     }
 }

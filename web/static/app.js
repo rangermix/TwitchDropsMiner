@@ -2961,7 +2961,8 @@ let pointsPauseBusy = false;
 
 function updatePointsState(data, withLog = false) {
     if (!data || typeof data !== 'object' || !Array.isArray(data.channels)) return;
-    state.points = {paused: data.paused === true, active: data.active === true, channels: data.channels};
+    state.points = {paused: data.paused === true, active: data.active === true, channels: data.channels,
+        side_idle: data.side_idle && typeof data.side_idle === 'object' ? data.side_idle : null};
     if (withLog && Array.isArray(data.log)) {
         const log = document.getElementById('points-log');
         // initial_state is a full snapshot: replace the lines instead of appending to old ones
@@ -2987,11 +2988,23 @@ function renderPoints() {
     const tbody = document.getElementById('points-tbody');
     if (!tbody) return;
     const t = state.translations.gui?.points || {};
-    const {paused, active, channels} = state.points;
+    const {paused, active, channels, side_idle: sideIdle} = state.points;
+    let activeText = t.status_active || 'Active: watching your listed channels';
+    if (sideIdle) {
+        // the second slot watches nothing: listed channels per reason, or one text when none is live
+        const keys = Object.keys(sideIdle);
+        const reasons = keys.every(key => key === 'offline' || key === 'banned')
+            ? (t.side_reason_none_live || 'no listed channel is live')
+            : keys.map(key => (t.side_reason_count || '{count} {reason}')
+                .replace('{count}', () => Number(sideIdle[key]).toLocaleString())
+                .replace('{reason}', () => t['side_reason_' + key] || key)).join(', ');
+        activeText = (t.side_idle_status || 'Active, but the second slot watches nothing: {reasons}')
+            .replace('{reasons}', () => reasons);
+    }
     const status = document.getElementById('points-status');
     status.textContent = paused
         ? (t.status_paused || 'Paused: no channel points actions until resumed')
-        : active ? (t.status_active || 'Active: watching your listed channels')
+        : active ? activeText
         : (t.status_inactive || 'Inactive: idle watching is not running');
     status.dataset.state = paused ? 'paused' : active ? 'active' : 'inactive';
     const button = document.getElementById('points-pause-btn');

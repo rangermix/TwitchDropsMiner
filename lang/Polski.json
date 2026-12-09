@@ -513,6 +513,19 @@
             "watch_slots_two": "Dwa: pasywne oglądanie obok dropów",
             "watch_slots_help": "Przy dwóch pasywne oglądanie działa też podczas kopania dropa: ogląda jeden kanał z listy obok kanału dropa. Drugie miejsce używa tylko kanałów z listy, których dropy nie mogą użyć i których stream nie wyświetla żadnej kampanii dropów, więc kopanie dropów zachowuje swój kanał. To podwaja ruch wideo. Jeszcze nie testowane na żywo.",
             "side_watching": "Oglądany (drugie miejsce)",
+            "side_idle_status": "Aktywne, ale drugie miejsce nic nie ogląda: {reasons}",
+            "side_reason_count": "{reason}: {count}",
+            "side_reason_mining_hours": "poza godzinami kopania",
+            "side_reason_offline": "offline",
+            "side_reason_banned": "zbanowane",
+            "side_reason_drop_channel": "oglądane dla dropów",
+            "side_reason_drops_usable": "do użycia przez dropy",
+            "side_reason_drops_flag": "flaga dropów ustawiona",
+            "side_reason_campaign": "z kampanią dropów",
+            "side_reason_check_failed": "sprawdzenie dropów nieudane",
+            "side_reason_not_checked": "jeszcze nie sprawdzone",
+            "side_reason_visited_or_limit": "odwiedzone lub na limicie punktów",
+            "side_reason_none_live": "żaden kanał z listy nie nadaje na żywo",
             "predictions_header": "Przewidywania",
             "predictions_enabled": "Stawiaj przewidywania na kanałach z listy nadających na żywo",
             "predictions_enabled_help": "Ostrzeżenie: przewidywania wydają twoje punkty kanału i mogą je stracić. Przegrane przewidywanie nie jest zwracane.",
@@ -670,7 +683,11 @@
             "moment_claimed": "Odebrano moment na {channel}",
             "chat_joined": "Dołączono do czatu {channel}",
             "chat_left": "Opuszczono czat {channel}",
-            "topic_limit": "Za dużo śledzonych kanałów: niektóre zdarzenia punktów kanału nie są śledzone"
+            "topic_limit": "Za dużo śledzonych kanałów: niektóre zdarzenia punktów kanału nie są śledzone",
+            "side_stopped": "Drugie miejsce przestało oglądać {channel} ({reason})",
+            "side_idle": "Drugie miejsce nic nie ogląda: kanały z listy: {count} ({reasons})",
+            "side_idle_none_live": "Drugie miejsce nic nie ogląda: żaden kanał z listy nie nadaje na żywo",
+            "side_again": "Drugie miejsce znowu ogląda {channel}"
         }
     }
 }

@@ -513,6 +513,19 @@
             "watch_slots_two": "Kettő: passzív nézés a dropok mellett",
             "watch_slots_help": "Kettővel a passzív nézés drop bányászása közben is fut: egy listás csatornát néz a drop csatornája mellett. A második hely csak olyan listás csatornákat használ, amelyeket a dropok nem tudnak használni, és amelyek streamje nem listáz egyetlen drop kampányt sem, így a drop bányászása megtartja a csatornáját. Ez megduplázza a videóforgalmat. Élőben még nincs kipróbálva.",
             "side_watching": "Nézve (második hely)",
+            "side_idle_status": "Aktív, de a második hely nem néz semmit: {reasons}",
+            "side_reason_count": "{count} {reason}",
+            "side_reason_mining_hours": "bányászati időn kívül",
+            "side_reason_offline": "offline",
+            "side_reason_banned": "kitiltva",
+            "side_reason_drop_channel": "dropokért nézve",
+            "side_reason_drops_usable": "dropokhoz használható",
+            "side_reason_drops_flag": "drop jelző beállítva",
+            "side_reason_campaign": "drop kampánnyal",
+            "side_reason_check_failed": "drop ellenőrzés sikertelen",
+            "side_reason_not_checked": "még nincs ellenőrizve",
+            "side_reason_visited_or_limit": "meglátogatva vagy a pontlimitnél",
+            "side_reason_none_live": "egy listázott csatorna sem élő",
             "predictions_header": "Előrejelzések",
             "predictions_enabled": "Előrejelzések leadása a listán szereplő élő csatornákon",
             "predictions_enabled_help": "Figyelem: az előrejelzések elköltik a csatornapontjaidat, és el is veszíthetik őket. Az elvesztett előrejelzést nem térítik vissza.",
@@ -670,7 +683,11 @@
             "moment_claimed": "Pillanat begyűjtve a(z) {channel} csatornán",
             "chat_joined": "Csatlakozott a(z) {channel} csatorna chatjéhez",
             "chat_left": "Elhagyta a(z) {channel} csatorna chatjét",
-            "topic_limit": "Túl sok követett csatorna: néhány csatornapont-eseményt nem követ"
+            "topic_limit": "Túl sok követett csatorna: néhány csatornapont-eseményt nem követ",
+            "side_stopped": "A második hely abbahagyta {channel} nézését ({reason})",
+            "side_idle": "A második hely nem néz semmit: {count} listázott csatorna ({reasons})",
+            "side_idle_none_live": "A második hely nem néz semmit: egy listázott csatorna sem élő",
+            "side_again": "A második hely újra nézi: {channel}"
         }
     }
 }

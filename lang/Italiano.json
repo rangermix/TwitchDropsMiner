@@ -513,6 +513,19 @@
             "watch_slots_two": "Due: visione passiva accanto ai drop",
             "watch_slots_help": "Con due, la visione passiva funziona anche mentre si mina un drop: guarda un canale della lista accanto al canale del drop. Il secondo posto usa solo canali della lista che i drop non possono usare e il cui stream non elenca alcuna campagna di drop, così il mining dei drop mantiene il suo canale. Questo raddoppia il traffico video. Non ancora testato dal vivo.",
             "side_watching": "Guardato (secondo posto)",
+            "side_idle_status": "Attivo, ma il secondo posto non guarda nulla: {reasons}",
+            "side_reason_count": "{count} {reason}",
+            "side_reason_mining_hours": "fuori dagli orari di mining",
+            "side_reason_offline": "offline",
+            "side_reason_banned": "bannato",
+            "side_reason_drop_channel": "guardato per i drop",
+            "side_reason_drops_usable": "utilizzabile per i drop",
+            "side_reason_drops_flag": "indicatore drop attivo",
+            "side_reason_campaign": "con una campagna drop",
+            "side_reason_check_failed": "controllo drop non riuscito",
+            "side_reason_not_checked": "non ancora controllato",
+            "side_reason_visited_or_limit": "visitato o al limite di punti",
+            "side_reason_none_live": "nessun canale dell'elenco è in diretta",
             "predictions_header": "Previsioni",
             "predictions_enabled": "Fai previsioni sui canali in elenco in diretta",
             "predictions_enabled_help": "Attenzione: le previsioni spendono i tuoi punti del canale e possono perderli. Una previsione persa non viene rimborsata.",
@@ -670,7 +683,11 @@
             "moment_claimed": "Momento riscattato su {channel}",
             "chat_joined": "Entrato nella chat di {channel}",
             "chat_left": "Uscito dalla chat di {channel}",
-            "topic_limit": "Troppi canali seguiti: alcuni eventi dei punti del canale non vengono seguiti"
+            "topic_limit": "Troppi canali seguiti: alcuni eventi dei punti del canale non vengono seguiti",
+            "side_stopped": "Il secondo posto ha smesso di guardare {channel} ({reason})",
+            "side_idle": "Il secondo posto non guarda nulla: {count} canali nell'elenco ({reasons})",
+            "side_idle_none_live": "Il secondo posto non guarda nulla: nessun canale dell'elenco è in diretta",
+            "side_again": "Il secondo posto guarda di nuovo {channel}"
         }
     }
 }

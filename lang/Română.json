@@ -513,6 +513,19 @@
             "watch_slots_two": "Două: vizionare pasivă lângă drops",
             "watch_slots_help": "Cu două, vizionarea pasivă rulează și cât timp se minează un drop: urmărește un canal din listă lângă canalul dropului. Al doilea loc folosește doar canale din listă pe care drops nu le pot folosi și a căror transmisiune nu listează nicio campanie de drops, astfel încât minarea drops își păstrează canalul. Asta dublează traficul video. Încă netestat live.",
             "side_watching": "Urmărit (al doilea loc)",
+            "side_idle_status": "Activ, dar al doilea loc nu vizionează nimic: {reasons}",
+            "side_reason_count": "{reason}: {count}",
+            "side_reason_mining_hours": "în afara orelor de minare",
+            "side_reason_offline": "offline",
+            "side_reason_banned": "banat",
+            "side_reason_drop_channel": "vizionat pentru drops",
+            "side_reason_drops_usable": "utilizabil pentru drops",
+            "side_reason_drops_flag": "marcaj drops setat",
+            "side_reason_campaign": "cu o campanie de drops",
+            "side_reason_check_failed": "verificarea drops a eșuat",
+            "side_reason_not_checked": "neverificat încă",
+            "side_reason_visited_or_limit": "vizitat sau la limita de puncte",
+            "side_reason_none_live": "niciun canal din listă nu este live",
             "predictions_header": "Predicții",
             "predictions_enabled": "Plasează predicții pe canalele live din listă",
             "predictions_enabled_help": "Avertisment: predicțiile îți cheltuiesc punctele de canal și le pot pierde. O predicție pierdută nu se rambursează.",
@@ -670,7 +683,11 @@
             "moment_claimed": "Moment revendicat pe {channel}",
             "chat_joined": "Te-ai alăturat chatului de pe {channel}",
             "chat_left": "Ai părăsit chatul de pe {channel}",
-            "topic_limit": "Prea multe canale urmărite: unele evenimente de puncte de canal nu sunt urmărite"
+            "topic_limit": "Prea multe canale urmărite: unele evenimente de puncte de canal nu sunt urmărite",
+            "side_stopped": "Al doilea loc a oprit vizionarea {channel} ({reason})",
+            "side_idle": "Al doilea loc nu vizionează nimic: canale în listă: {count} ({reasons})",
+            "side_idle_none_live": "Al doilea loc nu vizionează nimic: niciun canal din listă nu este live",
+            "side_again": "Al doilea loc vizionează din nou {channel}"
         }
     }
 }

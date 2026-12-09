@@ -513,6 +513,19 @@
             "watch_slots_two": "Zwei: passives Zuschauen neben Drops",
             "watch_slots_help": "Mit zwei läuft das passive Zuschauen auch, während ein Drop gefarmt wird: Es schaut einen gelisteten Kanal neben dem Drop-Kanal. Der zweite Platz nutzt nur gelistete Kanäle, die Drops nicht nutzen können und deren Stream keine Drops-Kampagne listet, damit das Drop-Farmen seinen Kanal behält. Das verdoppelt den Videoverkehr. Noch nicht live getestet.",
             "side_watching": "Wird angesehen (zweiter Platz)",
+            "side_idle_status": "Aktiv, aber der zweite Platz sieht nichts an: {reasons}",
+            "side_reason_count": "{count} {reason}",
+            "side_reason_mining_hours": "außerhalb der Mining-Zeiten",
+            "side_reason_offline": "offline",
+            "side_reason_banned": "gesperrt",
+            "side_reason_drop_channel": "für Drops angesehen",
+            "side_reason_drops_usable": "für Drops nutzbar",
+            "side_reason_drops_flag": "Drops-Markierung gesetzt",
+            "side_reason_campaign": "mit einer Drops-Kampagne",
+            "side_reason_check_failed": "Drops-Prüfung fehlgeschlagen",
+            "side_reason_not_checked": "noch nicht geprüft",
+            "side_reason_visited_or_limit": "besucht oder am Punktelimit",
+            "side_reason_none_live": "kein gelisteter Kanal ist live",
             "predictions_header": "Vorhersagen",
             "predictions_enabled": "Vorhersagen auf gelisteten Live-Kanälen platzieren",
             "predictions_enabled_help": "Warnung: Vorhersagen verbrauchen deine Kanalpunkte und können sie verlieren. Eine verlorene Vorhersage wird nicht erstattet.",
@@ -670,7 +683,11 @@
             "moment_claimed": "Moment auf {channel} abgeholt",
             "chat_joined": "Chat von {channel} beigetreten",
             "chat_left": "Chat von {channel} verlassen",
-            "topic_limit": "Zu viele verfolgte Kanäle: Einige Kanalpunkte-Ereignisse werden nicht verfolgt"
+            "topic_limit": "Zu viele verfolgte Kanäle: Einige Kanalpunkte-Ereignisse werden nicht verfolgt",
+            "side_stopped": "Zweiter Platz sieht {channel} nicht mehr an ({reason})",
+            "side_idle": "Zweiter Platz sieht nichts an: {count} gelistete Kanäle ({reasons})",
+            "side_idle_none_live": "Zweiter Platz sieht nichts an: kein gelisteter Kanal ist live",
+            "side_again": "Zweiter Platz sieht {channel} wieder an"
         }
     }
 }

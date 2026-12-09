@@ -26,7 +26,7 @@ def manager(idle=("a", "b", "c")):
         channels={1: chan(1, "a"), 2: chan(2, "b", online=False)},
         settings=SimpleNamespace(idle_channels=list(idle)),
         idle_watch=SimpleNamespace(balances={1: 900}, points_paused=False, active=True, history=PointsHistory(),
-                                   side_channel=None, idle_watched=lambda _channel_id: None),
+                                   side_channel=None, side_idle=None, idle_watched=lambda _channel_id: None),
     )
     log = ConsoleOutputManager(broadcaster, event="points_output", echo=False)
     return PointsManager(broadcaster, twitch, log), broadcaster, twitch
@@ -47,7 +47,14 @@ async def test_state_payload_lists_every_listed_channel_in_list_order():
         # listed but not tracked (yet): its login as name, offline, unknown balance
         {"login": "c", "name": "c", "live": False, "balance": None, "last_gain": None, "side": False,
          "watching": False},
-    ]}
+    ], "side_idle": None}
+
+
+@pytest.mark.asyncio
+async def test_state_carries_why_the_second_slot_watches_nothing():
+    points, _, twitch = manager()
+    twitch.idle_watch.side_idle = {"campaign": 2, "offline": 1}
+    assert points.get_state()["side_idle"] == {"campaign": 2, "offline": 1}
 
 
 @pytest.mark.asyncio
@@ -182,6 +189,8 @@ PLACEHOLDERS = {
     "moment_claimed": {"channel"},
     "chat_joined": {"channel"}, "chat_left": {"channel"},
     "topic_limit": set(),
+    "side_stopped": {"channel", "reason"}, "side_idle": {"count", "reasons"}, "side_idle_none_live": set(),
+    "side_again": {"channel"},
 }
 
 

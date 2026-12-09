@@ -513,6 +513,19 @@
             "watch_slots_two": "Dva: pasivní sledování vedle dropů",
             "watch_slots_help": "Se dvěma běží pasivní sledování i během těžby dropu: sleduje jeden kanál ze seznamu vedle kanálu dropu. Druhé místo používá jen kanály ze seznamu, které dropy nemohou použít a jejichž stream nezobrazuje žádnou kampaň dropů, takže těžba dropů si ponechá svůj kanál. Tím se zdvojnásobí přenos videa. Zatím nevyzkoušeno naživo.",
             "side_watching": "Sledováno (druhé místo)",
+            "side_idle_status": "Aktivní, ale druhé místo nic nesleduje: {reasons}",
+            "side_reason_count": "{reason}: {count}",
+            "side_reason_mining_hours": "mimo hodiny těžby",
+            "side_reason_offline": "offline",
+            "side_reason_banned": "zabanováno",
+            "side_reason_drop_channel": "sledováno pro dropy",
+            "side_reason_drops_usable": "použitelné pro dropy",
+            "side_reason_drops_flag": "příznak dropů nastaven",
+            "side_reason_campaign": "s kampaní dropů",
+            "side_reason_check_failed": "kontrola dropů selhala",
+            "side_reason_not_checked": "zatím nezkontrolováno",
+            "side_reason_visited_or_limit": "navštíveno nebo na limitu bodů",
+            "side_reason_none_live": "žádný kanál ze seznamu nevysílá",
             "predictions_header": "Předpovědi",
             "predictions_enabled": "Zadávat předpovědi na živých kanálech ze seznamu",
             "predictions_enabled_help": "Upozornění: předpovědi utrácejí vaše body kanálu a mohou je ztratit. Prohraná předpověď se nevrací.",
@@ -670,7 +683,11 @@
             "moment_claimed": "Moment vybrán na {channel}",
             "chat_joined": "Připojeno k chatu {channel}",
             "chat_left": "Opuštěn chat {channel}",
-            "topic_limit": "Příliš mnoho sledovaných kanálů: některé události bodů kanálu se nesledují"
+            "topic_limit": "Příliš mnoho sledovaných kanálů: některé události bodů kanálu se nesledují",
+            "side_stopped": "Druhé místo přestalo sledovat {channel} ({reason})",
+            "side_idle": "Druhé místo nic nesleduje: kanály v seznamu: {count} ({reasons})",
+            "side_idle_none_live": "Druhé místo nic nesleduje: žádný kanál ze seznamu nevysílá",
+            "side_again": "Druhé místo znovu sleduje {channel}"
         }
     }
 }

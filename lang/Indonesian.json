@@ -513,6 +513,19 @@
             "watch_slots_two": "Dua: tontonan pasif di samping drop",
             "watch_slots_help": "Dengan dua, tontonan pasif juga berjalan saat drop sedang ditambang: satu saluran dari daftar ditonton di samping saluran drop. Slot kedua hanya memakai saluran dari daftar yang tidak bisa dipakai drop dan yang streamnya tidak mencantumkan kampanye drop apa pun, sehingga penambangan drop tetap memakai salurannya. Ini menggandakan lalu lintas video. Belum diuji secara langsung.",
             "side_watching": "Ditonton (slot kedua)",
+            "side_idle_status": "Aktif, tetapi slot kedua tidak menonton apa pun: {reasons}",
+            "side_reason_count": "{count} {reason}",
+            "side_reason_mining_hours": "di luar jam penambangan",
+            "side_reason_offline": "offline",
+            "side_reason_banned": "diblokir",
+            "side_reason_drop_channel": "ditonton untuk drop",
+            "side_reason_drops_usable": "dapat dipakai drop",
+            "side_reason_drops_flag": "penanda drop aktif",
+            "side_reason_campaign": "dengan kampanye drop",
+            "side_reason_check_failed": "pemeriksaan drop gagal",
+            "side_reason_not_checked": "belum diperiksa",
+            "side_reason_visited_or_limit": "sudah dikunjungi atau di batas poin",
+            "side_reason_none_live": "tidak ada saluran dalam daftar yang live",
             "predictions_header": "Prediksi",
             "predictions_enabled": "Pasang prediksi di saluran live dalam daftar",
             "predictions_enabled_help": "Peringatan: prediksi memakai poin saluran Anda dan bisa menghilangkannya. Prediksi yang kalah tidak dikembalikan.",
@@ -670,7 +683,11 @@
             "moment_claimed": "Momen diklaim di {channel}",
             "chat_joined": "Bergabung ke obrolan {channel}",
             "chat_left": "Keluar dari obrolan {channel}",
-            "topic_limit": "Terlalu banyak saluran dilacak: sebagian peristiwa poin saluran tidak diikuti"
+            "topic_limit": "Terlalu banyak saluran dilacak: sebagian peristiwa poin saluran tidak diikuti",
+            "side_stopped": "Slot kedua berhenti menonton {channel} ({reason})",
+            "side_idle": "Slot kedua tidak menonton apa pun: {count} saluran dalam daftar ({reasons})",
+            "side_idle_none_live": "Slot kedua tidak menonton apa pun: tidak ada saluran dalam daftar yang live",
+            "side_again": "Slot kedua menonton {channel} lagi"
         }
     }
 }

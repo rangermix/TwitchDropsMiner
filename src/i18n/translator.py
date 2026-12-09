@@ -514,6 +514,19 @@ class GUIPoints(TypedDict):
     watch_slots_two: str
     watch_slots_help: str
     side_watching: str
+    side_idle_status: str
+    side_reason_count: str
+    side_reason_mining_hours: str
+    side_reason_offline: str
+    side_reason_banned: str
+    side_reason_drop_channel: str
+    side_reason_drops_usable: str
+    side_reason_drops_flag: str
+    side_reason_campaign: str
+    side_reason_check_failed: str
+    side_reason_not_checked: str
+    side_reason_visited_or_limit: str
+    side_reason_none_live: str
     predictions_header: str
     predictions_enabled: str
     predictions_enabled_help: str
@@ -706,6 +719,10 @@ class PointsLog(TypedDict):
     chat_joined: str
     chat_left: str
     topic_limit: str
+    side_stopped: str
+    side_idle: str
+    side_idle_none_live: str
+    side_again: str
 
 
 class PointsMessages(TypedDict):
