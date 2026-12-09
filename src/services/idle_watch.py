@@ -1160,25 +1160,42 @@ class IdleWatchService:
             value = str(value)
         return value if isinstance(value, str) and value.isascii() and value.isdigit() else None
 
+    def _history_login(self, channel_id: str) -> str | None:
+        """The login of a listed channel for the history: tracked, or known to the history (a channel cleanup at
+        an inventory reload can drop the Channel while the account keeps earning there)."""
+        listed = self.listed(channel_id)
+        if listed is not None:
+            return listed.login
+        entry = self.history.channels.get(int(channel_id))
+        login = entry["login"] if entry is not None else None
+        return login if login in self._twitch.settings.idle_channels else None
+
     async def _points_earned(self, data: JsonType) -> None:
         channel_id = self._channel_id(data.get("channel_id"))
-        if not self.active or channel_id is None:
+        if channel_id is None:
             return
         gain, balance = data.get("point_gain"), data.get("balance")
         reason = gain.get("reason_code") if isinstance(gain, dict) else None
+        points = balance.get("balance") if isinstance(balance, dict) else None
+        total = gain.get("total_points") if isinstance(gain, dict) else None
+        # Twitch reports every gain of the account (drop mining, another device, outside mining hours): the
+        # history counts them all, so the History total follows the balance and not only idle watching
+        if (login := self._history_login(channel_id)) is not None:
+            if isinstance(points, int) and not isinstance(points, bool):
+                self.history.sample(int(channel_id), login, points)
+            if isinstance(reason, str) and type(total) is int:
+                self.history.gain(int(channel_id), login, reason, total)
+        if not self.active:
+            self.history.save(self._twitch.settings.idle_channels)
+            return
         watched = self.idle_watched(channel_id)
         listed = self.listed(channel_id)
-        points = balance.get("balance") if isinstance(balance, dict) else None
         if isinstance(points, int) and not isinstance(points, bool) and (watched is not None or listed is not None):
             self.balances[int(channel_id)] = points
-            if listed is not None:
-                self.record_balance(listed, points)
             if watched is not None:
                 self._show_status(watched)
-        total = gain.get("total_points") if isinstance(gain, dict) else None
         if listed is not None and isinstance(reason, str) and type(total) is int:
             self._twitch.gui.points.gain(listed.login, total, reason)
-            self.history.gain(listed.id, listed.login, reason, total)
             if reason != CLAIM_REASON:
                 # claim() already logged the bonus line
                 # the tab's reason names; an unknown Twitch code stays as sent

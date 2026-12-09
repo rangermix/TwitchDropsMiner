@@ -91,6 +91,34 @@ async def test_claim_ignored_when_not_idle():
 
 
 @pytest.mark.asyncio
+async def test_history_counts_gains_while_not_idle():
+    # Twitch reports every gain of the account (drop mining, mining hours over, another device); the History
+    # total must follow the balance, so a listed channel's gains count whether or not idle watching runs
+    svc, tw, _ = setup(active=False)
+    await svc.process_points(1, earned("WATCH", gain=10, balance=1510))
+    await svc.process_points(1, earned("WATCH_STREAK", channel_id="7", gain=450, balance=900))
+    await svc.process_points(1, earned("WATCH", channel_id="99", gain=10))  # not listed
+    entries = svc.history.channels
+    assert entries[123]["gains"]["watch"] == 10 and entries[123]["samples"][-1][1] == 1510
+    assert entries[7]["gains"]["streak"] == 450 and 99 not in entries
+    svc.poke.assert_not_called()  # acting (shares, visits) still needs idle watching
+    tw.gui.points.log.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_history_counts_a_listed_channel_that_is_not_tracked():
+    # a channel cleanup at an inventory reload can drop the Channel; the history still knows its login
+    svc, tw, _ = setup(active=False)
+    svc.history.gain(55, "b", "WATCH", 10)
+    del tw.channels[7]
+    await svc.process_points(1, earned("WATCH", channel_id="55", gain=10, balance=300))
+    assert svc.history.channels[55]["gains"]["watch"] == 20 and svc.history.channels[55]["samples"][-1][1] == 300
+    svc.history.channels[55]["login"] = "gone"  # no longer listed
+    await svc.process_points(1, earned("WATCH", channel_id="55", gain=10, balance=310))
+    assert 55 not in svc.history.channels  # not counted, and the save drops an unlisted channel
+
+
+@pytest.mark.asyncio
 async def test_claim_respects_setting_and_dedupes():
     svc, tw, _ = setup(claim=False)
     await svc.process_points(1, claim_msg())
