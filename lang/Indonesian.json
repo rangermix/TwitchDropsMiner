@@ -526,6 +526,7 @@
             "side_reason_not_checked": "belum diperiksa",
             "side_reason_visited_or_limit": "sudah dikunjungi atau di batas poin",
             "side_reason_none_live": "tidak ada saluran dalam daftar yang live",
+            "balance_stored": "terakhir diketahui",
             "predictions_header": "Prediksi",
             "predictions_enabled": "Pasang prediksi di saluran live dalam daftar",
             "predictions_enabled_help": "Peringatan: prediksi memakai poin saluran Anda dan bisa menghilangkannya. Prediksi yang kalah tidak dikembalikan.",

@@ -526,6 +526,7 @@
             "side_reason_not_checked": "non ancora controllato",
             "side_reason_visited_or_limit": "visitato o al limite di punti",
             "side_reason_none_live": "nessun canale dell'elenco è in diretta",
+            "balance_stored": "ultimo noto",
             "predictions_header": "Previsioni",
             "predictions_enabled": "Fai previsioni sui canali in elenco in diretta",
             "predictions_enabled_help": "Attenzione: le previsioni spendono i tuoi punti del canale e possono perderli. Una previsione persa non viene rimborsata.",

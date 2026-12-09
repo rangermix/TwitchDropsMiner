@@ -526,6 +526,7 @@
             "side_reason_not_checked": "未確認",
             "side_reason_visited_or_limit": "訪問済みまたはポイント上限",
             "side_reason_none_live": "リストのチャンネルはどれも配信していません",
+            "balance_stored": "最後に確認した値",
             "predictions_header": "予想",
             "predictions_enabled": "リストにあるライブ中のチャンネルで予想する",
             "predictions_enabled_help": "警告: 予想はチャンネルポイントを消費し、失う可能性があります。外れた予想のポイントは返還されません。",

@@ -3041,7 +3041,10 @@ function renderPoints() {
             name,
             makeElement('td', {class: live ? 'points-live' : 'points-offline', role: 'cell'},
                 live ? (t.live || 'Live') : (t.offline || 'Offline')),
-            makeElement('td', {class: 'points-balance', role: 'cell'},
+            // a stored balance: the last one saved, shown until the channel is read again
+            makeElement('td', channel.stored === true
+                ? {class: 'points-balance points-balance-stored', role: 'cell', title: t.balance_stored || 'last known'}
+                : {class: 'points-balance', role: 'cell'},
                 Number.isInteger(channel.balance) ? channel.balance.toLocaleString() : '-'),
             gainCell);
         return row;

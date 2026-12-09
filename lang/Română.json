@@ -526,6 +526,7 @@
             "side_reason_not_checked": "neverificat încă",
             "side_reason_visited_or_limit": "vizitat sau la limita de puncte",
             "side_reason_none_live": "niciun canal din listă nu este live",
+            "balance_stored": "ultimul cunoscut",
             "predictions_header": "Predicții",
             "predictions_enabled": "Plasează predicții pe canalele live din listă",
             "predictions_enabled_help": "Avertisment: predicțiile îți cheltuiesc punctele de canal și le pot pierde. O predicție pierdută nu se rambursează.",

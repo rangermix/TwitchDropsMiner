@@ -674,6 +674,11 @@ async def idle_entry(svc, ticks=1):
     await asyncio.gather(task, return_exceptions=True)
 
 
+def lookups(gql):
+    """The login lookups (GetStreamInfo) sent; the startup points read of a tracked channel uses the same mock."""
+    return sum(c.args[0][0]["operationName"] == "VideoPlayerStreamInfoOverlayChannel" for c in gql.await_args_list)
+
+
 @pytest.mark.asyncio
 async def test_over_cap_login_warns_once_by_count_and_is_retried_on_the_next_idle_entry(caplog):
     # CHANNEL_SWITCH "no channel" keeps the drop channels tracked, so the cap can be full
@@ -682,13 +687,13 @@ async def test_over_cap_login_warns_once_by_count_and_is_retried_on_the_next_idl
     svc, tw = run_service(filler, idle=["secretlogin"], gql=gql)
     with caplog.at_level(logging.WARNING, logger="TwitchDrops"):
         await idle_entry(svc, ticks=2)
-    assert gql.await_count == 1  # not re-requested on every tick of the run
+    assert lookups(gql) == 1  # not re-requested on every tick of the run
     assert 1 not in tw.channels
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert warnings == ["1 idle channels skipped: tracked channel limit reached"]
     tw.channels.pop(1000)
     await idle_entry(svc)
-    assert gql.await_count == 2
+    assert lookups(gql) == 2
     assert 1 in tw.channels
 
 
@@ -702,10 +707,10 @@ async def test_lifted_ban_is_retried_on_the_next_idle_entry():
 
     tw._channel_service.filter_banned_channels = AsyncMock(side_effect=ban_then_lift)
     await idle_entry(svc, ticks=2)
-    assert gql.await_count == 1
+    assert lookups(gql) == 1
     assert 2 not in tw.channels
     await idle_entry(svc)
-    assert gql.await_count == 2
+    assert lookups(gql) == 2
     assert 2 in tw.channels
 
 

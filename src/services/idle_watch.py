@@ -663,11 +663,12 @@ class IdleWatchService:
             # no response body: the exception type is enough to diagnose
             logger.warning("Idle channel lookup failed (%s), retrying", type(exc).__name__)
         live, now = self.live_channels(), time.monotonic()
+        candidates = live
         if self.side:
             # the drop channel, channels drops can use and streams with any drops campaign are never picked
             await self._read_side_drops(live)
-            live = [c for c in live if self.side_candidate(c)]
-        channel = self.pick(live, now)
+            candidates = [c for c in live if self.side_candidate(c)]
+        channel = self.pick(candidates, now)
         if self.side:
             if channel is None:
                 # the tick may see the reason before the side watcher does: it ends that watch below
@@ -727,7 +728,9 @@ class IdleWatchService:
         self.events.sync()
         watched = self.watched
         self._chat.follow(watched if watched is not None and self.may_act(watched, "join_chat") else None)
-        await self._reader.read_due(live, now)
+        # after the watch switch, so a new pick is read once, by its own refresh_points; at most one batch a tick
+        if not await self._reader.read_new(self.tracked_channels(), now):
+            await self._reader.read_due(live, now)
         await self.share_streaks()
         self._twitch.gui.points.refresh()
         return False
@@ -915,6 +918,7 @@ class IdleWatchService:
             )
         if isinstance(balance, int) and not isinstance(balance, bool):
             self.balances[channel.id] = balance
+            self._reader.note_read(channel.id)
             self.record_balance(channel, balance)
             if watched:
                 self._show_status(channel)

@@ -218,7 +218,7 @@ async def test_tick_runs_the_check_only_while_the_loop_is_active():
     svc, tw = setup(active=False)
     svc.track = AsyncMock()
     svc.pick = MagicMock(return_value=None)
-    svc._reader = SimpleNamespace(read_due=AsyncMock())  # the points read has its own tests
+    svc._reader = SimpleNamespace(read_new=AsyncMock(return_value=False), read_due=AsyncMock(), note_read=MagicMock())  # the points read has its own tests
     tw.stop_watching = MagicMock()
     await svc._tick()
     assert tw.gql_request.call_count == 0

@@ -526,6 +526,7 @@
             "side_reason_not_checked": "pas encore vérifiée",
             "side_reason_visited_or_limit": "visitée ou à sa limite de points",
             "side_reason_none_live": "aucune chaîne listée n'est en direct",
+            "balance_stored": "dernier connu",
             "predictions_header": "Pronostics",
             "predictions_enabled": "Placer des pronostics sur les chaînes listées en direct",
             "predictions_enabled_help": "Attention : les pronostics dépensent vos points de chaîne et peuvent les faire perdre. Un pronostic perdu n'est pas remboursé.",

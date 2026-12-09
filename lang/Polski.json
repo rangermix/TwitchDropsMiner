@@ -526,6 +526,7 @@
             "side_reason_not_checked": "jeszcze nie sprawdzone",
             "side_reason_visited_or_limit": "odwiedzone lub na limicie punktów",
             "side_reason_none_live": "żaden kanał z listy nie nadaje na żywo",
+            "balance_stored": "ostatnio znane",
             "predictions_header": "Przewidywania",
             "predictions_enabled": "Stawiaj przewidywania na kanałach z listy nadających na żywo",
             "predictions_enabled_help": "Ostrzeżenie: przewidywania wydają twoje punkty kanału i mogą je stracić. Przegrane przewidywanie nie jest zwracane.",

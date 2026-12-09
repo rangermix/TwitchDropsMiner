@@ -252,7 +252,7 @@ async def test_the_loop_drops_its_topics_when_it_ends_by_itself_but_not_a_newer_
 async def test_tick_syncs_topics_and_follows_the_chat_of_the_watched_channel():
     svc, tw = loop_service([fake(1, 10)])
     svc._task = MagicMock(done=lambda: False)
-    svc._reader = SimpleNamespace(read_due=AsyncMock())
+    svc._reader = SimpleNamespace(read_new=AsyncMock(return_value=False), read_due=AsyncMock(), note_read=MagicMock())
     svc.events = MagicMock()
     svc._chat = MagicMock()
     tw.settings.join_chat = True

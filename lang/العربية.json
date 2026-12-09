@@ -526,6 +526,7 @@
             "side_reason_not_checked": "لم تُفحص بعد",
             "side_reason_visited_or_limit": "تمت زيارتها أو بلغت حد النقاط",
             "side_reason_none_live": "لا توجد قناة في القائمة تبث مباشرة",
+            "balance_stored": "آخر قيمة معروفة",
             "predictions_header": "التوقعات",
             "predictions_enabled": "وضع توقعات على القنوات المباشرة في القائمة",
             "predictions_enabled_help": "تحذير: التوقعات تنفق نقاط قناتك وقد تخسرها. التوقع الخاسر لا يُسترد.",

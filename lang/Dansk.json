@@ -526,6 +526,7 @@
             "side_reason_not_checked": "ikke tjekket endnu",
             "side_reason_visited_or_limit": "besøgt eller ved pointgrænsen",
             "side_reason_none_live": "ingen listet kanal er live",
+            "balance_stored": "senest kendte",
             "predictions_header": "Forudsigelser",
             "predictions_enabled": "Afgiv forudsigelser på live listede kanaler",
             "predictions_enabled_help": "Advarsel: forudsigelser bruger dine kanalpoint og kan miste dem. En tabt forudsigelse refunderes ikke.",

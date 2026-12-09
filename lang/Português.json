@@ -526,6 +526,7 @@
             "side_reason_not_checked": "ainda não verificado",
             "side_reason_visited_or_limit": "visitado ou no limite de pontos",
             "side_reason_none_live": "nenhum canal da lista está ao vivo",
+            "balance_stored": "último conhecido",
             "predictions_header": "Previsões",
             "predictions_enabled": "Fazer previsões nos canais da lista ao vivo",
             "predictions_enabled_help": "Aviso: as previsões gastam seus pontos do canal e podem perdê-los. Uma previsão perdida não é reembolsada.",

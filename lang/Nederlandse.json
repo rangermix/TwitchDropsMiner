@@ -526,6 +526,7 @@
             "side_reason_not_checked": "nog niet gecontroleerd",
             "side_reason_visited_or_limit": "bezocht of op hun puntenlimiet",
             "side_reason_none_live": "geen kanaal uit de lijst is live",
+            "balance_stored": "laatst bekend",
             "predictions_header": "Voorspellingen",
             "predictions_enabled": "Voorspellingen plaatsen op live kanalen in de lijst",
             "predictions_enabled_help": "Waarschuwing: voorspellingen kosten kanaalpunten en je kunt die verliezen. Een verloren voorspelling wordt niet terugbetaald.",

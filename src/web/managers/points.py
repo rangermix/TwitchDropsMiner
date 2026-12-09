@@ -59,6 +59,8 @@ class PointsManager:
         by_login = {c.login: c for c in tw.channels.values()}
         # the channel the second watch slot watches (idle side mode); the main list shows the drop watch
         side = idle.side_channel
+        history = idle.history
+        own_history = history.account is not None and history.account == tw.logged_in_user_id()
         channels = []
         for login in tw.settings.idle_channels:
             channel = by_login.get(login)
@@ -67,11 +69,18 @@ class PointsManager:
             channel_id = self._ids.get(login)
             # the idle loop's own pick, still watched (main or second slot)
             watching = channel is not None and idle.idle_watched(channel.id) is not None
+            balance = idle.balances.get(channel_id) if channel_id is not None else None
+            stored = False
+            if balance is None and own_history:
+                # until a channel is read, its last stored balance; shown only, bets and priority use idle.balances
+                balance = history.last_balance(login)
+                stored = balance is not None
             channels.append({
                 "login": login,
                 "name": channel.name if channel is not None else login,
                 "live": channel is not None and channel.online,
-                "balance": idle.balances.get(channel_id) if channel_id is not None else None,
+                "balance": balance,
+                "stored": stored,
                 "last_gain": self._gains.get(login),
                 # a side label only on the watched row, so the two flags never disagree
                 "side": watching and side is not None and side.login == login,

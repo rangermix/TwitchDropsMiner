@@ -40,14 +40,51 @@ def emitted(broadcaster, event):
 async def test_state_payload_lists_every_listed_channel_in_list_order():
     points, _, _ = manager()
     assert points.get_state() == {"paused": False, "active": True, "channels": [
-        {"login": "a", "name": "A", "live": True, "balance": 900, "last_gain": None, "side": False,
+        {"login": "a", "name": "A", "live": True, "balance": 900, "stored": False, "last_gain": None, "side": False,
          "watching": False},
-        {"login": "b", "name": "B", "live": False, "balance": None, "last_gain": None, "side": False,
-         "watching": False},
+        {"login": "b", "name": "B", "live": False, "balance": None, "stored": False, "last_gain": None,
+         "side": False, "watching": False},
         # listed but not tracked (yet): its login as name, offline, unknown balance
-        {"login": "c", "name": "c", "live": False, "balance": None, "last_gain": None, "side": False,
-         "watching": False},
+        {"login": "c", "name": "c", "live": False, "balance": None, "stored": False, "last_gain": None,
+         "side": False, "watching": False},
     ], "side_idle": None}
+
+
+def stored_history(twitch):
+    """Account 5 logged in, its points history has 1400 then 1500 for c, an untracked listed channel."""
+    twitch.logged_in_user_id = lambda: 5
+    history = twitch.idle_watch.history
+    history.use_account(5)
+    history._now = lambda: 10**9
+    history.sample(3, "c", 1400)
+    history._now = lambda: 10**9 + 600  # the next 5-minute slot, so both samples stay
+    history.sample(3, "c", 1500)
+
+
+@pytest.mark.asyncio
+async def test_an_unread_channel_shows_its_last_stored_balance():
+    points, _, twitch = manager()
+    stored_history(twitch)
+    row = points.get_state()["channels"][2]
+    assert (row["balance"], row["stored"]) == (1500, True)
+    assert twitch.idle_watch.balances == {1: 900}  # display only: bets and priority never see it
+    twitch.channels[3] = chan(3, "c")
+    twitch.idle_watch.balances[3] = 1600
+    row = points.get_state()["channels"][2]
+    assert (row["balance"], row["stored"]) == (1600, False)
+    # a read balance is never marked, a channel without a stored one shows none
+    assert points.get_state()["channels"][0]["stored"] is False
+    assert points.get_state()["channels"][1]["balance"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("account", [6, None])
+async def test_no_stored_balance_of_another_account(account):
+    points, _, twitch = manager()
+    stored_history(twitch)
+    twitch.logged_in_user_id = lambda: account
+    row = points.get_state()["channels"][2]
+    assert (row["balance"], row["stored"]) == (None, False)
 
 
 @pytest.mark.asyncio

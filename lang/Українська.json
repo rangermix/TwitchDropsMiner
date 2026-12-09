@@ -526,6 +526,7 @@
             "side_reason_not_checked": "ще не перевірено",
             "side_reason_visited_or_limit": "відвідано або на ліміті балів",
             "side_reason_none_live": "жоден канал зі списку не в ефірі",
+            "balance_stored": "останній відомий",
             "predictions_header": "Прогнози",
             "predictions_enabled": "Робити прогнози на каналах зі списку в ефірі",
             "predictions_enabled_help": "Попередження: прогнози витрачають ваші бали каналу і можуть їх втратити. Програний прогноз не повертається.",

@@ -526,6 +526,7 @@
             "side_reason_not_checked": "még nincs ellenőrizve",
             "side_reason_visited_or_limit": "meglátogatva vagy a pontlimitnél",
             "side_reason_none_live": "egy listázott csatorna sem élő",
+            "balance_stored": "utolsó ismert",
             "predictions_header": "Előrejelzések",
             "predictions_enabled": "Előrejelzések leadása a listán szereplő élő csatornákon",
             "predictions_enabled_help": "Figyelem: az előrejelzések elköltik a csatornapontjaidat, és el is veszíthetik őket. Az elvesztett előrejelzést nem térítik vissza.",

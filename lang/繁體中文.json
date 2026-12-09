@@ -526,6 +526,7 @@
             "side_reason_not_checked": "尚未檢查",
             "side_reason_visited_or_limit": "已造訪或已達點數上限",
             "side_reason_none_live": "清單中沒有頻道在直播",
+            "balance_stored": "上次已知",
             "predictions_header": "預測",
             "predictions_enabled": "在清單中直播中的頻道進行預測",
             "predictions_enabled_help": "警告：預測會花費你的頻道點數，並可能輸掉。輸掉的預測不會退還。",

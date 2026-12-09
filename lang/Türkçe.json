@@ -526,6 +526,7 @@
             "side_reason_not_checked": "henüz kontrol edilmedi",
             "side_reason_visited_or_limit": "ziyaret edildi veya puan sınırında",
             "side_reason_none_live": "listedeki hiçbir kanal canlı değil",
+            "balance_stored": "bilinen son",
             "predictions_header": "Tahminler",
             "predictions_enabled": "Listedeki canlı kanallarda tahmin yap",
             "predictions_enabled_help": "Uyarı: tahminler kanal puanlarını harcar ve kaybedebilir. Kaybedilen tahmin iade edilmez.",

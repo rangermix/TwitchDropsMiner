@@ -150,6 +150,13 @@ class PointsHistory:
         """The channels as the dashboard gets them, by channel id."""
         return {"channels": {str(i): c for i, c in self.channels.items()}}
 
+    def last_balance(self, login: str) -> int | None:
+        """The newest stored balance of login, None without one."""
+        for entry in self.channels.values():
+            if entry["login"] == login and entry["samples"]:
+                return int(entry["samples"][-1][1])
+        return None
+
     def use_account(self, account: int | None) -> bool:
         """Start empty when another account than the file's logged in; True when the history was cleared."""
         if account is None or account == self.account:

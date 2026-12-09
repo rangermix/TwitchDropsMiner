@@ -526,6 +526,7 @@
             "side_reason_not_checked": "zatím nezkontrolováno",
             "side_reason_visited_or_limit": "navštíveno nebo na limitu bodů",
             "side_reason_none_live": "žádný kanál ze seznamu nevysílá",
+            "balance_stored": "naposledy známý",
             "predictions_header": "Předpovědi",
             "predictions_enabled": "Zadávat předpovědi na živých kanálech ze seznamu",
             "predictions_enabled_help": "Upozornění: předpovědi utrácejí vaše body kanálu a mohou je ztratit. Prohraná předpověď se nevrací.",

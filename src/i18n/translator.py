@@ -527,6 +527,7 @@ class GUIPoints(TypedDict):
     side_reason_not_checked: str
     side_reason_visited_or_limit: str
     side_reason_none_live: str
+    balance_stored: str
     predictions_header: str
     predictions_enabled: str
     predictions_enabled_help: str

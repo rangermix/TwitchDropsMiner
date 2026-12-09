@@ -526,6 +526,7 @@
             "side_reason_not_checked": "尚未检查",
             "side_reason_visited_or_limit": "已访问或已达积分上限",
             "side_reason_none_live": "列表中没有频道在直播",
+            "balance_stored": "上次已知",
             "predictions_header": "预测",
             "predictions_enabled": "在列表中直播中的频道进行预测",
             "predictions_enabled_help": "警告：预测会花费你的频道积分，并可能输掉。输掉的预测不会退还。",

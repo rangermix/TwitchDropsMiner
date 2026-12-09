@@ -197,6 +197,30 @@ assert.ok(document.getElementById('points-status').textContent.startsWith('Inact
 
 
 @needs_node
+def test_a_stored_balance_is_marked_as_last_known():
+    run_points(r"""
+updatePointsState({paused: false, active: true, channels: [
+    {login: 'read', name: 'Read', live: true, balance: 1600, stored: false, last_gain: null},
+    {login: 'kept', name: 'Kept', live: false, balance: 1500, stored: true, last_gain: null}]});
+const [read, kept] = tableRows().map(row => row.children[2]);
+assert.equal(kept.textContent, (1500).toLocaleString());
+assert.ok(kept.classes.has('points-balance-stored'));
+assert.equal(kept.attrs.title, 'last known');
+assert.ok(!read.classes.has('points-balance-stored'));
+assert.equal(read.attrs.title, undefined);
+state.translations.gui.points = {balance_stored: '<b>laatst bekend</b>'};
+renderPoints();
+const cell = tableRows()[1].children[2];
+assert.equal(cell.attrs.title, '<b>laatst bekend</b>');
+assert.equal(cell.children.length, 0);
+""")
+
+
+def test_stored_balance_style_exists():
+    assert ".points-balance-stored" in CSS
+
+
+@needs_node
 def test_translation_pass_sets_text_and_rerenders_dynamic_parts():
     run_points(r"""
 const label = Object.assign(new Node('h2'), {dataset: {pointsText: 'title'}}); root.appendChild(label);

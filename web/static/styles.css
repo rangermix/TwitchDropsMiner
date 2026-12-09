@@ -3299,6 +3299,7 @@ body.dark-mode { --points-accent-text: #bf94ff; --points-up-text: var(--success-
 .points-live::before, .points-offline::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--success-color); vertical-align: 1px; }
 .points-offline::before { background: none; box-shadow: inset 0 0 0 1.5px var(--text-secondary); }
 .points-balance { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.points-balance-stored { color: var(--text-secondary); font-style: italic; }
 .points-gain-amount { display: block; font-weight: 600; font-variant-numeric: tabular-nums; }
 .points-gain-up { color: var(--points-up-text); }
 .points-gain-reason, .points-gain-time { color: var(--text-secondary); font-size: 12px; }

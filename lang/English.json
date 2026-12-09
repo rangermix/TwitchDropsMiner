@@ -526,6 +526,7 @@
             "side_reason_not_checked": "not checked yet",
             "side_reason_visited_or_limit": "visited or at their points limit",
             "side_reason_none_live": "no listed channel is live",
+            "balance_stored": "last known",
             "predictions_header": "Predictions",
             "predictions_enabled": "Place predictions on live listed channels",
             "predictions_enabled_help": "Warning: predictions spend your channel points and can lose them. A lost prediction is not refunded.",

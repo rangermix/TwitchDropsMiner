@@ -189,7 +189,9 @@ async def test_a_claim_on_another_channel_is_logged_to_the_points_log():
 
 def reader_setup(answers, *, can_watch=()):
     a, b, c = live_chan(123, "a"), live_chan(7, "b"), live_chan(8, "c")
-    gql = AsyncMock(side_effect=lambda op: answers if isinstance(op, list) else CLAIM_OK)
+    # a single ChannelPointsContext is the watched channel's own read, which the startup read then skips
+    gql = AsyncMock(side_effect=lambda op: answers if isinstance(op, list)
+                    else answer() if op["operationName"] == "ChannelPointsContext" else CLAIM_OK)
     svc, tw, _ = points_setup(watched=a, gql=gql)
     tw.channels = {a.id: a, b.id: b, c.id: c}
     tw.settings.idle_channels = ["a", "b", "c"]
@@ -521,7 +523,7 @@ def test_a_recovery_visit_that_gets_the_bonus_ends_recovery():
 async def test_tick_logs_first_and_recovery_visits_to_the_points_log():
     svc, tw = loop_service([fake(1, 10)])
     svc._task = MagicMock(done=lambda: False)
-    svc._reader = SimpleNamespace(read_due=AsyncMock())
+    svc._reader = SimpleNamespace(read_new=AsyncMock(return_value=False), read_due=AsyncMock(), note_read=MagicMock())
     await svc._tick()
     tw.gui.points.log.assert_called_with("visit_started", channel="c1")
     svc.visit, svc.visited = None, {10: 1}
