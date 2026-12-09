@@ -210,10 +210,10 @@ def claims(tw):
 
 
 @pytest.mark.asyncio
-async def test_read_batches_the_other_live_listed_channels_every_five_minutes():
+async def test_read_batches_the_live_listed_channels_every_five_minutes():
     svc, tw, live = reader_setup([answer(300, claim="open", factors=(0.2,)), answer(50, channel_id="8")])
     await svc._reader.read_due(live, 1000)
-    assert batches(tw) == [["b", "c"]]  # one batch, without the watched channel
+    assert batches(tw) == [["b", "c", "a"]]  # one batch, the watched channel last (no answer here)
     assert svc.balances == {7: 300, 8: 50}
     assert svc.multipliers == {7: (0.2,), 8: ()}
     assert claims(tw) == [{"claimID": "open", "channelID": "7"}]
@@ -225,15 +225,30 @@ async def test_read_batches_the_other_live_listed_channels_every_five_minutes():
 
 
 @pytest.mark.asyncio
-async def test_read_skips_drop_channels_and_reads_nothing_without_other_channels():
+async def test_read_skips_drop_channels_and_reads_nothing_without_a_channel():
     svc, tw, live = reader_setup([answer(1)], can_watch=("b",))
     await svc._reader.read_due(live, 0)
-    assert batches(tw) == [["c"]]
+    assert batches(tw) == [["c", "a"]]
     svc, tw, live = reader_setup([])
-    await svc._reader.read_due(live[:1], 0)  # only the watched channel is live
+    await svc._reader.read_due(live[:1], 0)  # only the watched channel is live: it is read on its own
+    assert batches(tw) == [["a"]]
+    svc, tw, live = reader_setup([], can_watch=("a", "b", "c"))
+    await svc._reader.read_due(live, 0)  # drops can use every channel, the watched one too
     assert batches(tw) == []
+    tw.can_watch = MagicMock(return_value=False)
     await svc._reader.read_due(live, 1)  # not delayed by the empty attempt
-    assert batches(tw) == [["b", "c"]]
+    assert batches(tw) == [["b", "c", "a"]]
+
+
+@pytest.mark.asyncio
+async def test_the_periodic_read_claims_a_bonus_the_watched_channel_missed():
+    # Twitch sends claim-available once and opens no new bonus while one is open: a message lost during a
+    # reload pause (the quiet re-track reads nothing) would stop bonuses on the watched channel for hours
+    svc, tw, live = reader_setup([answer(10), answer(20), answer(900, claim="missed")])
+    await svc._reader.read_due(live, 0)
+    assert batches(tw) == [["b", "c", "a"]]
+    assert svc.balances[123] == 900
+    assert claims(tw) == [{"claimID": "missed", "channelID": "123"}]
 
 
 @pytest.mark.asyncio

@@ -101,15 +101,19 @@ class PointsReader:
         # channels with a read since the start or account change, and the last read_new that left one unanswered
         self._read_ids: set[int] = set()
         self._new_tried_at: float | None = None
+        # channels read by any path since the last read_due batch
+        self._fresh_ids: set[int] = set()
 
     def reset(self) -> None:
         self._read_at = None
         self._read_ids.clear()
         self._new_tried_at = None
+        self._fresh_ids.clear()
 
     def note_read(self, channel_id: int) -> None:
         """A read of channel_id carried a balance, by any read path."""
         self._read_ids.add(channel_id)
+        self._fresh_ids.add(channel_id)
 
     async def _read(self, channels: list[Channel]) -> set[int]:
         """Read channels in one batch; the ids that got an answer (an entry its own GQL error failed counts)."""
@@ -130,12 +134,22 @@ class PointsReader:
     async def read_due(self, live: list[Channel], now: float) -> None:
         if not self._service.active or self._service.points_paused:
             return
-        # no read on a channel drops can use; the watched channel has its own reads and claim retries
-        channels = [c for c in live if c is not self._service.watched and not self._twitch.can_watch(c)]
+        # no read on a channel drops can use. The watched channel goes last when nothing read it since the last
+        # batch (a new pick has its own read): its claim-available arrives once and Twitch opens no new bonus
+        # while one is open, so a message lost while the loop paused across a reload (the quiet re-track reads
+        # nothing) or while claim() refused it would otherwise stop its bonuses until the next switch
+        watched = self._service.watched
+        channels = [c for c in live if c is not watched and not self._twitch.can_watch(c)]
+        if (
+            watched is not None and watched.id not in self._fresh_ids
+            and watched in live and not self._twitch.can_watch(watched)
+        ):
+            channels.append(watched)
         if not channels or (self._read_at is not None and now - self._read_at < POINTS_READ_SECONDS):
             return
         self._read_at = now
         await self._read(channels)
+        self._fresh_ids.clear()
 
     async def read_new(self, channels: list[Channel], now: float) -> bool:
         """Read the channels (tracked listed, offline too) without a read yet; True when a batch was sent.

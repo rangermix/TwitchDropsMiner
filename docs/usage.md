@@ -426,9 +426,11 @@ the reason per channel when it changes, so a stream that keeps the slot empty ca
   seconds) and retries at most twice per watched channel; after that it waits for
   Twitch's next bonus message or another channel. A successful claim allows two retries
   again. A failed claim on another listed channel is retried by the next points read.
-- About every 5 minutes while idle watching, TDM reads the channel points of the other
-  live listed channels in one request: balance, active multipliers and an open bonus,
-  which it claims. A failed or partial read waits for the next one.
+- About every 5 minutes while idle watching, TDM reads the channel points of the live
+  listed channels in one request: balance, active multipliers and an open bonus, which it
+  claims. The watched channel is part of it when nothing else read it since the last one,
+  so a bonus whose notice got lost (for example during the channel reload) is still
+  claimed within about 10 minutes. A failed or partial read waits for the next one.
 - When idle watching starts, and after an account change, TDM reads the balance of every
   tracked listed channel that has none yet, offline channels too, in one request. This
   includes channels that drops can use: for those it only reads the balance and never
@@ -586,7 +588,7 @@ the reason per channel when it changes, so a stream that keeps the slot empty ca
   are on.
 - While idle watching, TDM sends a stream lookup for listed channels it does not track
   yet, a channel points read when it starts watching a channel, one batched channel
-  points read of the other live listed channels about every 5 minutes, and a watch
+  points read of the live listed channels about every 5 minutes, and a watch
   streak read about every 5 minutes when sharing is on, and one account login read
   when it first joins a chat. The normal watch loop also sends its drop
   progress request for the watched channel every minute, and each newly tracked idle

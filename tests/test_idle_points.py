@@ -761,6 +761,25 @@ async def test_a_channel_added_later_does_not_postpone_the_periodic_read(monkeyp
 
 
 @pytest.mark.asyncio
+async def test_a_bonus_the_watched_channel_missed_is_claimed_by_a_later_periodic_read(monkeypatch):
+    # the pick's own read finds no bonus; one opens while its claim-available is lost (a reload pause):
+    # the next batch skips the freshly read pick, the one after reads and claims it
+    a, b = listed(1, "a"), listed(2, "b")
+    svc, tw, _, clock = reads_setup(monkeypatch, a, b)
+    svc.pick = lambda live, now: a  # the slot stays on a, as across a reload's quiet re-track
+    await svc._tick()
+    assert batches(tw) == [["b"]]
+    tw.gql_request.side_effect = reads_gql(claims=True).side_effect
+    clock[0] += POINTS_READ_SECONDS
+    await svc._tick()
+    assert batches(tw) == [["b"], ["b"]]
+    clock[0] += POINTS_READ_SECONDS
+    await svc._tick()
+    assert batches(tw) == [["b"], ["b"], ["b", "a"]]
+    assert claims(tw) == ["cb", "ca"]
+
+
+@pytest.mark.asyncio
 async def test_the_new_pick_is_read_once_and_claimed_once(monkeypatch):
     svc, tw, _, _ = reads_setup(monkeypatch, listed(1, "a"), gql=reads_gql(claims=True))
     await svc._tick()

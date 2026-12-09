@@ -1562,7 +1562,9 @@ live in `gui.points`, translated in every locale.
   channel changes. A success or a channel change resets the count; after the last
   retry only `claim-available` retries the claim.
 - Points read: `PointsReader` reads `ChannelPointsContext` for the live listed
-  channels other than `watched` (and not `can_watch()`) in one batch every
+  channels other than `watched` (and not `can_watch()`), plus `watched` last when no read
+  path read it since the last batch (`_fresh_ids`; its `claim-available` comes once and the
+  reload's quiet re-track reads nothing, so a lost one would stop its bonuses), in one batch every
   `POINTS_READ_SECONDS` (300). `apply_points()` (shared with `refresh_points()`) stores
   `balances` and `multipliers` (factor tuples), skips an answer whose
   `community.channel.id` names another channel, and claims an open bonus. A failed or
