@@ -664,7 +664,7 @@ def test_an_unknown_campaign_does_not_block(caplog):
     with caplog.at_level(logging.INFO, logger="TwitchDrops"):
         svc, _, a = listing({})
     assert svc.side_candidate(a) and svc._side_reason(a) is None
-    assert second_slot_lines(caplog) == ["Second slot: A's stream lists 2 drops campaigns (ignored: no mined game)"]
+    assert second_slot_lines(caplog) == ["Second slot: A's stream lists 2 drops campaigns (ignored)"]
 
 
 def test_a_campaign_for_a_mined_game_blocks(caplog):
@@ -1269,7 +1269,7 @@ async def test_a_new_campaign_answer_logs_its_campaigns(caplog):
         svc._store_side_drops(a, a.broadcast_id, [], 0.0)
         svc._store_side_drops(a, 999, [], 0.0)  # an unread broadcast without a campaign: nothing to say
     assert second_slot_lines(caplog) == [
-        "Second slot: A's stream lists 2 drops campaigns (G1: C1, C2) (ignored: no mined game)",
+        "Second slot: A's stream lists 2 drops campaigns (G1: C1, C2) (ignored)",
         "Second slot: A's stream lists 3 drops campaigns (G1: C1, C2)",
         "Second slot: A's stream lists no drops campaign any more",
     ]

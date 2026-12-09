@@ -331,8 +331,8 @@ with a campaign for a game TDM mines, drops check failed, not checked yet, and v
 at their points limit. When no listed channel is live it says so instead. The channel points log gets
 one line when that picture changes ("Second slot watches nothing: 3 listed channels (...)"),
 one line when the second watch of a channel ends, with its reason, and one when it watches
-that channel again. At debug level the server log also names the reason per channel when it changes and
-the drops campaigns a stream lists, so a stream that keeps the slot empty can be found.
+that channel again. The server log names the drops campaigns a stream lists, and at debug
+level the reason per channel when it changes, so a stream that keeps the slot empty can be found.
 
 - Each live listed channel gets one visit of up to 7 minutes per stream, to count toward
   its watch streak. Finished visits are kept in `data/idle_visits.json` together with

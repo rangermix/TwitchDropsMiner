@@ -274,8 +274,8 @@ class IdleWatchService:
         drop TDM can still earn. Judged at each check, since wanted_games changes at each inventory reload.
 
         An id the inventory does not know, a campaign in a special category (both Twitch-wide drops such as
-        Twitch Recap, earned on any stream, the drop channel's too), a campaign for another game and a
-        finished campaign do not block. A special campaign limited to channels is kept out by can_watch()."""
+        Twitch Recap), a campaign for another game and a finished campaign do not block. Assumed, untested
+        live: a Twitch-wide drop's progress on the second watch takes nothing from the drop channel. A special campaign limited to channels is kept out by can_watch()."""
         # shortcut: after "clear cache" _campaigns and wanted_games stay empty until the inventory reload
         # ends, so nothing blocks in that window; upgrade if a side watch on a mined game's stream shows up live
         tw = self._twitch
@@ -309,7 +309,7 @@ class IdleWatchService:
             shown = ", ".join(name for name in names if name)
             logger.info("Second slot: %s's stream lists %d drops campaigns%s%s",
                         channel.name, len(campaigns), f" ({shown})" if shown else "",
-                        "" if self._blocking(channel, ids) else " (ignored: no mined game)")
+                        "" if self._blocking(channel, ids) else " (ignored)")
         elif not campaigns and old is not None and old[2]:
             # fetch_drop_campaigns() turns a null list into []: an answer that flaps must show
             logger.info("Second slot: %s's stream lists no drops campaign any more", channel.name)
