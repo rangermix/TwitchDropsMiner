@@ -304,11 +304,9 @@ class IdleWatchService:
         self._side_drops[broadcast] = (ids, now, names)
         while len(self._side_drops) > SIDE_DROPS_KEPT:
             del self._side_drops[next(iter(self._side_drops))]
-        # shortcut: kept at INFO for the first live check (does a Twitch-wide drop such as Recap show as
-        # ignored?); move it to debug after that check (campaign names are public, but more than other lines log)
         if campaigns and (old is None or old[2] != names):
             shown = ", ".join(name for name in names if name)
-            logger.info("Second slot: %s's stream lists %d drops campaigns%s%s",
+            logger.debug("Second slot: %s's stream lists %d drops campaigns%s%s",
                         channel.name, len(campaigns), f" ({shown})" if shown else "",
                         "" if self._blocking(channel, ids) else " (ignored)")
         elif not campaigns and old is not None and old[2]:

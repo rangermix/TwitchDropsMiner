@@ -1456,8 +1456,8 @@ live in `gui.points`, translated in every locale.
   using the flag. After "clear cache" `_campaigns` and `wanted_games` are empty until the
   inventory reload ends, so nothing blocks in that window (`shortcut:` at `_blocking()`).
   `_store_side_drops(channel, broadcast, campaigns, now)`
-  stores `(campaign ids, read time, "Game: campaign" names)` and logs the names (INFO, only on
-  a change; marked `shortcut:`: kept for the first live check of the Recap case, then debug).
+  stores `(campaign ids, read time, "Game: campaign" names)` and logs the names (debug, only on
+  a change).
   Why a channel is no pick: `_side_reason(channel)` returns one `SIDE_REASONS` key
   (`mining_hours`, `offline`, `banned`, `drop_channel`, `drops_usable`,
   `campaign`, `check_failed`, `not_checked`; `visited_or_limit` counts candidates `pick()`

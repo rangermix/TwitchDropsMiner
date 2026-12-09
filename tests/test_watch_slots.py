@@ -662,14 +662,14 @@ def test_a_campaign_for_an_unmined_game_does_not_block():
 
 def test_an_unknown_campaign_does_not_block(caplog):
     # a Twitch-wide drop such as Twitch Recap is listed on every stream, but not in the inventory
-    with caplog.at_level(logging.INFO, logger="TwitchDrops"):
+    with caplog.at_level(logging.DEBUG, logger="TwitchDrops"):
         svc, _, a = listing({})
     assert svc.side_candidate(a) and svc._side_reason(a) is None
     assert second_slot_lines(caplog) == ["Second slot: A's stream lists 2 drops campaigns (ignored)"]
 
 
 def test_a_campaign_for_a_mined_game_blocks(caplog):
-    with caplog.at_level(logging.INFO, logger="TwitchDrops"):
+    with caplog.at_level(logging.DEBUG, logger="TwitchDrops"):
         svc, tw, a = listing({"c": mined_campaign(GAME)})
     assert not svc.side_candidate(a) and svc._side_reason(a) == "campaign"
     tw._campaigns["c"].can_earn.assert_called_with(a, ignore_channel_status=True)
@@ -1267,7 +1267,7 @@ async def test_a_new_campaign_answer_logs_its_campaigns(caplog):
     a = chan(1, "a")
     campaigns = [{"id": "1", "name": "C1", "game": {"displayName": "G1"}}, {"id": "2", "name": "C2"}]
     a.fetch_drop_campaigns = AsyncMock(return_value=campaigns)
-    with caplog.at_level(logging.INFO, logger="TwitchDrops"):
+    with caplog.at_level(logging.DEBUG, logger="TwitchDrops"):
         await svc._read_side_drops([a])
         assert svc._side_drops[a.broadcast_id][0] == ("1", "2")
         assert svc._side_drops[a.broadcast_id][2] == ("G1: C1", "C2")
