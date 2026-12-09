@@ -72,7 +72,7 @@ KEEP_EVENTS_STATES = frozenset({State.INVENTORY_FETCH, State.GAMES_UPDATE, State
 # why a listed channel is no second slot pick, in the order _side_reason() checks them; the last one
 # counts candidates that pick() passed over
 SIDE_REASONS = (
-    "mining_hours", "offline", "banned", "drop_channel", "drops_usable", "drops_flag", "campaign",
+    "mining_hours", "offline", "banned", "drop_channel", "drops_usable", "campaign",
     "check_failed", "not_checked", "visited_or_limit",
 )
 STREAK_REASON = "WATCH_STREAK"
@@ -242,9 +242,9 @@ class IdleWatchService:
         drop = tw.watching_channel.get_with_default(None)
         if drop is not None and drop.id == channel.id:
             return "drop_channel"
-        if tw.can_watch(channel):
-            return "drops_usable"
-        return "drops_flag" if channel.drops_enabled else None
+        # the drops flag alone is no reason: track() also sets it for a Twitch-wide or unmined game's campaign,
+        # so the AvailableDrops answer and _blocking() decide
+        return "drops_usable" if tw.can_watch(channel) else None
 
     def _side_reason(self, channel: Channel) -> str | None:
         """Why side mode may not watch channel now (a SIDE_REASONS key), None when it may."""
@@ -275,6 +275,8 @@ class IdleWatchService:
 
         An id the inventory does not know (a Twitch-wide drop such as Twitch Recap), a campaign for another
         game and a finished campaign do not block."""
+        # shortcut: after "clear cache" _campaigns and wanted_games stay empty until the inventory reload
+        # ends, so nothing blocks in that window; upgrade if a side watch on a mined game's stream shows up live
         tw = self._twitch
         return any(
             (campaign := tw._campaigns.get(campaign_id)) is not None
@@ -299,8 +301,8 @@ class IdleWatchService:
         self._side_drops[broadcast] = (ids, now, names)
         while len(self._side_drops) > SIDE_DROPS_KEPT:
             del self._side_drops[next(iter(self._side_drops))]
-        # shortcut: temporary diagnostic for the decision on the second slot campaign rule; remove it or
-        # move it to debug after that decision (campaign names are public, but more than other lines log)
+        # shortcut: kept at INFO for the first live check (does a Twitch-wide drop such as Recap show as
+        # ignored?); move it to debug after that check (campaign names are public, but more than other lines log)
         if campaigns and (old is None or old[2] != names):
             shown = ", ".join(name for name in names if name)
             logger.info("Second slot: %s's stream lists %d drops campaigns%s%s",
@@ -803,12 +805,9 @@ class IdleWatchService:
             reason = self._side_reason(channel)
             if reason != self._side_reasons.get(channel.id):
                 self._side_reasons[channel.id] = reason
-                if reason == "drops_flag":
-                    # a flag drops never verified looks the same as a real one: show which it is
-                    logger.info("Second slot: %s %s (acl_based=%s, verify_drops=%s, drops_unverified=%s)",
-                                channel.name, reason, channel.acl_based, channel._verify_drops, channel.drops_unverified)
-                elif reason is not None:
-                    logger.info("Second slot: %s %s", channel.name, reason)
+                if reason is not None:
+                    # repeats for every listed channel after each reload pause
+                    logger.debug("Second slot: %s %s", channel.name, reason)
             counts[reason or "visited_or_limit"] += 1
         if pick is not None:
             if pick.id == self._side_stop_logged:

@@ -1415,22 +1415,26 @@ live in `gui.points`, translated in every locale.
   PointsEvents.most_topics(n)) // TOPICS_PER_CHANNEL - n` for n listed logins (157 for
   20), so the listed channels, their stream topics and every event topic fit the pool;
   with 1 slot it stays `MAX_CHANNELS`. Side candidates (`side_candidate()`) are live
-  listed channels with `drops_enabled` False (A1: the AvailableDrops check of
-  `track()`), not `can_watch()`, not `watching_channel` (by id), and whose broadcast has
+  listed channels, not `can_watch()`, not `watching_channel` (by id), and whose broadcast has
   an AvailableDrops answer without a blocking campaign (`_blocking()`, owner decision
   2026-12-09): a blocking id maps through `_campaigns` to a campaign whose `game` is in
   `wanted_games` and that `can_earn(channel, ignore_channel_status=True)`. `_side_drops`
   keeps the campaign ids, judged at each check because `wanted_games` changes at every
   inventory reload. Unknown ids (Twitch-wide drops such as Recap), other games and
   finished campaigns do not block; whether Twitch credits their progress to the second
-  watch is untested and accepted. `_store_side_drops(channel, broadcast, campaigns, now)`
+  watch is untested and accepted. The stream's drops flag alone does not block: `track()`
+  sets it for any earnable inventory campaign (also Recap or an unmined game), so a channel
+  with the flag gets an AvailableDrops read and `_blocking()` decides; drop mining keeps
+  using the flag. After "clear cache" `_campaigns` and `wanted_games` are empty until the
+  inventory reload ends, so nothing blocks in that window (`shortcut:` at `_blocking()`).
+  `_store_side_drops(channel, broadcast, campaigns, now)`
   stores `(campaign ids, read time, "Game: campaign" names)` and logs the names (INFO, only on
-  a change; marked `shortcut:` as a temporary diagnostic for the campaign rule decision).
+  a change; marked `shortcut:`: kept for the first live check of the Recap case, then debug).
   Why a channel is no pick: `_side_reason(channel)` returns one `SIDE_REASONS` key
-  (`mining_hours`, `offline`, `banned`, `drop_channel`, `drops_usable`, `drops_flag`,
+  (`mining_hours`, `offline`, `banned`, `drop_channel`, `drops_usable`,
   `campaign`, `check_failed`, `not_checked`; `visited_or_limit` counts candidates `pick()`
   passed over), the same order and the same drop checks as `side_candidate()`
-  (`_drops_reason()`). Each tick `_note_side_idle()` logs a channel's changed reason (INFO)
+  (`_drops_reason()`). Each tick `_note_side_idle()` logs a channel's changed reason (DEBUG)
   and, while `pick()` returns None, sets `side_idle` (`{key: count}`, null while the slot
   watches or outside side mode; `_forget_side_idle()` at `stop()` and `enter()`)
   and writes the `side_idle` points log line when it changes; `_log_side_stop()` writes

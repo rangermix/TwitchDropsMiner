@@ -253,8 +253,9 @@ class BetLog:
         old = [k for k, r in self._records.items() if r["placed_at"] < since]
         for event_id in old:
             del self._records[event_id]
-        # damage before the last line is not a cut-off write: the original is kept before the rewrite
-        if any(index < len(lines) - (0 if cut else 1) for index in invalid):
+        # only a part without a trailing newline is a cut-off write; an invalid complete line is damage, so the
+        # original is kept before the rewrite
+        if any(index < len(lines) for index in invalid):
             try:
                 self._replace(self._path.with_name(self._path.name + ".bad"), data)
             except OSError as exc:

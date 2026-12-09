@@ -135,6 +135,23 @@ def test_a_cut_off_last_line_is_skipped_and_the_file_repaired(tmp_path, caplog):
     assert not (tmp_path / "bets.jsonl.bad").exists()
 
 
+@pytest.mark.parametrize(("last", "copied"), [
+    ('{"type": "res', False),  # no newline: a cut-off write
+    ('{"type": "res\n', True),  # complete but invalid: damage like a middle line
+    ("[]\n", True),
+])
+def test_only_a_last_part_without_newline_counts_as_cut_off(tmp_path, last, copied):
+    path = tmp_path / "bets.jsonl"
+    original = sending_line() + "\n" + last
+    path.write_text(original, encoding="utf8")
+    log = BetLog(path, now=Clock())
+    assert log.has("e") and kinds(path) == ["sending"]
+    bad = tmp_path / "bets.jsonl.bad"
+    assert bad.exists() is copied
+    if copied:
+        assert bad.read_text(encoding="utf8") == original
+
+
 def test_a_last_line_without_newline_is_completed(tmp_path):
     path = tmp_path / "bets.jsonl"
     path.write_text(sending_line(), encoding="utf8")

@@ -98,9 +98,10 @@ async def test_side_mode_watches_its_pick_in_the_second_slot_and_leaves_the_drop
 
 
 @pytest.mark.asyncio
-async def test_drop_usable_drop_channel_and_drops_enabled_channels_are_never_side_picks():
+async def test_drop_usable_drop_channel_and_mined_campaign_channels_are_never_side_picks():
     drop, usable, enabled, ok = chan(1, "d"), chan(2, "u"), chan(3, "e", drops=True), chan(4, "ok")
     svc, tw = side_service([drop, usable, enabled, ok], drop=drop)
+    mine(tw, "camp")  # enabled's stream lists it
     tw.can_watch.side_effect = lambda c: c is usable
     tw.settings.follow_raids = True
     svc.enter(side=True)
@@ -112,7 +113,7 @@ async def test_drop_usable_drop_channel_and_drops_enabled_channels_are_never_sid
         channel.send_watch.assert_not_called()
     assert svc.may_act(ok, "follow_raids")
     # without a candidate nothing is side watched, and the drop watch stays
-    ok.drops_enabled = True
+    tw.can_watch.side_effect = lambda c: c in (usable, ok)
     svc.poke()
     await settle()
     assert svc.side_channel is None and svc.watched is None
@@ -148,7 +149,7 @@ def stop_mining(channel, tw):
 
 
 def stop_drops(channel, tw):
-    channel.drops_enabled = True
+    tw.can_watch.side_effect = lambda c: c is channel
 
 
 @pytest.mark.asyncio
@@ -413,6 +414,7 @@ def test_a_drop_channel_going_online_is_watched_directly_in_side_mode():
 async def test_raids_moments_predictions_and_chat_act_on_the_side_channel_only_through_may_act():
     a, enabled, drop = chan(1, "a"), chan(3, "e", drops=True), chan(9, "d", drops=True)
     svc, tw = side_service([a, enabled, drop], drop=drop)
+    mine(tw, "camp")  # enabled's stream lists it
     tw.channels = {c.id: c for c in (a, enabled, drop)}
     for key in ("follow_raids", "claim_moments", "predictions_enabled", "join_chat"):
         setattr(tw.settings, key, True)
@@ -670,6 +672,28 @@ def test_a_campaign_with_drops_left_blocks_until_they_are_claimed():
     assert not svc.side_candidate(a)
     tw._campaigns["c"].can_earn.return_value = False  # its last drop (a badge, say) is claimed
     assert svc.side_candidate(a) and svc._side_reason(a) is None
+
+
+@pytest.mark.parametrize("campaigns, reason", [
+    ({"c": mined_campaign(OTHER)}, None),  # a campaign for an unmined game
+    ({}, None),  # ids the inventory does not know, such as Twitch Recap
+    ({"c": mined_campaign(GAME)}, "campaign"),
+])
+def test_the_drops_flag_alone_does_not_keep_a_stream_from_the_second_slot(campaigns, reason):
+    # track() sets the flag for any earnable inventory campaign, also one of another game or a special one
+    svc, tw, a = listing(campaigns)
+    a.drops_enabled = True
+    assert svc._side_reason(a) == reason and svc.side_candidate(a) is (reason is None)
+    tw.can_watch.side_effect = lambda c: c is a
+    assert svc._side_reason(a) == "drops_usable" and not svc.side_candidate(a)
+
+
+def test_a_channel_with_the_drops_flag_gets_a_drops_read():
+    a = chan(1, "a", drops=True)  # its stream lists "camp", unknown to the inventory
+    svc, _ = side_service([a])
+    asyncio.run(svc._read_side_drops([a]))
+    a.fetch_drop_campaigns.assert_awaited_once()
+    assert svc.side_candidate(a)
 
 
 def test_the_answer_follows_wanted_games():
@@ -1095,8 +1119,8 @@ def points_lines(tw, key):
 
 
 def seven_idle_channels():
+    # the drops flag alone is no reason: an unread flag channel is not checked yet
     drop, usable, flag = chan(1, "drop"), chan(2, "usable"), chan(3, "flag", drops=True)
-    flag.acl_based, flag._verify_drops, flag.drops_unverified = True, False, False
     c1, c2, u, f = chan(4, "c1"), chan(5, "c2"), chan(6, "u"), chan(7, "f")
     svc, tw = reason_service([drop, usable, flag, c1, c2, u, f], drop=drop)
     tw.can_watch.side_effect = lambda c: c is usable
@@ -1113,19 +1137,19 @@ def test_no_side_candidate_logs_once_per_change(caplog):
         svc._note_side_idle(None)  # the same state: no new line
         summary = [line for line in second_slot_lines(caplog) if "watches nothing" in line]
         assert summary == ["Second slot watches nothing: 7 listed channels (drop_channel=1, drops_usable=1, "
-                           "drops_flag=1, campaign=2, check_failed=1, not_checked=1)"]
-        assert svc.side_idle == {"drop_channel": 1, "drops_usable": 1, "drops_flag": 1, "campaign": 2,
-                                 "check_failed": 1, "not_checked": 1}
+                           "campaign=2, check_failed=1, not_checked=2)"]
+        assert svc.side_idle == {"drop_channel": 1, "drops_usable": 1, "campaign": 2,
+                                 "check_failed": 1, "not_checked": 2}
         assert points_lines(tw, "side_idle") == [{"count": 7, "reasons": (
-            "1 watched for drops, 1 usable by drops, 1 drops flag set, 2 with a drops campaign, "
-            "1 drops check failed, 1 not checked yet")}]
+            "1 watched for drops, 1 usable by drops, 2 with a campaign for a game TDM mines, "
+            "1 drops check failed, 2 not checked yet")}]
         c2.online = False
         svc._note_side_idle(None)
-        assert svc.side_idle == {"offline": 1, "drop_channel": 1, "drops_usable": 1, "drops_flag": 1, "campaign": 1,
-                                 "check_failed": 1, "not_checked": 1}
+        assert svc.side_idle == {"offline": 1, "drop_channel": 1, "drops_usable": 1, "campaign": 1,
+                                 "check_failed": 1, "not_checked": 2}
         assert len(points_lines(tw, "side_idle")) == 2
-        assert second_slot_lines(caplog)[-1].endswith("(offline=1, drop_channel=1, drops_usable=1, drops_flag=1, "
-                                                       "campaign=1, check_failed=1, not_checked=1)")
+        assert second_slot_lines(caplog)[-1].endswith("(offline=1, drop_channel=1, drops_usable=1, "
+                                                       "campaign=1, check_failed=1, not_checked=2)")
         for channel in (drop, usable, flag, c1, u, f):
             channel.online = False
         c2.online, c2.banned = True, True
@@ -1143,20 +1167,21 @@ def test_no_listed_channel_counts_as_none_live(caplog):
     assert second_slot_lines(caplog) == ["Second slot watches nothing: no listed channel is live"]
 
 
-def test_a_reason_change_logs_the_channel(caplog):
+def test_a_reason_change_logs_the_channel_at_debug(caplog):
+    # every listed channel repeats after each reload pause: debug only
     svc, tw, (drop, usable, flag, c1, c2, u, f) = seven_idle_channels()
-    with caplog.at_level(logging.INFO, logger="TwitchDrops"):
+    with caplog.at_level(logging.DEBUG, logger="TwitchDrops"):
         svc._note_side_idle(None)
         svc._note_side_idle(None)
         c1.online = False
         svc._note_side_idle(None)
-    lines = [line for line in second_slot_lines(caplog) if "watches nothing" not in line]
-    assert lines == [
-        "Second slot: DROP drop_channel", "Second slot: USABLE drops_usable",
-        "Second slot: FLAG drops_flag (acl_based=True, verify_drops=False, drops_unverified=False)",
+    records = [r for r in caplog.records if r.getMessage().startswith("Second slot: ")]
+    assert [r.getMessage() for r in records] == [
+        "Second slot: DROP drop_channel", "Second slot: USABLE drops_usable", "Second slot: FLAG not_checked",
         "Second slot: C1 campaign", "Second slot: C2 campaign", "Second slot: U not_checked",
         "Second slot: F check_failed", "Second slot: C1 offline",
     ]
+    assert all(r.levelno == logging.DEBUG for r in records)
 
 
 @pytest.mark.asyncio
@@ -1172,7 +1197,7 @@ async def test_side_watch_end_logs_the_reason(caplog):
     assert svc.side_channel is None
     lines = second_slot_lines(caplog)
     assert lines.count("Second slot stopped watching A: campaign") == 1
-    assert points_lines(tw, "side_stopped") == [{"channel": "A", "reason": "with a drops campaign"}]
+    assert points_lines(tw, "side_stopped") == [{"channel": "A", "reason": "with a campaign for a game TDM mines"}]
     assert "Second slot watches nothing: 1 listed channels (campaign=1)" in lines
     assert svc.side_idle == {"campaign": 1}
     await stopped(svc)
@@ -1193,7 +1218,7 @@ async def test_a_tick_that_ends_the_side_watch_logs_the_reason_once(monkeypatch,
         await settle()
     assert svc.side_channel is None and svc.side_idle == {"campaign": 1}
     assert second_slot_lines(caplog).count("Second slot stopped watching A: campaign") == 1
-    assert points_lines(tw, "side_stopped") == [{"channel": "A", "reason": "with a drops campaign"}]
+    assert points_lines(tw, "side_stopped") == [{"channel": "A", "reason": "with a campaign for a game TDM mines"}]
     await stopped(svc)
 
 
@@ -1247,7 +1272,7 @@ async def test_the_reason_is_logged_again_after_an_idle_restart(caplog):
     c1 = chan(1, "c1", drops=False)
     c1.fetch_drop_campaigns = AsyncMock(return_value=[{"id": "camp"}])
     svc, tw = reason_service([c1])
-    with caplog.at_level(logging.INFO, logger="TwitchDrops"):
+    with caplog.at_level(logging.DEBUG, logger="TwitchDrops"):
         svc.enter(side=True)
         await settle()
         assert svc.side_idle == {"campaign": 1}

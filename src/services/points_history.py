@@ -190,15 +190,15 @@ class PointsHistory:
         entry = self._entry(channel_id, login)
         if entry is None:
             return
-        samples, now = entry["samples"], int(self._now())
-        if samples:
-            # a clock set back merges into the last slot instead of deleting anything
-            now = max(now, samples[-1][0])
+        samples, clock = entry["samples"], int(self._now())
+        # a clock set back merges into the last slot instead of deleting anything
+        now = max(clock, samples[-1][0]) if samples else clock
         if samples and now // SAMPLE_MERGE_SECONDS == samples[-1][0] // SAMPLE_MERGE_SECONDS:
             samples[-1][1] = balance
         else:
             samples.append([now, balance])
-        samples[:] = self._thin(samples, now)
+        # thinned by the clock: a sample stamped in the future must not cut the history
+        samples[:] = self._thin(samples, clock)
 
     def gain(self, channel_id: int, login: str, reason: str, points: int) -> None:
         """Add a points-earned gain; a prediction payout is counted by bet() from the result message."""

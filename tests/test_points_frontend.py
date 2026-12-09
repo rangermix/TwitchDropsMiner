@@ -539,7 +539,7 @@ def test_points_status_shows_the_second_slot_reasons():
     run_points("state.translations.gui.points = " + json.dumps(ENGLISH["points"]) + ";\n" + r"""
 const status = () => document.getElementById('points-status').textContent;
 updatePointsState({paused: false, active: true, channels: [], side_idle: {campaign: 2, offline: 1, '<b>x</b>': 1}});
-assert.equal(status(), 'Active, but the second slot watches nothing: 2 with a drops campaign, 1 offline, 1 <b>x</b>');
+assert.equal(status(), 'Active, but the second slot watches nothing: 2 with a campaign for a game TDM mines, 1 offline, 1 <b>x</b>');
 assert.equal(document.getElementById('points-status').children.length, 0);
 assert.equal(document.getElementById('points-status').dataset.state, 'active');
 updatePointsState({paused: false, active: true, channels: [], side_idle: {offline: 3, banned: 1}});

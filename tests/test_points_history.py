@@ -90,6 +90,18 @@ def test_the_newest_sample_is_kept_however_old():
     assert PointsHistory._thin([], now) == []
 
 
+def test_a_sample_from_a_clock_set_ahead_does_not_cut_the_history():
+    day = 86400
+    real = 100 * day
+    h, clock = make(now=real)
+    h.sample(1, "a", 0)
+    older = [[real - d * day, 100 - d] for d in range(40, 0, -1)]
+    # a sample stamped 40 days ahead by a wrong clock, as a saved file can hold it
+    h.channels[1]["samples"][:] = [*older, [real + 40 * day, 99]]
+    h.sample(1, "a", 100)  # the clock is right again: merges into the newest sample
+    assert h.channels[1]["samples"] == [*older[10:], [real + 40 * day, 100]]
+
+
 def test_unsorted_samples_are_sorted_first():
     now = 10 * 86400
     assert PointsHistory._thin([[now, 2], [now - 7200, 1]], now) == [[now - 7200, 1], [now, 2]]

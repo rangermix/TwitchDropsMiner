@@ -326,9 +326,9 @@ Twitch credits points and drops for two watches at a time is unknown.
 
 While the second slot watches nothing, the status line of the **Points** tab reads
 **Active, but the second slot watches nothing** and counts the listed channels per reason:
-outside mining hours, offline, banned, watched for drops, usable by drops, drops flag set,
-with a drops campaign, drops check failed, not checked yet, and visited or at their points
-limit. When no listed channel is live it says so instead. The channel points log gets
+outside mining hours, offline, banned, watched for drops, usable by drops,
+with a campaign for a game TDM mines, drops check failed, not checked yet, and visited or
+at their points limit. When no listed channel is live it says so instead. The channel points log gets
 one line when that picture changes ("Second slot watches nothing: 3 listed channels (...)"),
 one line when the second watch of a channel ends, with its reason, and one when it watches
 that channel again. The server log also names the reason per channel when it changes and
