@@ -511,7 +511,7 @@
             "watch_slots": "Canales vistos a la vez",
             "watch_slots_one": "Uno: drops o visualización pasiva",
             "watch_slots_two": "Dos: visualización pasiva junto a los drops",
-            "watch_slots_help": "Con dos, la visualización pasiva también funciona mientras se mina un drop: ve un canal de la lista junto al canal del drop. La segunda plaza solo usa canales de la lista que los drops no pueden usar y cuyo stream no lista ninguna campaña de drops, así la minería de drops conserva su canal. Esto duplica el tráfico de vídeo. Aún no probado en directo.",
+            "watch_slots_help": "Con dos, la visualización pasiva también funciona mientras se mina un drop: ve un canal de la lista junto al canal del drop. La segunda plaza solo usa canales de la lista que los drops no pueden usar y cuyo stream no lista ninguna campaña de un juego que TDM mina con drops aún por conseguir, así la minería de drops conserva su canal. Esto duplica el tráfico de vídeo. Aún no probado en directo.",
             "side_watching": "Viendo (segunda plaza)",
             "side_idle_status": "Activo, pero la segunda plaza no ve nada: {reasons}",
             "side_reason_count": "{count} {reason}",
