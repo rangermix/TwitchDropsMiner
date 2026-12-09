@@ -12,7 +12,7 @@ import logging
 from contextlib import suppress
 from functools import partial
 from time import monotonic
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, NoReturn, TypeGuard
 
 from src.config import CALL, GQL_OPERATIONS, WATCH_INTERVAL, State
 from src.exceptions import GQLException
@@ -32,10 +32,10 @@ logger = logging.getLogger("TwitchDrops")
 
 # Watching a drop channel this long without authenticated progress is a stall.
 STALL_SECONDS = 600
-# A stalled channel stays out of drop selection this long while another channel can be mined.
+# A stalled channel stays out of drop selection this long while another channel can be mined; each further
+# stall without progress in between doubles the hold, up to STALL_HOLD_MAX_SECONDS.
 STALL_COOLDOWN_SECONDS = 1800
-# A channel that stalled this recently is no alternative for another stalled channel.
-STALL_MEMORY_SECONDS = 7200
+STALL_HOLD_MAX_SECONDS = 14400
 
 
 class DropStall:
@@ -52,9 +52,9 @@ class DropStall:
         self._read_at: float | None = None
         # last authenticated minutes per drop on this channel and broadcast
         self._minutes: dict[str, int] = {}
-        # channel id -> end of its hold, and channel id -> its last stall
+        # channel id -> end of its hold, and channel id -> its stalls since its last progress
         self._holds: dict[int, float] = {}
-        self._stalls: dict[int, float] = {}
+        self._stalls: dict[int, int] = {}
 
     def track(self, channel: Channel | None) -> None:
         """Follow the channel watched for drops (None: none); a new channel or broadcast restarts the clock."""
@@ -65,7 +65,7 @@ class DropStall:
             self._read_at = None
             self._minutes.clear()
 
-    def _current(self, channel: Channel | None) -> bool:
+    def _current(self, channel: Channel | None) -> TypeGuard[Channel]:
         return channel is not None and self._key == (channel.id, channel.broadcast_id)
 
     def reading(self, channel: Channel | None, drop_id: str | None = None, minutes: int = 0) -> None:
@@ -85,13 +85,16 @@ class DropStall:
         previous = self._minutes.get(drop_id)
         if previous is None or minutes > previous:
             self._since = now
-        # a downward correction followed by the old value again is no progress
-        self._minutes[drop_id] = minutes if previous is None else max(previous, minutes)
+        # the first reading on a channel only starts its clock: after a switch back it is no sign of progress
+        if previous is None and self._minutes or previous is not None and minutes > previous:
+            self._stalls.pop(channel.id, None)
+        self._minutes[drop_id] = minutes
 
     def claimed(self, channel: Channel | None) -> None:
         """A drop earned on the channel was claimed: progress."""
         if self._current(channel):
             self._since = monotonic()
+            self._stalls.pop(channel.id, None)
 
     def stalled(self) -> bool:
         """No progress for STALL_SECONDS while Twitch answered in the last STALL_SECONDS / 2."""
@@ -104,20 +107,15 @@ class DropStall:
             and now - self._read_at <= STALL_SECONDS / 2
         )
 
-    def restart(self, channel_id: int) -> None:
-        """channel_id stalled: count its next stall from now and remember it for STALL_MEMORY_SECONDS."""
-        self._since = self._stalls[channel_id] = monotonic()
-
-    def recent(self, channel_id: int) -> bool:
-        """Whether channel_id stalled in the last STALL_MEMORY_SECONDS."""
-        at = self._stalls.get(channel_id)
-        if at is not None and monotonic() - at >= STALL_MEMORY_SECONDS:
-            del self._stalls[channel_id]
-            at = None
-        return at is not None
+    def restart(self) -> None:
+        """Count the next stall from now."""
+        self._since = monotonic()
 
     def hold(self, channel_id: int) -> None:
-        self._holds[channel_id] = monotonic() + STALL_COOLDOWN_SECONDS
+        """Hold channel_id out for STALL_COOLDOWN_SECONDS, doubled for each earlier stall since its last progress,
+        so a dead channel is not picked again every 30 minutes and flat progress everywhere rotates ever slower."""
+        count = self._stalls[channel_id] = self._stalls.get(channel_id, 0) + 1
+        self._holds[channel_id] = monotonic() + min(STALL_COOLDOWN_SECONDS * 2 ** (count - 1), STALL_HOLD_MAX_SECONDS)
 
     def held(self, channel_id: int) -> bool:
         until = self._holds.get(channel_id)
@@ -176,17 +174,15 @@ class WatchService:
         another channel that is not held can progress one of its campaigns."""
         return self.stall.held(channel.id) and self._has_alternative(channel)
 
-    def _has_alternative(self, channel: Channel, *, fresh: bool = False) -> bool:
+    def _has_alternative(self, channel: Channel) -> bool:
         # only a channel for a campaign this one progresses: a stall never moves drop mining to another
-        # game. fresh: one that did not stall in STALL_MEMORY_SECONDS either, so flat progress everywhere
-        # does not rotate channels forever
+        # game
         campaigns = self._progressable(channel)
-        excluded = self.stall.recent if fresh else self.stall.held
         # Manual Mode ends when no channel of its game can be watched (CHANNEL_SWITCH in Twitch._run)
         manual_game = self._twitch._manual_target_game if self._twitch.is_manual_mode() else None
         return any(
             other.id != channel.id
-            and not excluded(other.id)
+            and not self.stall.held(other.id)
             and (manual_game is None or other.game == manual_game)
             and any(campaign in campaigns for campaign in self._progressable(other))
             for other in self._twitch.channels.values()
@@ -286,12 +282,12 @@ class WatchService:
     def _leave_stalled(self, channel: Channel) -> None:
         """Hold a channel without authenticated drop progress out of drop selection and switch away,
         unless no other channel can progress one of its campaigns."""
-        self.stall.restart(channel.id)
+        self.stall.restart()
         campaign = self._twitch._inventory_service.get_active_campaign(channel)
         drop = campaign.first_drop if campaign is not None else None
         drop_text = f"{drop.name} ({campaign.game})" if campaign is not None and drop is not None else "?"
         minutes = STALL_SECONDS // 60
-        if not self._has_alternative(channel, fresh=True):
+        if not self._has_alternative(channel):
             logger.info(
                 f"No drop progress on {channel.name} for {minutes} minutes ({drop_text}), "
                 "but no other channel can progress its campaign: watching on"

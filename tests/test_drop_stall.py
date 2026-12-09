@@ -13,7 +13,6 @@ from src.models import RewardCampaign
 from src.services.message_handlers import MessageHandlerService
 from src.services.watch_service import (
     STALL_COOLDOWN_SECONDS,
-    STALL_MEMORY_SECONDS,
     STALL_SECONDS,
     WatchService,
 )
@@ -278,24 +277,83 @@ async def test_manual_mode_keeps_its_game(same_game):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("others", "expected"), [(1, 2), (2, 4)])
-async def test_flat_progress_everywhere_switches_once_per_channel_per_memory(others, expected):
-    # Bound: TDM leaves each channel at most once per STALL_MEMORY_SECONDS, so in 4 hours at most twice.
-    # 2 channels: at 10 min and after 2 h 10 min; 3 channels: at 10 and 20 min, then again after 2 h.
+@pytest.mark.parametrize(("others", "expected"), [(1, 5), (2, 8)])
+async def test_flat_progress_everywhere_switches_less_and_less(others, expected):
+    # Each stall that switches doubles the channel's hold, so flat progress everywhere rotates ever slower:
+    # in 4 hours 5 switches with 2 channels and 8 with 3, against 8 and 16 with a fixed 30-minute hold.
     service, twitch, channels = mining(others=others)
-    left = []
 
     def pick():
-        left.append(twitch.watching_channel.get_with_default(None))
         # the CHANNEL_SWITCH branch: the first channel drops can use
         twitch.watching_channel.set(next(c for c in channels if service.can_watch(c)))
 
     switches, _ = await run_loop(service, twitch, lambda now: session(5), until=4 * 3600, pick=pick)
     assert len(switches) == expected
-    for channel in channels:
-        times = [at for (at, _), gone in zip(switches, left, strict=True) if gone is channel]
-        assert len(times) <= 2
-        assert all(later - earlier >= STALL_MEMORY_SECONDS for earlier, later in zip(times, times[1:], strict=False))
+
+
+@pytest.mark.asyncio
+async def test_a_channel_that_dies_after_a_freeze_is_left_once_the_other_hold_ends():
+    # Both channels are flat during a Twitch-wide freeze. When it ends, channel 1 counts again and channel 2
+    # stays flat (dead). TDM is on channel 2 then, and leaves it with its first stall after channel 1's hold.
+    service, twitch, (first, second) = mining()
+    freeze_end = 1500
+
+    def reading(now):
+        if twitch.watching_channel.get_with_default(None) is first and now >= freeze_end:
+            return session(5 + int(now - freeze_end) // 60)
+        return session(5)
+
+    def pick():
+        twitch.watching_channel.set(next(c for c in (first, second) if service.can_watch(c)))
+
+    switches, _ = await run_loop(service, twitch, reading, until=3 * 3600, pick=pick)
+    assert len(switches) == 2
+    (left_first, _), (left_second, _) = switches
+    assert left_second <= max(freeze_end, left_first + STALL_COOLDOWN_SECONDS) + 1240
+    assert twitch.watching_channel.get_with_default(None) is first
+
+
+def hold_lengths(service, channel, clock, stalls):
+    """Stall `channel` `stalls` times, each after the previous hold ended; the hold lengths in seconds."""
+    lengths = []
+    for _ in range(stalls):
+        start = clock.now
+        service._leave_stalled(channel)
+        while service.held_out(channel):
+            clock.now += 60
+        lengths.append(clock.now - start)
+    return lengths
+
+
+def test_repeated_stalls_of_a_dead_channel_escalate_the_hold():
+    service, _, (dead, _) = mining()
+    with Clock() as clock:
+        assert hold_lengths(service, dead, clock, 5) == [1800, 3600, 7200, 14400, 14400]
+
+
+def test_progress_resets_the_hold_and_a_stall_without_alternative_keeps_it():
+    service, _, (channel, other) = mining()
+    stall = service.stall
+    with Clock() as clock:
+        assert hold_lengths(service, channel, clock, 2) == [1800, 3600]
+        # no alternative: no hold, and the next stall with one still escalates
+        other.online = False
+        assert hold_lengths(service, channel, clock, 1) == [0]
+        other.online = True
+        assert hold_lengths(service, channel, clock, 1) == [7200]
+        # reads and the first reading of a drop are no reset, rising minutes are
+        stall.track(channel)
+        stall.reading(channel)
+        stall.reading(channel, "drop", 5)
+        assert hold_lengths(service, channel, clock, 1) == [14400]
+        stall.track(channel)
+        stall.reading(channel, "drop", 5)
+        stall.reading(channel, "drop", 6)
+        assert hold_lengths(service, channel, clock, 1) == [1800]
+        # so does a claim
+        stall.track(channel)
+        stall.claimed(channel)
+        assert hold_lengths(service, channel, clock, 1) == [1800]
 
 
 class Clock:
@@ -352,18 +410,19 @@ def test_a_reading_without_a_drop_or_a_lower_value_is_no_progress():
         assert stall.stalled()
 
 
-def test_a_downward_correction_and_return_is_no_progress():
+def test_rising_minutes_after_a_reset_are_progress():
+    # Twitch reset the drop to 0 and counts up again: each reading above the last one is progress
     service, _, (channel, _) = mining()
     stall = service.stall
     with Clock() as clock:
         stall.track(channel)
-        stall.reading(channel, "drop", 5)
-        clock.now = 200
-        stall.reading(channel, "drop", 4)
-        clock.now = 400
-        stall.reading(channel, "drop", 5)
-        clock.now = STALL_SECONDS
-        assert stall.stalled()
+        for step, minutes in enumerate([5, 0, 1, 2, 3, 4]):
+            clock.now = step * 120
+            stall.reading(channel, "drop", minutes)
+            assert not stall.stalled()
+        for clock.now in (840, 1080, 5 * 120 + STALL_SECONDS - 1):
+            stall.reading(channel)
+        assert not stall.stalled()
 
 
 @pytest.mark.parametrize("change", ["channel", "broadcast"])
@@ -473,3 +532,26 @@ async def test_websocket_progress_for_a_drop_the_channel_cannot_earn_is_no_read(
             }})
         clock.now = STALL_SECONDS
         assert not service.stall.stalled()
+
+
+@pytest.mark.asyncio
+async def test_a_claim_of_a_drop_the_channel_cannot_earn_is_no_progress():
+    service, twitch, (channel, _) = mining()
+    websocket = MessageHandlerService(twitch)
+    drop = twitch._drops["drop"]
+    drop.claim_requires_account_link = True  # the claim is deferred, no claim request is sent
+    drop.is_claimed = False
+    drop.campaign.can_earn.return_value = False
+
+    with Clock() as clock:
+        service.stall.track(channel)
+        service.stall.reading(channel, "drop", 5)
+        for clock.now in (250, 500):
+            service.stall.reading(channel)
+        await websocket.process_drops(1, {"type": "drop-claim", "data": {
+            "drop_id": "drop", "drop_instance_id": "claim",
+        }})
+        drop.campaign.can_earn.assert_called_with(channel)
+        drop.defer_claim.assert_called_once_with("claim")
+        clock.now = STALL_SECONDS
+        assert service.stall.stalled()

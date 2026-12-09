@@ -869,15 +869,19 @@ Only the two "nothing to mine" IDLE entries (`change_state(State.IDLE, idle_watc
   progress is a stall, but only while a CurrentDrop answer (a null session counts) or a drop-progress
   message arrived in the last `STALL_SECONDS / 2`: failing or missing reads never switch, and the first
   answer after none for `STALL_SECONDS / 2` (an outage, or the first answer at all) restarts the clock.
-  Progress is a rise in a drop's CurrentDrop or drop-progress minutes for a drop the channel can earn
-  (stored as the highest value seen, so a downward correction and its return are no progress), the first
-  reading of such a drop, or a drop-claim message. The estimated-minute bump never counts. A new channel
-  or broadcast, a channel `can_watch()` rejects (idle watched or held out) and `stop_watching()` restart
-  the clock. On a stall with another channel for a campaign the stalled one progresses that did not stall
-  itself in `STALL_MEMORY_SECONDS` (7200; `_has_alternative(fresh=True)`), the channel is held for
-  `STALL_COOLDOWN_SECONDS` (1800), the console prints `status.drop_stalled` and the state goes to
-  CHANNEL_SWITCH. The memory stops endless rotation when progress is flat on every channel: TDM leaves
-  each channel at most once per 2 hours. An alternative is never for another campaign, and in Manual Mode
+  Progress is CurrentDrop or drop-progress minutes above the last reading of that drop on this channel
+  and broadcast, for a drop the channel can earn (a reset to 0 that counts up again is progress), the
+  first reading of such a drop, or a drop-claim message for a campaign the channel can earn. The
+  estimated-minute bump never counts. A new channel or broadcast, a channel `can_watch()` rejects (idle
+  watched or held out) and `stop_watching()` restart the clock. On a stall with another channel that is
+  not held for a campaign the stalled one progresses, the channel is held, the console prints
+  `status.drop_stalled` and the state goes to CHANNEL_SWITCH. The hold escalates per channel:
+  `STALL_COOLDOWN_SECONDS` (1800) doubled for each earlier stall that switched, up to
+  `STALL_HOLD_MAX_SECONDS` (14400), so a dead channel is not picked again every 30 minutes and flat
+  progress everywhere rotates ever slower (4 hours: 5 switches with 2 channels, 8 with 3). Progress on the
+  channel (rising minutes, a new drop after another one reported, a claim; not a read or the first reading
+  after a switch) resets its count. A stall without an alternative sets no hold and keeps the count.
+  An alternative is never for another campaign, and in Manual Mode
   its `channel.game` must be `_manual_target_game`, so the CHANNEL_SWITCH branch keeps Manual Mode.
   `can_watch()` is False for a held channel only while another channel that is not held can progress one
   of its campaigns (`WatchService.held_out`), so a hold never leaves drop mining without a channel.

@@ -230,7 +230,9 @@ class MessageHandlerService:
                 )
                 return
 
-            self._twitch._watch_service.stall.claimed(watching_channel)
+            # like drop-progress: a claim is account-wide, so it is progress only for a campaign this channel earns
+            if drop.campaign.can_earn(watching_channel):
+                self._twitch._watch_service.stall.claimed(watching_channel)
             claim_id = message["data"]["drop_instance_id"]
             if not drop.is_claimed and (drop.claim_requires_account_link or not drop.auto_claim_enabled):
                 drop.defer_claim(claim_id)

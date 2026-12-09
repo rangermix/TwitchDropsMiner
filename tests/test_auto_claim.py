@@ -172,7 +172,7 @@ async def test_websocket_holds_claim_and_keeps_independent_rewards_mineable():
     twitch.settings.mining_benefits = {"DIRECT_ENTITLEMENT": True}
     twitch._drops = campaign.timed_drops
     twitch.gql_request = AsyncMock(return_value=CLAIM_RESPONSE)
-    twitch.watching_channel.get_with_default.return_value = SimpleNamespace(id=9)
+    twitch.watching_channel.get_with_default.return_value = SimpleNamespace(id=9, game=campaign.game)
     broadcaster = AsyncMock()
     twitch.gui.inv = InventoryManager(broadcaster, MagicMock())
     await twitch.gui.inv.add_campaign(campaign)
