@@ -41,6 +41,7 @@ def setup(*, active=True, claim=True, watched=None, gql=None):
         watching_channel=SimpleNamespace(get_with_default=lambda d: watched),
         can_watch=MagicMock(return_value=False),
         is_mining_time=MagicMock(return_value=True),
+        logged_in_user_id=lambda: 1,
     )
     svc = IdleWatchService(tw)
     svc._task = MagicMock(done=lambda: not active)
@@ -371,6 +372,7 @@ def tick_setup(gql, *live):
         watching_channel=SimpleNamespace(get_with_default=lambda d: current["watching"] or d),
         can_watch=MagicMock(return_value=False),
         is_mining_time=MagicMock(return_value=True),
+        logged_in_user_id=lambda: 1,
         stop_watching=MagicMock(),
         change_state=MagicMock(),
         watch=MagicMock(side_effect=lambda c, update_status=True: current.__setitem__("watching", c)),

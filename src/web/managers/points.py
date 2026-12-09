@@ -92,7 +92,19 @@ class PointsManager:
     def get_initial(self) -> dict[str, Any]:
         history = self._twitch.idle_watch.history
         self._history_sent = (history.revision, time.monotonic())
-        return {**self.get_state(), "log": self._log.get_history(), "history": history.state()}
+        return {**self.get_state(), "log": self._log.get_history(), "history": history.state(), "bets": self._bets()}
+
+    def _bets(self) -> list[dict[str, Any]]:
+        tw = self._twitch
+        return tw.idle_watch.bet_log.entries(tw.logged_in_user_id())
+
+    def refresh_bets(self) -> None:
+        """Broadcast `points_bets`, the whole bet list of the logged-in account (empty while logged out)."""
+        asyncio.create_task(self._broadcaster.emit("points_bets", {"bets": self._bets()}))
+
+    def bet_changed(self, record: dict[str, Any]) -> None:
+        """Broadcast `points_bet`, one new or changed bet record (BetLog records carry no account id)."""
+        asyncio.create_task(self._broadcaster.emit("points_bet", {"bet": record}))
 
     def refresh(self) -> None:
         """Broadcast `points_update` when the state differs from the last one sent."""

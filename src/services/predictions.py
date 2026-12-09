@@ -7,7 +7,7 @@ import logging
 import math
 import secrets
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from src.config import GQL_OPERATIONS
 from src.exceptions import GQLException
@@ -131,8 +131,9 @@ class Predictions:
         self._handled: dict[str, None] = {}
         # open events logged once as having no usable window; a later update with one still gets its timer
         self._no_window: dict[str, None] = {}
-        # event id -> (channel name, title, channel id, login, stake) of every sent bet, for the result lines
-        self._placed: dict[str, tuple[str, str, int, str, int]] = {}
+        # ids of bets sent while running, until their result: they keep the result topic (the bet log
+        # gates the results)
+        self._placed: dict[str, None] = {}
 
     def clear(self) -> None:
         """Drop the open events and their timers when the loop stops; handled ids stay."""
@@ -144,11 +145,12 @@ class Predictions:
 
     @property
     def open_bets(self) -> bool:
-        """A bet was sent and no result came yet (a refused bet included: Twitch may still report one).
+        """A bet was sent and no result came yet (a refused bet included: Twitch may still report one),
+        or the bet log holds a pending bet of the account (sent before a restart).
 
         Kept until its result, an account change or a restart, so the result topic can stay
         subscribed with predictions off everywhere; one topic, within most_topics()."""
-        return bool(self._placed)
+        return bool(self._placed) or self._service.bet_log.has_pending(self._twitch.logged_in_user_id())
 
     def reset(self) -> None:
         """Forget everything on an account change."""
@@ -173,6 +175,10 @@ class Predictions:
         if event.get("status") != "ACTIVE":
             # locked, resolved or canceled: no bet any more, also not after a late ACTIVE; checked before
             # listed(), which is None for a moment after a channel reload
+            self._handle(event_id)
+            return
+        if self._service.bet_log.has(event_id):
+            # bet on before a restart (_handled is empty then)
             self._handle(event_id)
             return
         channel = self._service.listed(str(channel_id))
@@ -290,7 +296,8 @@ class Predictions:
         """Place the one bet of an event, or log why not; the event is handled either way."""
         # the timer fired: its event is not kept after this, whatever happens
         entry = self._latest.pop(event_id, None)
-        if entry is None or event_id in self._handled:
+        bet_log = self._service.bet_log
+        if entry is None or event_id in self._handled or bet_log.has(event_id):
             return
         channel, event = entry
         title = self._title(event)
@@ -305,12 +312,29 @@ class Predictions:
             self._skip(channel, event, choice)
             return
         outcome_id, index, amount, odds = choice
+        user_id = self._twitch.logged_in_user_id()
+        if user_id is None:
+            # a bet log record belongs to an account
+            logger.info("No bet on %s (not logged in)", channel.name)
+            return
+        outcome = event["outcomes"][index].get("title")
+        outcome = outcome if isinstance(outcome, str) else outcome_id
+        # on disk before sending, like a watch streak share: a restart never bets on the event again, and
+        # whatever the reply says, a prediction-result that comes is logged
+        record = bet_log.sending(
+            event_id=event_id, user_id=user_id, channel_id=channel.id, login=channel.login, channel=channel.name,
+            title=title, outcome=outcome, stake=amount, odds=odds,
+        )
+        if record is None:
+            logger.warning("No bet on %s: it could not be recorded in the bet log", channel.name)
+            self._twitch.gui.points.log("bet_not_recorded", channel=channel.name, title=title)
+            return
+        remember(self._placed, event_id)
+        self._twitch.gui.points.bet_changed(record)
         op = GQL_OPERATIONS["MakePrediction"].with_variables({"input": {
             "eventID": event_id, "outcomeID": outcome_id, "points": amount,
             "transactionID": secrets.token_hex(16),
         }})
-        # kept before sending: whatever the reply says, a prediction-result that comes is logged
-        remember(self._placed, event_id, (channel.name, title, channel.id, channel.login, amount))
         # sent once: it spends points
         response, code = await self._send(op, single_attempt=True)
         if response is not None:
@@ -324,8 +348,7 @@ class Predictions:
             self._twitch.gui.points.log("bet_unknown", points=amount, channel=channel.name, title=title)
             return
         if code is None:
-            outcome = event["outcomes"][index].get("title")
-            outcome = outcome if isinstance(outcome, str) else outcome_id
+            self._changed(bet_log.confirmed(event_id))
             # odds after the stake and the pool before it, so the server log alone shows what each bet risked
             logger.info(
                 "Bet %d points on %s at odds %.2f (pool %d)",
@@ -333,8 +356,13 @@ class Predictions:
             )
             self._twitch.gui.points.log("bet_placed", points=amount, outcome=outcome, channel=channel.name, title=title)
             return
+        self._changed(bet_log.refused(event_id))
         logger.warning("Bet on %s was not accepted (%s)", channel.name, code)
         self._twitch.gui.points.log("bet_failed", channel=channel.name, code=code)
+
+    def _changed(self, record: dict[str, Any] | None) -> None:
+        if record is not None:
+            self._twitch.gui.points.bet_changed(record)
 
     @task_wrapper
     async def process_result(self, user_id: int, message: JsonType) -> None:
@@ -357,18 +385,25 @@ class Predictions:
             self._handle(event_id)
             return
         result = prediction.get("result") if kind == "prediction-result" else None
-        if not isinstance(result, dict) or event_id not in self._placed:
+        if not isinstance(result, dict):
             return
         kind, won = result.get("type"), result.get("points_won")
-        name, title, channel_id, login, stake = self._placed[event_id]
-        if kind == "WIN" and type(won) is int:
+        if kind not in ("WIN", "LOSE", "REFUND") or (kind == "WIN" and type(won) is not int):
+            return
+        # the bet log, not _placed, decides: a result after a restart counts, and only once
+        record = self._service.bet_log.ended(event_id, user_id, kind, won if type(won) is int else 0)
+        if record is None:
+            return
+        self._placed.pop(event_id, None)
+        name, title, stake = record["channel"], record["title"], record["stake"]
+        if kind == "WIN":
             self._twitch.gui.points.log("bet_won", points=won, channel=name, title=title)
         elif kind == "LOSE":
             self._twitch.gui.points.log("bet_lost", channel=name, title=title)
-        elif kind == "REFUND":
-            self._twitch.gui.points.log("bet_refunded", channel=name, title=title)
         else:
-            return
-        self._service.history.bet(channel_id, login, kind, won if type(won) is int else 0, stake)
+            self._twitch.gui.points.log("bet_refunded", channel=name, title=title)
+        self._service.history.bet(record["channel_id"], record["login"], kind, record["points_won"], stake)
+        # at once: a result in the bet log should rarely be missing from the saved counters
+        self._service.save_history()
         logger.info("Prediction on %s ended: %s (stake %d, won %d)", name, kind, stake, won if kind == "WIN" else 0)
-        del self._placed[event_id]
+        self._changed(record)

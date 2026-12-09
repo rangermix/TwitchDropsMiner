@@ -683,6 +683,7 @@
             "bet_skipped": "Aucun pari sur {channel} : {title}",
             "bet_failed": "Le pari sur {channel} n'a pas été accepté ({code})",
             "bet_unknown": "Le pari de {points} points sur {channel} a peut-être été placé : {title}",
+            "bet_not_recorded": "Pas de pari sur {channel}, le journal des paris n'a pas pu être écrit : {title}",
             "raid_joined": "Raid de {channel} vers {target} rejoint",
             "raid_failed": "Impossible de rejoindre le raid de {channel} ({code})",
             "moment_claimed": "Moment récupéré sur {channel}",

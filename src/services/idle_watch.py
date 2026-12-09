@@ -33,6 +33,7 @@ from src.config.settings import ChannelOptionSettings
 from src.exceptions import ExitRequest, GQLException, MinerException
 from src.i18n import _
 from src.models.channel import READ_ERRORS, STREAM_CHECK_TIMEOUT, Channel
+from src.services.bet_log import BetLog
 from src.services.chat_presence import ChatPresence
 from src.services.idle_points import PointsReader, WatchPriority
 from src.services.points_common import error_code
@@ -110,7 +111,10 @@ class Visit:
 
 
 class IdleWatchService:
-    def __init__(self, twitch: Twitch, visits_path: Path | None = None, history_path: Path | None = None) -> None:
+    def __init__(
+        self, twitch: Twitch, visits_path: Path | None = None, history_path: Path | None = None,
+        bets_path: Path | None = None,
+    ) -> None:
         self._twitch = twitch
         # visits_path keeps the finished visits and the share keys (used up, or refused with their try
         # count) across restarts, with the account they belong to (None: not known yet, taken by the
@@ -119,6 +123,8 @@ class IdleWatchService:
         self._account: int | None = None
         # balance samples, gains and bet results of the listed channels, saved separately
         self.history = PointsHistory(history_path)
+        # every bet with its outcome; before PointsEvents, whose predictions use it
+        self.bet_log = BetLog(bets_path)
         # broadcast id -> channel id of finished visits
         self.visited: dict[int, int] = {}
         # in memory only, for restarts: channel id -> (broadcast id, time, Channel) when pick() last saw it
@@ -476,6 +482,8 @@ class IdleWatchService:
         self.events.reset()
         self._chat.reset()
         self._twitch.gui.points.clear()
+        # the id is None here: the list blanks until the next login sends the new account's bets
+        self._twitch.gui.points.refresh_bets()
         self._claimed.clear()
         self._claim_failed = False
         self._claim_retries = 0

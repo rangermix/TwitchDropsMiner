@@ -134,7 +134,9 @@ class Twitch:
         self._message_handler_service: MessageHandlerService = MessageHandlerService(self)
         self._inventory_service: InventoryService = InventoryService(self)
         self._watch_service: WatchService = WatchService(self)
-        self.idle_watch: IdleWatchService = IdleWatchService(self, DATA_DIR / "idle_visits.json", DATA_DIR / "points_history.json")
+        self.idle_watch: IdleWatchService = IdleWatchService(
+            self, DATA_DIR / "idle_visits.json", DATA_DIR / "points_history.json", DATA_DIR / "bets.jsonl",
+        )
         self._idle_watch_allowed: bool = False
         self._stream_selector: StreamSelector = StreamSelector()
         # Drop history
@@ -651,6 +653,8 @@ class Twitch:
         # Initialize API clients now that GUI is available
         self._ensure_api_clients()
         auth_state = await self.get_auth()
+        # the logged-in account's bet list, also when idle watching does not run
+        self.gui.points.refresh_bets()
         await self.websocket.start()
         # NOTE: watch task is explicitly restarted on each new run
         if self._watching_task is not None:

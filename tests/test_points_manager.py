@@ -10,6 +10,7 @@ import pytest
 
 import src.web.app as web
 from src.i18n.translator import LANG_PATH
+from src.services.bet_log import BetLog
 from src.services.points_history import PointsHistory
 from src.web.managers.console import ConsoleOutputManager
 from src.web.managers.points import PointsManager
@@ -26,7 +27,9 @@ def manager(idle=("a", "b", "c")):
         channels={1: chan(1, "a"), 2: chan(2, "b", online=False)},
         settings=SimpleNamespace(idle_channels=list(idle)),
         idle_watch=SimpleNamespace(balances={1: 900}, points_paused=False, active=True, history=PointsHistory(),
-                                   side_channel=None, side_idle=None, idle_watched=lambda _channel_id: None),
+                                   side_channel=None, side_idle=None, idle_watched=lambda _channel_id: None,
+                                   bet_log=BetLog(None)),
+        logged_in_user_id=lambda: None,
     )
     log = ConsoleOutputManager(broadcaster, event="points_output", echo=False)
     return PointsManager(broadcaster, twitch, log), broadcaster, twitch
@@ -176,11 +179,43 @@ async def test_initial_state_is_the_state_plus_the_log_history():
         await asyncio.sleep(0)
     logger.info.assert_not_called()  # the service logs its own English line
     initial = points.get_initial()
-    assert initial == {**points.get_state(), "log": initial["log"], "history": {"channels": {}}}
+    assert initial == {**points.get_state(), "log": initial["log"], "history": {"channels": {}}, "bets": []}
     [line] = initial["log"]
     assert line.endswith("| +10 on A (WATCH)")
     # the points log is its own event, not the main console
     assert [c.args[0] for c in broadcaster.emit.await_args_list] == ["points_output"]
+
+
+def place(twitch, event_id, user_id):
+    return twitch.idle_watch.bet_log.sending(
+        event_id=event_id, user_id=user_id, channel_id=1, login="a", channel="A", title="t", outcome="o",
+        stake=10, odds=2.0,
+    )
+
+
+@pytest.mark.asyncio
+async def test_bets_go_to_the_logged_in_account_only_and_without_its_user_id():
+    points, broadcaster, twitch = manager()
+    place(twitch, "mine", 5)
+    place(twitch, "other", 6)
+    assert points.get_initial()["bets"] == []  # nobody logged in
+    twitch.logged_in_user_id = lambda: 5
+    [bet] = points.get_initial()["bets"]
+    assert bet["event_id"] == "mine" and "user_id" not in bet
+    points.refresh_bets()
+    await asyncio.sleep(0)
+    [sent] = emitted(broadcaster, "points_bets")
+    assert [b["event_id"] for b in sent["bets"]] == ["mine"] and "user_id" not in sent["bets"][0]
+
+
+@pytest.mark.asyncio
+async def test_a_changed_bet_is_sent_alone():
+    points, broadcaster, twitch = manager()
+    record = place(twitch, "e", 5)
+    points.bet_changed(record)
+    await asyncio.sleep(0)
+    assert emitted(broadcaster, "points_bet") == [{"bet": record}]
+    assert "user_id" not in record
 
 
 @pytest.mark.asyncio
@@ -222,6 +257,7 @@ PLACEHOLDERS = {
     "bet_won": {"points", "channel", "title"},
     "bet_lost": {"channel", "title"}, "bet_refunded": {"channel", "title"}, "bet_skipped": {"channel", "title"},
     "bet_failed": {"channel", "code"}, "bet_unknown": {"points", "channel", "title"},
+    "bet_not_recorded": {"channel", "title"},
     "raid_joined": {"channel", "target"}, "raid_failed": {"channel", "code"},
     "moment_claimed": {"channel"},
     "chat_joined": {"channel"}, "chat_left": {"channel"},

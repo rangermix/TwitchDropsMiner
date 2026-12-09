@@ -70,6 +70,7 @@ def setup(rows=None, *, share=True, active=True, gql=None, online=True, visits_p
         watching_channel=SimpleNamespace(get_with_default=lambda d: channel),
         can_watch=MagicMock(return_value=False),
         is_mining_time=MagicMock(return_value=True),
+        logged_in_user_id=lambda: 1,
     )
     svc = IdleWatchService(tw, visits_path)
     svc._task = MagicMock(done=lambda: not active)

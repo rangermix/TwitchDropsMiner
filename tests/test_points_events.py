@@ -18,7 +18,13 @@ import src.services.predictions as pred_mod
 from src.api.gql_client import GQLClient
 from src.config import MAX_WEBSOCKETS, WS_TOPICS_LIMIT, ClientType, State, WebsocketTopic
 from src.core.client import Twitch
-from src.exceptions import GQLException, GQLServerError, MinerException, RequestException
+from src.exceptions import (
+    ExitRequest,
+    GQLException,
+    GQLServerError,
+    MinerException,
+    RequestException,
+)
 from src.services.chat_presence import ChatPresence
 from src.services.idle_watch import IdleWatchService
 from src.services.predictions import PredictionStrategy
@@ -26,6 +32,7 @@ from src.web.managers.settings import SettingsManager
 from src.websocket.pool import WebsocketPool
 from tests.test_idle_points import POINTS_OPTIONS
 from tests.test_idle_watch import fake, loop_service
+from tests.test_session_lifecycle import miner
 
 
 ON = {"predictions_enabled": True, "follow_raids": True, "claim_moments": True, "join_chat": True}
@@ -136,7 +143,7 @@ async def test_topics_follow_the_channel_override(key, option, on_a, every):
 async def test_the_user_topic_stays_while_a_bet_waits_for_its_result(change):
     svc, tw, a, b = setup()
     svc.events.sync()
-    svc.events.predictions._placed["e1"] = ("A", "title", 1, "a", 100)
+    svc.events.predictions._placed["e1"] = None
     if change == "offline":
         a.online = b.online = False
     else:
@@ -899,6 +906,235 @@ def test_account_reset_forgets_handled_ids():
     svc.events._raids["r"] = svc.events._moments["m"] = svc.events.predictions._handled["e"] = None
     svc.reset()
     assert not svc.events._raids and not svc.events._moments and not svc.events.predictions._handled
+
+
+# --- bet log ---
+
+
+def logged_bet(svc, event_id="e1", user_id=42, stake=100):
+    """A bet record of channel a sent before a restart, its result not yet in."""
+    return svc.bet_log.sending(
+        event_id=event_id, user_id=user_id, channel_id=1, login="a", channel="A", title="Who wins?",
+        outcome="T1", stake=stake, odds=2.0,
+    )
+
+
+def changed(tw):
+    return [c.args[0] for c in tw.gui.points.bet_changed.call_args_list]
+
+
+@pytest.mark.asyncio
+async def test_the_record_is_written_before_the_mutation_is_sent():
+    svc, tw, *_ = setup(reply=BET_OK)
+    preds = svc.events.predictions
+    seen = []
+
+    async def gql(op):
+        seen.append((svc.bet_log.has("e1"), "e1" in preds._placed, len(changed(tw))))
+        return BET_OK
+
+    tw.gql_request.side_effect = gql
+    await preds.process_event(1, event())
+    await settle()
+    assert seen == [(True, True, 1)]
+
+
+@pytest.mark.asyncio
+async def test_no_bet_when_the_record_cannot_be_written():
+    svc, tw, *_ = setup(reply=BET_OK)
+    svc.bet_log.sending = MagicMock(return_value=None)
+    preds = svc.events.predictions
+    await preds.process_event(1, event())
+    await settle()
+    assert sent(tw) == [] and "e1" in preds._handled and "e1" not in preds._placed
+    tw.gui.points.log.assert_called_once_with("bet_not_recorded", channel="A", title="Who wins?")
+    tw.gui.points.bet_changed.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_logged_event_gets_no_timer():
+    svc, tw, *_ = setup(reply=BET_OK)
+    logged_bet(svc)
+    preds = svc.events.predictions
+    await preds.process_event(1, event())
+    assert preds._timers == {} and "e1" in preds._handled
+    preds._latest["e1"] = (tw.channels[1], event()["data"]["event"])
+    await preds.bet("e1")
+    assert sent(tw) == []
+
+
+@pytest.mark.asyncio
+async def test_a_cancel_during_send_still_blocks_a_second_bet(tmp_path):
+    svc, tw, *_ = setup()
+    svc.bet_log = idle_mod.BetLog(tmp_path / "bets.jsonl")
+
+    async def cancelled(op):
+        raise asyncio.CancelledError
+
+    tw.gql_request.side_effect = cancelled
+    await svc.events.predictions.process_event(1, event())
+    await settle()
+    assert tw.gql_request.await_count == 1
+    # a restart: a new service over the same file
+    again, tw2, *_ = setup(reply=BET_OK)
+    again.bet_log = idle_mod.BetLog(tmp_path / "bets.jsonl")
+    await again.events.predictions.process_event(1, event())
+    await settle()
+    assert sent(tw2) == [] and again.bet_log.has_pending(42)
+
+
+@pytest.mark.asyncio
+async def test_accepted_bet_is_marked_placed():
+    svc, tw, *_ = setup(reply=BET_OK, prediction_strategy="most_voted")
+    await svc.events.predictions.process_event(1, event())
+    await settle()
+    [record] = svc.bet_log.entries(42)
+    assert (record["status"], record["stake"], record["outcome"], record["odds"]) == ("placed", 50, "T1", 2.0)
+    assert (record["channel_id"], record["login"], record["channel"], record["title"]) == (1, "a", "A", "Who wins?")
+    assert [r["status"] for r in changed(tw)] == ["sending", "placed"]
+    assert all("user_id" not in r for r in changed(tw))
+
+
+@pytest.mark.asyncio
+async def test_unknown_reply_stays_unconfirmed():
+    svc, tw, *_ = setup()
+    tw.gql_request.side_effect = TimeoutError()
+    await svc.events.predictions.process_event(1, event())
+    await settle()
+    assert [r["status"] for r in svc.bet_log.entries(42)] == ["sending"]
+    assert [r["status"] for r in changed(tw)] == ["sending"]
+
+
+@pytest.mark.asyncio
+async def test_refused_bet_is_hidden_and_a_late_result_counts():
+    svc, tw, *_ = setup(reply={"data": {"makePrediction": {"prediction": None, "error": {"code": "X"}}}})
+    preds = svc.events.predictions
+    await preds.process_event(1, event())
+    await settle()
+    assert svc.bet_log.entries(42) == [] and [r["status"] for r in changed(tw)] == ["sending", "refused"]
+    assert preds.open_bets  # the result topic stays for a refused bet
+    tw.gui.points.log.reset_mock()
+    await preds.process_result(42, result("WIN", won=120))
+    await preds.process_result(42, result("WIN", won=120))
+    tw.gui.points.log.assert_called_once_with("bet_won", points=120, channel="A", title="Who wins?")
+    assert svc.history.channels[1]["bets"]["won"] == 1
+    assert svc.bet_log.entries(42)[0]["status"] == "placed"
+
+
+@pytest.mark.asyncio
+async def test_result_updates_history_and_the_points_log_once():
+    svc, tw, *_ = setup(reply=BET_OK)
+    preds = svc.events.predictions
+    await preds.process_event(1, event())
+    await settle()
+    svc.history.bet = MagicMock()
+    tw.gui.points.log.reset_mock()
+    await preds.process_result(42, result("LOSE"))
+    await preds.process_result(42, result("LOSE"))
+    svc.history.bet.assert_called_once_with(1, "a", "LOSE", 0, 50)
+    assert logged(tw) == ["bet_lost"]
+    assert changed(tw)[-1]["result"] == "LOSE" and changed(tw)[-1]["net"] == -50
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("owner", "kept"), [(42, True), (7, False)])
+async def test_after_restart_a_pending_bet_keeps_the_result_topic(owner, kept):
+    svc, tw, a, b = setup()
+    a.online = b.online = False
+    logged_bet(svc, user_id=owner)
+    preds = svc.events.predictions
+    assert preds._placed == {} and preds.open_bets is kept
+    svc.events.sync()
+    assert ("predictions-user-v1.42" in subscribed(tw)) is kept
+
+
+def test_account_change_blanks_the_bet_list():
+    svc, tw, *_ = setup()
+    svc.reset()
+    tw.gui.points.refresh_bets.assert_called_once_with()
+
+
+@pytest.mark.asyncio
+async def test_the_new_accounts_bets_are_sent_right_after_login(tmp_path, monkeypatch):
+    client = miner(tmp_path, monkeypatch)
+    assert client.idle_watch.bet_log.sending(
+        event_id="e", user_id=42, channel_id=1, login="a", channel="A", title="t", outcome="o", stake=10, odds=None,
+    ) is not None
+    assert (tmp_path / "bets.jsonl").exists()
+    calls = []
+    client._ensure_api_clients = MagicMock()
+    client.get_auth = AsyncMock(side_effect=lambda: calls.append("auth") or SimpleNamespace(user_id=42))
+    client.gui.points.refresh_bets = MagicMock(side_effect=lambda: calls.append("bets"))
+    client.websocket.start = AsyncMock(side_effect=ExitRequest())
+    with pytest.raises(ExitRequest):
+        await client._run()
+    assert calls == ["auth", "bets"]
+
+
+@pytest.mark.asyncio
+async def test_no_logged_in_user_means_no_bet():
+    svc, tw, *_ = setup(reply=BET_OK)
+    tw.logged_in_user_id = lambda: None
+    svc.bet_log.sending = MagicMock()
+    await svc.events.predictions.process_event(1, event())
+    await settle()
+    svc.bet_log.sending.assert_not_called()
+    assert sent(tw) == []
+
+
+@pytest.mark.asyncio
+async def test_a_result_is_saved_at_once():
+    svc, tw, *_ = setup()
+    logged_bet(svc)
+    order = MagicMock()
+    svc.history.bet = order.bet
+    svc.save_history = order.save
+    await svc.events.predictions.process_result(42, result("WIN", won=250))
+    assert [c[0] for c in order.mock_calls] == ["bet", "save"]
+
+
+@pytest.mark.asyncio
+async def test_a_result_after_restart_is_counted():
+    svc, tw, *_ = setup()
+    logged_bet(svc)
+    svc.bet_log.confirmed("e1")
+    svc.history.bet = MagicMock()
+    await svc.events.predictions.process_result(42, result("WIN", won=250))
+    svc.history.bet.assert_called_once_with(1, "a", "WIN", 250, 100)
+    tw.gui.points.log.assert_called_once_with("bet_won", points=250, channel="A", title="Who wins?")
+    assert changed(tw)[-1]["net"] == 150
+
+
+@pytest.mark.asyncio
+async def test_a_result_for_another_accounts_record_is_ignored():
+    svc, tw, *_ = setup()
+    logged_bet(svc, user_id=2)
+    svc.history.bet = MagicMock()
+    await svc.events.predictions.process_result(42, result("WIN", won=250))
+    svc.history.bet.assert_not_called()
+    tw.gui.points.log.assert_not_called()
+    assert svc.bet_log.has_pending(2)
+
+
+@pytest.mark.asyncio
+async def test_a_result_ends_the_open_bet():
+    svc, tw, *_ = setup(reply=BET_OK)
+    preds = svc.events.predictions
+    await preds.process_event(1, event())
+    await settle()
+    assert "e1" in preds._placed and preds.open_bets
+    await preds.process_result(42, result("REFUND"))
+    assert "e1" not in preds._placed and not preds.open_bets
+
+
+@pytest.mark.asyncio
+async def test_a_win_without_an_int_payout_is_ignored():
+    svc, tw, *_ = setup()
+    logged_bet(svc)
+    svc.bet_log.ended = MagicMock(wraps=svc.bet_log.ended)
+    await svc.events.predictions.process_result(42, result("WIN", won=None))
+    svc.bet_log.ended.assert_not_called()
+    assert svc.bet_log.has_pending(42) and svc.bet_log.entries(42)[0]["result"] is None
 
 
 @pytest.mark.parametrize(("reply", "code"), [
