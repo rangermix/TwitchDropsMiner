@@ -291,8 +291,8 @@ class MessageHandlerService:
             # the received payload is for the drop we expected
             drop.update_minutes(message["data"]["current_progress_min"])
             stall.reading(watching_channel, drop_id, message["data"]["current_progress_min"])
-        else:
-            stall.reading(watching_channel)
+        # another drop's progress is account-wide: it may come from a watch elsewhere, so it is no read of this
+        # channel (a reward-only channel would stall on it)
 
     @task_wrapper
     async def process_notifications(self, user_id: int, message: JsonType) -> None:

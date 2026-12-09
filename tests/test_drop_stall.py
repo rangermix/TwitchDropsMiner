@@ -456,7 +456,9 @@ async def test_websocket_progress_and_claims_count_for_the_watched_channel():
 
 
 @pytest.mark.asyncio
-async def test_websocket_progress_for_a_drop_the_channel_cannot_earn_is_only_a_read():
+async def test_websocket_progress_for_a_drop_the_channel_cannot_earn_is_no_read():
+    # the message is account-wide: progress credited to a watch elsewhere tells nothing about this channel
+    # (a reward-only channel would otherwise stall on someone else's drop)
     service, twitch, (channel, _) = mining()
     websocket = MessageHandlerService(twitch)
     drop = twitch._drops["drop"]
@@ -470,4 +472,4 @@ async def test_websocket_progress_for_a_drop_the_channel_cannot_earn_is_only_a_r
                 "drop_id": "drop", "current_progress_min": minute, "required_progress_min": 60,
             }})
         clock.now = STALL_SECONDS
-        assert service.stall.stalled()
+        assert not service.stall.stalled()

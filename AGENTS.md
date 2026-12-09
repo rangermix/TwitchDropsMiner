@@ -885,7 +885,7 @@ Only the two "nothing to mine" IDLE entries (`change_state(State.IDLE, idle_watc
   channel out of the second slot (`_drops_reason` checks `Twitch.held_out`). A null CurrentDrop answer
   is a read only when the fallback campaign exists and is no `RewardCampaign`, so a reward-only channel
   gets no reads and keeps its own extra-minute cutoff. Drop-progress messages are account-wide: a watch
-  elsewhere (the second slot, a browser) that progresses a drop this channel can earn can hide a stall.
+  elsewhere (the second slot, a browser) that progresses a drop this channel can earn can hide a stall; a message for a drop this channel cannot earn is no read at all.
   The constants are no setting. Regression coverage: `tests/test_drop_stall.py`.
 - `DropsCampaign.progress_revision` advances on every `TimedDrop.update_minutes()`
   observation, including unchanged values, and before awaiting notification work on a
