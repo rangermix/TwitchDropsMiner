@@ -9,6 +9,7 @@
         "mining_resumed": "Colectarea a fost reluată",
         "goes_online": "{channel} intră ONLINE, se schimbă...",
         "goes_offline": "{channel} intră OFFLINE, se schimbă...",
+        "drop_stalled": "{channel}: niciun progres al drop-ului de {minutes} minute ({drop}), se schimbă...",
         "claimed_drop": "Drop-ul a fost recuperat : {drop}",
         "no_channel": "Nu există canale disponibile pentru vizionare. În așteptarea unui canal ONLINE...",
         "no_campaign": "Nu există campanii active pentru a mina drop-uri. În așteptarea unei campanii active..."

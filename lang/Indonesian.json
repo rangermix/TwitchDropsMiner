@@ -9,6 +9,7 @@
         "mining_resumed": "Penambangan dilanjutkan",
         "goes_online": "{channel} Tiket masuk ONLINE, ganti...",
         "goes_offline": "{channel} menjadi OFF-LINE, ubah...",
+        "drop_stalled": "{channel}: tidak ada kemajuan drop selama {minutes} menit ({drop}), ubah...",
         "claimed_drop": "Drop dipulihkan : {drop}",
         "no_channel": "Tidak ada saluran yang tersedia untuk ditonton. Menunggu saluran secara ONLINE...",
         "no_campaign": "Tidak ada kampanye aktif yang bisa ditambang. Menunggu kampanye aktif..."

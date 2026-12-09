@@ -1046,6 +1046,10 @@ class Twitch:
         """Delegate to WatchService."""
         return self.is_mining_time() and self._watch_service.can_watch(channel)
 
+    def held_out(self, channel: Channel) -> bool:
+        """Delegate to WatchService."""
+        return self._watch_service.held_out(channel)
+
     def should_switch(self, channel: Channel) -> bool:
         """Delegate to WatchService."""
         return self._watch_service.should_switch(channel)

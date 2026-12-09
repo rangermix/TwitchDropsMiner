@@ -15,6 +15,7 @@ class StatusMessages(TypedDict):
     mining_resumed: str
     goes_online: str
     goes_offline: str
+    drop_stalled: str
     claimed_drop: str
     no_channel: str
     no_campaign: str

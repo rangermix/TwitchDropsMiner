@@ -9,6 +9,7 @@
         "mining_resumed": "已恢复挖矿",
         "goes_online": "{channel} 该频道已上线, 正在切换...",
         "goes_offline": "{channel} 该频道已离线, 正在切换...",
+        "drop_stalled": "{channel} 已 {minutes} 分钟没有掉宝进度 ({drop}), 正在切换...",
         "claimed_drop": "已领取掉宝: {drop}",
         "no_channel": "没有可观看的频道，等待一个在线直播频道...",
         "no_campaign": "没有可用于掉宝的活动，等待一个有效的掉宝活动..."

@@ -9,6 +9,7 @@
         "mining_resumed": "Raccolta ripresa",
         "goes_online": "{channel} è ONLINE, cambiando...",
         "goes_offline": "{channel} è OFFLINE, cambiando...",
+        "drop_stalled": "{channel}: nessun progresso del drop da {minutes} minuti ({drop}), cambiando...",
         "claimed_drop": "Contenuti riscattati: {drop}",
         "no_channel": "Nessun canale disponibile da guardare. In attesa di un canale ONLINE...",
         "no_campaign": "Nessuna campagna attiva per ottenere i premi. In attesa di una campagna attiva..."

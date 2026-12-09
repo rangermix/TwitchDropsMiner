@@ -9,6 +9,7 @@
         "mining_resumed": "Farmen fortgesetzt",
         "goes_online": "{channel} ist ONLINE gegangen, wechseln...",
         "goes_offline": "{channel} ist OFFLINE gegangen, wechseln...",
+        "drop_stalled": "{channel}: kein Drop-Fortschritt seit {minutes} Minuten ({drop}), wechseln...",
         "claimed_drop": "Drop abgeholt: {drop}",
         "no_channel": "Keine teilnehmenden Kanäle online. Warten auf Kanäle...",
         "no_campaign": "Keine aktiven Kampagnen verfügbar. Warten auf neue Kampagne..."

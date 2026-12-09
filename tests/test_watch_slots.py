@@ -24,6 +24,7 @@ from src.exceptions import MinerException
 from src.models.channel import Channel
 from src.services.message_handlers import MessageHandlerService
 from src.services.points_events import PointsEvents
+from src.services.watch_service import WatchService
 from src.utils.async_helpers import AwaitableValue
 from src.websocket.pool import WebsocketPool
 from tests.test_idle_points import POINTS_OPTIONS, mine, mined_campaign
@@ -693,6 +694,20 @@ def test_the_drops_flag_alone_does_not_keep_a_stream_from_the_second_slot(campai
     a.drops_enabled = True
     assert svc._side_reason(a) == reason and svc.side_candidate(a) is (reason is None)
     tw.can_watch.side_effect = lambda c: c is a
+    assert svc._side_reason(a) == "drops_usable" and not svc.side_candidate(a)
+
+
+def test_a_channel_held_out_after_a_drop_stall_is_no_second_slot_pick():
+    # the hold makes can_watch() False for the stalled channel, but drops still want it back after the cooldown
+    svc, tw, a = listing({})
+    b = chan(2, "b")
+    campaign = SimpleNamespace(game=GAME, can_earn=lambda channel=None: True, can_progress_on=lambda channel: True)
+    tw.inventory, tw.channels = [campaign], {1: a, 2: b}
+    drops = WatchService(tw)
+    tw.can_watch, tw.held_out = drops.can_watch, drops.held_out
+    assert svc._side_reason(a) == "drops_usable"
+    drops.stall.hold(a.id)
+    assert not tw.can_watch(a) and tw.can_watch(b)
     assert svc._side_reason(a) == "drops_usable" and not svc.side_candidate(a)
 
 

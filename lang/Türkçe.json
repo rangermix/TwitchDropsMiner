@@ -9,6 +9,7 @@
         "mining_resumed": "Ödül toplama sürdürüldü",
         "goes_online": "{channel} ÇEVRİMİÇİ oldu, geçiş yapın...",
         "goes_offline": "{channel} ÇEVRİMDIŞI duruma geçti, geçiş yapın...",
+        "drop_stalled": "{channel}: {minutes} dakikadır drop ilerlemesi yok ({drop}), geçiş yapılıyor...",
         "claimed_drop": "Alınan drop: {drop}",
         "no_channel": "Çevrimiçi katılımcı kanal yok. Kanallar bekleniyor...",
         "no_campaign": "Etkin kampanya yok. Yeni kampanya bekleniyor..."

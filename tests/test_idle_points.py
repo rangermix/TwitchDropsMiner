@@ -419,6 +419,7 @@ def tick_setup(gql, *live):
         gui=SimpleNamespace(points=MagicMock(), status=MagicMock()),
         watching_channel=SimpleNamespace(get_with_default=lambda d: current["watching"] or d),
         can_watch=MagicMock(return_value=False),
+        held_out=lambda channel: False,
         is_mining_time=MagicMock(return_value=True),
         logged_in_user_id=lambda: 1,
         stop_watching=MagicMock(),

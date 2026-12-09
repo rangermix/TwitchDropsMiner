@@ -864,6 +864,21 @@ Only the two "nothing to mine" IDLE entries (`change_state(State.IDLE, idle_watc
   covers positive remaining time, exact query cadence, failed watches and stale streams.
 - Twitch reports authoritative progress through User.Drops websocket events and GraphQL
   Inventory/CurrentDrop. Distinguish those readings from dashboard estimates and mocks.
+- A drop stall switches channels (`DropStall`, `WatchService.stall` in `src/services/watch_service.py`).
+  Watching the same channel and broadcast for drops for `STALL_SECONDS` (600) without authenticated
+  progress is a stall, but only while a CurrentDrop answer (a null session counts) or a drop-progress
+  message arrived in the last `STALL_SECONDS / 2`: failing or missing reads never switch. Progress is a
+  rise in a drop's CurrentDrop or drop-progress minutes for a drop the channel can earn, a different such
+  drop reporting, or a drop-claim message. The estimated-minute bump never counts. A new channel or
+  broadcast, a channel `can_watch()` rejects (idle watched or held out) and `stop_watching()` restart
+  the clock. On a stall with another channel for a campaign the stalled one progresses (`_has_alternative`, never another game, so Manual Mode stays), the channel is held for
+  `STALL_COOLDOWN_SECONDS` (1800), the console prints `status.drop_stalled` and the state goes to
+  CHANNEL_SWITCH. `can_watch()` is False for a held channel only while another channel that is not held
+  can progress one of its campaigns (`WatchService.held_out`), so a hold never leaves drop mining without a
+  channel. Without another channel TDM keeps watching and logs that once per stall. Idle side mode keeps
+  a held channel out of the second slot (`_drops_reason` checks `Twitch.held_out`). A reward-only channel
+  skips CurrentDrop, gets no reads and keeps the extra-minute cutoff. The constants are no setting.
+  Regression coverage: `tests/test_drop_stall.py`.
 - `DropsCampaign.progress_revision` advances on every `TimedDrop.update_minutes()`
   observation, including unchanged values, and before awaiting notification work on a
   successful claim transition. Sibling progress shares this revision. CurrentDrop polling

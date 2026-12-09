@@ -45,6 +45,7 @@ def service(channels=None, idle=(), gql=None, visits_path=None):
         _channel_service=SimpleNamespace(filter_banned_channels=AsyncMock(side_effect=list)),
         _campaigns={},
         wanted_games=[],
+        held_out=lambda channel: False,
     )
     twitch._add_channel_topics = lambda channels: Twitch._add_channel_topics(twitch, channels)
     return IdleWatchService(twitch, visits_path), twitch

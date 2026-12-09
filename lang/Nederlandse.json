@@ -9,6 +9,7 @@
         "mining_resumed": "Drops verzamelen hervat",
         "goes_online": "{channel} is ONLINE gegaan, wijzig...",
         "goes_offline": "{channel} is OFFLINE gegaan, wijzig...",
+        "drop_stalled": "{channel}: geen drop-voortgang in {minutes} minuten ({drop}), wijzig...",
         "claimed_drop": "Drop verkregen: {drop}",
         "no_channel": "Geen deelnemende kanalen online. Wachten op steamers...",
         "no_campaign": "Geen actieve campagnes beschikbaar. Wachten op nieuwe campagne..."

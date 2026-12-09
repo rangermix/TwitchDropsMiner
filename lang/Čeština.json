@@ -9,6 +9,7 @@
         "mining_resumed": "Získávání dropů obnoveno",
         "goes_online": "Kanál {channel} je online, přepínám...",
         "goes_offline": "Kanál {channel} je offline, přepínám na další...",
+        "drop_stalled": "Kanál {channel}: už {minutes} minut žádný postup dropu ({drop}), přepínám na další...",
         "claimed_drop": "Drop vyzvednut: {drop}",
         "no_channel": "Žádný kanál není dostupný, čekání na další...",
         "no_campaign": "Žádné dropy k dispozici, čekání na další dostupné dropy..."

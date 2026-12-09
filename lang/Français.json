@@ -9,6 +9,7 @@
         "mining_resumed": "Collecte reprise",
         "goes_online": "{channel} passe EN LIGNE, changement...",
         "goes_offline": "{channel} passe HORS LIGNE, changement...",
+        "drop_stalled": "{channel} : aucune progression du drop depuis {minutes} minutes ({drop}), changement...",
         "claimed_drop": "Drop récupéré : {drop}",
         "no_channel": "Aucune chaîne disponible à regarder. En attente d'une chaîne EN LIGNE...",
         "no_campaign": "Aucune campagne active pour laquelle miner des drops. En attente d'une campagne active..."

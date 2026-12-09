@@ -9,6 +9,7 @@
         "mining_resumed": "Wydobywanie wznowione",
         "goes_online": "Nowy status kanału {channel}: ONLINE, zmieniam...",
         "goes_offline": "Nowy status kanału {channel}: OFFLINE, zmieniam...",
+        "drop_stalled": "{channel}: brak postępu dropu od {minutes} minut ({drop}), zmieniam...",
         "claimed_drop": "Odebrano drop: {drop}",
         "no_channel": "Brak możliwych kanałów do oglądania. Oczekiwanie na nową kampanię...",
         "no_campaign": "Brak dostępnych aktywnych kampanii. Oczekiwanie na nową kampanię..."

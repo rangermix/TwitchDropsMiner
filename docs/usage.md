@@ -117,6 +117,21 @@ queue order and reward settings still take precedence. A manually chosen channel
 is protected from the follow tie-break while it stays selected. TDM checks up to
 100 live followed channels each time it reloads channels.
 
+### Channels without drop progress
+
+When Twitch reports no progress for 10 minutes on the channel TDM mines, TDM switches
+to another channel for the same campaign (never to another game). Only Twitch's own progress
+readings count, never the estimated minutes on the dashboard. Progress means a drop's
+minutes went up, another drop started, or a drop was claimed. The 10 minutes start again
+when TDM watches another channel or the channel starts a new broadcast.
+
+TDM switches only while Twitch answers its progress requests. During a Twitch outage, or
+when the requests fail, it keeps watching. The console shows a line when TDM switches, and
+the channel then stays out of drop mining for 30 minutes. When no other channel can be
+mined, TDM keeps watching the channel and notes that in the log. In Manual Mode TDM tries
+another channel for the same game first. Idle watching's second slot does not use a channel
+that is held out this way. Sitewide reward campaigns keep their own progress check.
+
 ### Special Events and IRL campaigns
 
 Include the campaign's category in **Mining list**. These campaigns can progress

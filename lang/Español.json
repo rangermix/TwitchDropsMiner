@@ -9,6 +9,7 @@
         "mining_resumed": "Recolección reanudada",
         "goes_online": "El canal {channel} se ha conectado, cambiando...",
         "goes_offline": "El canal {channel} se ha desconectado, cambiando...",
+        "drop_stalled": "{channel}: sin progreso del drop durante {minutes} minutos ({drop}), cambiando...",
         "claimed_drop": "Drop reclamado: {drop}",
         "no_channel": "No se ha encontrado un canal en vivo para mirar. \nEsperando un canal en vivo...",
         "no_campaign": "No se ha encontrado una campaña activa. \nEsperando una nueva campaña..."

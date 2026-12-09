@@ -9,6 +9,7 @@
         "mining_resumed": "Bányászat folytatva",
         "goes_online": "{channel} online lesz, váltás...",
         "goes_offline": "{channel} offline lett, váltás...",
+        "drop_stalled": "{channel}: {minutes} perce nincs drop előrehaladás ({drop}), váltás...",
         "claimed_drop": "Átvett jutalom: {drop}",
         "no_channel": "Nincsenek elérhető csatornák a nézéshez. Várakozás online csatornára...",
         "no_campaign": "Nincsenek aktív kampányok jutalmak bányászásához. Várakozás aktív kampányra..."

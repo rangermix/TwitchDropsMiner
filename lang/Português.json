@@ -9,6 +9,7 @@
         "mining_resumed": "Mineração retomada",
         "goes_online": "{channel} esta ONLINE, Mudando...",
         "goes_offline": "{channel} ficou OFFLINE, Mudando...",
+        "drop_stalled": "{channel}: sem progresso do drop há {minutes} minutos ({drop}), mudando...",
         "claimed_drop": "Coletou o drop: {drop}",
         "no_channel": "Sem canal disponivel para assisitir. Esperando por um canal ONLINE...",
         "no_campaign": "Sem campanhas ativas no momento para minerar. Esperando por uma campanha ativa..."

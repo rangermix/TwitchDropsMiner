@@ -9,6 +9,7 @@
         "mining_resumed": "已恢復挖礦",
         "goes_online": "{channel} 頻道已開始實況，正在跳轉…",
         "goes_offline": "{channel} 頻道已結束實況，正在跳轉…",
+        "drop_stalled": "{channel} 已 {minutes} 分鐘沒有掉寶進度（{drop}），正在跳轉…",
         "claimed_drop": "已領取掉寶：{drop}",
         "no_channel": "沒有可觀看的頻道，正在等待一個正在實況的頻道…",
         "no_campaign": "沒有可用於掉寶的活動，正在等待一個有效的掉寶活動…"
