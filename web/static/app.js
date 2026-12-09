@@ -231,6 +231,8 @@ socket.on('initial_state', (data) => {
         data.console.forEach(line => {
             const div = document.createElement('div');
             div.textContent = line;
+            // shortcut: initial lines are aged from page load, so in a tab open for over a day they can stay up to 48 h; send epoch times with the history if that matters
+            div.dataset.at = Date.now();
             fragment.appendChild(div);
         });
         consoleEl.appendChild(fragment);
@@ -426,11 +428,23 @@ function addConsoleLineRaw(line) {
     appendLogLine('console-output', line);
 }
 
+const LOG_MAX_AGE_MS = 86400000;
+
+// Lines are ordered by time, so only leading ones can be too old
+function pruneLogLines(id, now) {
+    const console = document.getElementById(id);
+    while (console.firstChild && now - Number(console.firstChild.dataset.at) > LOG_MAX_AGE_MS) {
+        console.removeChild(console.firstChild);
+    }
+}
+
 function appendLogLine(id, line) {
     const console = document.getElementById(id);
     const div = document.createElement('div');
     div.textContent = line;
+    div.dataset.at = Date.now();
     console.appendChild(div);
+    pruneLogLines(id, Date.now());
     // Auto-scroll to bottom
     console.scrollTop = console.scrollHeight;
     // Limit lines
@@ -438,6 +452,10 @@ function appendLogLine(id, line) {
         console.removeChild(console.firstChild);
     }
 }
+
+setInterval(() => {
+    ['console-output', 'points-log'].forEach(id => pruneLogLines(id, Date.now()));
+}, 600000);
 
 function updateChannel(channelData) {
     state.channels[channelData.id] = channelData;

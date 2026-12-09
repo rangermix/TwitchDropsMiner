@@ -19,12 +19,13 @@ APP_JS = (ROOT / "web" / "static" / "app.js").read_text(encoding="utf-8")
 CSS = (ROOT / "web" / "static" / "styles.css").read_text(encoding="utf-8")
 ENGLISH = json.loads((ROOT / "lang" / "English.json").read_text(encoding="utf-8"))["gui"]
 POINTS_SETTINGS_JS = re.search(r"const POINTS_SETTINGS = \{.*?\n\};", APP_JS, re.S).group(0)
-FUNCTIONS = ["makeElement", "appendLogLine", "updatePointsState", "formatHistoryTime", "formatPointsGain", "renderPoints",
+LOG_MAX_AGE_JS = re.search(r"const LOG_MAX_AGE_MS = [^;]*;", APP_JS).group(0)
+FUNCTIONS = ["makeElement", "appendLogLine", "pruneLogLines","updatePointsState", "formatHistoryTime", "formatPointsGain", "renderPoints",
              "translatePoints", "togglePointsPause", "renderPointsSettings", "showApplicablePointsFields",
              "savePointsSetting"]
 needs_node = pytest.mark.skipif(NODE is None, reason="Node.js is required for frontend tests")
 
-POINTS_DOM = REWARD_DOM + POINTS_SETTINGS_JS + r"""
+POINTS_DOM = REWARD_DOM + POINTS_SETTINGS_JS + LOG_MAX_AGE_JS + r"""
 let pointsPauseBusy = false;
 const add = (id, tag = 'div') => root.appendChild(Object.assign(new Node(tag), {id}));
 for (const id of ['points-status', 'points-pause-error', 'points-empty', 'points-table']) add(id);
@@ -249,6 +250,26 @@ for (let i = 0; i < 1005; i++) appendLogLine('points-log', 'line ' + i);
 assert.equal(log.children.length, 1000);
 assert.equal(lines()[0], 'line 5');
 assert.equal(lines().at(-1), 'line 1004');
+""")
+
+
+@needs_node
+def test_log_ages_out_in_an_open_tab():
+    run_points(r"""
+const realNow = Date.now;
+Date.now = () => 1000000;
+appendLogLine('points-log', 'old');
+Date.now = () => 1000000 + 3600000;
+appendLogLine('points-log', 'new');
+assert.equal(log.children.length, 2);
+pruneLogLines('points-log', 1000000 + LOG_MAX_AGE_MS);
+assert.equal(log.children.length, 2, 'exactly 24 h old is kept');
+pruneLogLines('points-log', 1000000 + LOG_MAX_AGE_MS + 1);
+assert.deepEqual(log.children.map(line => line.textContent), ['new']);
+Date.now = () => 1000000 + LOG_MAX_AGE_MS + 3600000 + 1;
+appendLogLine('points-log', 'later');
+assert.deepEqual(log.children.map(line => line.textContent), ['later'], 'appending prunes too');
+Date.now = realNow;
 """)
 
 
