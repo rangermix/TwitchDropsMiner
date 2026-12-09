@@ -703,6 +703,7 @@ def test_a_channel_held_out_after_a_drop_stall_is_no_second_slot_pick():
     b = chan(2, "b")
     campaign = SimpleNamespace(game=GAME, can_earn=lambda channel=None: True, can_progress_on=lambda channel: True)
     tw.inventory, tw.channels = [campaign], {1: a, 2: b}
+    tw.is_manual_mode = lambda: False
     drops = WatchService(tw)
     tw.can_watch, tw.held_out = drops.can_watch, drops.held_out
     assert svc._side_reason(a) == "drops_usable"

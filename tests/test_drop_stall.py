@@ -3,14 +3,20 @@
 import asyncio
 import logging
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from src.config import State
 from src.exceptions import GQLException
+from src.models import RewardCampaign
 from src.services.message_handlers import MessageHandlerService
-from src.services.watch_service import STALL_COOLDOWN_SECONDS, STALL_SECONDS, WatchService
+from src.services.watch_service import (
+    STALL_COOLDOWN_SECONDS,
+    STALL_MEMORY_SECONDS,
+    STALL_SECONDS,
+    WatchService,
+)
 from src.utils.async_helpers import AwaitableValue
 
 
@@ -56,16 +62,25 @@ def mining(*, others=1):
         channels={channel.id: channel for channel in channels},
         print=MagicMock(),
         change_state=MagicMock(),
+        is_manual_mode=lambda: False,
+        _manual_target_game=None,
     )
     service = WatchService(twitch)
     twitch._watch_service = service
     return service, twitch, channels
 
 
-async def run_loop(service, twitch, reading, *, until):
-    """Run the watch loop on a settable clock until `until` seconds; reading(now) gives CurrentDrop's answer."""
+async def run_loop(service, twitch, reading, *, until, pick=None):
+    """Run the watch loop on a settable clock until `until` seconds; reading(now) gives CurrentDrop's answer.
+
+    pick(), when given, runs on every state change in place of the CHANNEL_SWITCH branch."""
     clock = [0.0]
     switches = []
+
+    def change_state(state):
+        switches.append((clock[0], state))
+        if pick is not None:
+            pick()
 
     async def gql_request(operation):
         answer = reading(clock[0])
@@ -79,7 +94,7 @@ async def run_loop(service, twitch, reading, *, until):
             raise asyncio.CancelledError
 
     twitch.gql_request = gql_request
-    twitch.change_state.side_effect = lambda state: switches.append((clock[0], state))
+    twitch.change_state.side_effect = change_state
     with (
         patch("src.services.watch_service.monotonic", side_effect=lambda: clock[0]),
         patch.object(service, "watch_sleep", side_effect=advance),
@@ -175,6 +190,114 @@ async def test_a_channel_for_another_campaign_is_no_alternative():
     assert switches == [] and service.can_watch(watched)
 
 
+def failing_until(end, answer, *, start=0):
+    """CurrentDrop fails from start until end seconds, and gives answer(now) otherwise."""
+    return lambda now: GQLException("down") if start <= now < end else answer(now)
+
+
+@pytest.mark.asyncio
+async def test_an_outage_restarts_the_stall_clock():
+    # reads fail from 70 to 640 s: the 10 minutes start again with the first answer after the outage
+    service, twitch, _ = mining()
+    switches, _ = await run_loop(
+        service, twitch, failing_until(640, lambda now: session(5), start=70), until=2.5 * STALL_SECONDS,
+    )
+    assert [state for _, state in switches] == [State.CHANNEL_SWITCH]
+    assert switches[0][0] >= 640 + STALL_SECONDS
+
+
+@pytest.mark.asyncio
+async def test_progress_after_an_outage_never_switches():
+    # Twitch resumes at the minutes it reported before the outage, then counts on
+    service, twitch, _ = mining()
+    switches, _ = await run_loop(
+        service, twitch,
+        failing_until(640, lambda now: session(5 + max(0, int(now - 640) // 60)), start=70),
+        until=3 * STALL_SECONDS,
+    )
+    assert switches == []
+
+
+@pytest.mark.asyncio
+async def test_the_first_answer_starts_the_stall_clock():
+    service, twitch, _ = mining()
+    switches, _ = await run_loop(
+        service, twitch, failing_until(580, lambda now: session(5)), until=2.5 * STALL_SECONDS,
+    )
+    assert [state for _, state in switches] == [State.CHANNEL_SWITCH]
+    assert switches[0][0] >= 580 + STALL_SECONDS
+
+
+@pytest.mark.asyncio
+async def test_a_slow_drop_start_is_progress():
+    # CurrentDrop has no session for the first minutes, then the drop starts at 0 minutes
+    service, twitch, _ = mining()
+    switches, _ = await run_loop(
+        service, twitch, lambda now: None if now < 500 else session(0), until=500 + STALL_SECONDS - 10,
+    )
+    assert switches == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fallback", ["reward", "none"])
+async def test_null_answers_without_a_campaign_current_drop_reports_are_no_reads(fallback):
+    # the reward progress query fails, so the loop asks CurrentDrop, which never reports a reward campaign
+    service, twitch, _ = mining()
+    reward = MagicMock(spec=RewardCampaign)
+    reward.game, reward.progress_revision = GAME, 0
+    reward.can_earn.return_value = reward.can_progress_on.return_value = True
+    if fallback == "reward":
+        twitch.inventory = [reward]
+    else:
+        twitch.inventory.append(reward)
+    twitch._inventory_service = SimpleNamespace(
+        get_active_campaign=lambda watched, **kw: reward if fallback == "reward" else None,
+        refresh_reward_progress=AsyncMock(return_value=False),
+    )
+    switches, _ = await run_loop(service, twitch, lambda now: None, until=2 * STALL_SECONDS)
+    assert switches == []
+    twitch._inventory_service.refresh_reward_progress.assert_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("same_game", [False, True])
+async def test_manual_mode_keeps_its_game(same_game):
+    # channel 2 is in another category but can progress the same (special) campaign
+    service, twitch, channels = mining(others=2 if same_game else 1)
+    for channel, game in zip(channels, [GAME, "Other", GAME], strict=False):
+        channel.game = game
+    twitch.is_manual_mode, twitch._manual_target_game = lambda: True, GAME
+    switches, clock = await run_loop(service, twitch, lambda now: session(5), until=1.2 * STALL_SECONDS)
+    with patch("src.services.watch_service.monotonic", side_effect=lambda: clock[0]):
+        # the predicate the Manual Mode branch of CHANNEL_SWITCH uses to stay in Manual Mode
+        manual = [c for c in channels if c.game == twitch._manual_target_game and service.can_watch(c)]
+    if same_game:
+        assert [state for _, state in switches] == [State.CHANNEL_SWITCH] and manual == [channels[2]]
+    else:
+        assert switches == [] and manual == [channels[0]]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("others", "expected"), [(1, 2), (2, 4)])
+async def test_flat_progress_everywhere_switches_once_per_channel_per_memory(others, expected):
+    # Bound: TDM leaves each channel at most once per STALL_MEMORY_SECONDS, so in 4 hours at most twice.
+    # 2 channels: at 10 min and after 2 h 10 min; 3 channels: at 10 and 20 min, then again after 2 h.
+    service, twitch, channels = mining(others=others)
+    left = []
+
+    def pick():
+        left.append(twitch.watching_channel.get_with_default(None))
+        # the CHANNEL_SWITCH branch: the first channel drops can use
+        twitch.watching_channel.set(next(c for c in channels if service.can_watch(c)))
+
+    switches, _ = await run_loop(service, twitch, lambda now: session(5), until=4 * 3600, pick=pick)
+    assert len(switches) == expected
+    for channel in channels:
+        times = [at for (at, _), gone in zip(switches, left, strict=True) if gone is channel]
+        assert len(times) <= 2
+        assert all(later - earlier >= STALL_MEMORY_SECONDS for earlier, later in zip(times, times[1:], strict=False))
+
+
 class Clock:
     def __init__(self):
         self.now = 0.0
@@ -194,15 +317,21 @@ def test_a_new_drop_or_a_claim_counts_as_progress():
     with Clock() as clock:
         stall.track(channel)
         stall.reading(channel, "drop", 5)
+        clock.now = 250
+        stall.reading(channel)
         clock.now = 500
         stall.reading(channel, "next", 0)  # a different drop started reporting
+        clock.now = 750
+        stall.reading(channel)
         clock.now = 1000
         stall.reading(channel, "next", 0)
         assert not stall.stalled()
         clock.now = 1100
         assert stall.stalled()
         stall.claimed(channel)
-        clock.now = 1650
+        clock.now = 1300
+        stall.reading(channel)
+        clock.now = 1600
         stall.reading(channel, "next", 0)
         assert not stall.stalled()
         clock.now = 1700
@@ -223,6 +352,20 @@ def test_a_reading_without_a_drop_or_a_lower_value_is_no_progress():
         assert stall.stalled()
 
 
+def test_a_downward_correction_and_return_is_no_progress():
+    service, _, (channel, _) = mining()
+    stall = service.stall
+    with Clock() as clock:
+        stall.track(channel)
+        stall.reading(channel, "drop", 5)
+        clock.now = 200
+        stall.reading(channel, "drop", 4)
+        clock.now = 400
+        stall.reading(channel, "drop", 5)
+        clock.now = STALL_SECONDS
+        assert stall.stalled()
+
+
 @pytest.mark.parametrize("change", ["channel", "broadcast"])
 def test_a_channel_or_broadcast_change_restarts_the_clock(change):
     service, _, (channel, other) = mining()
@@ -239,7 +382,8 @@ def test_a_channel_or_broadcast_change_restarts_the_clock(change):
         stall.track(watched)
         # a late reading for the old channel or broadcast does not count for the new one
         stall.reading(channel if change == "channel" else SimpleNamespace(id=1, broadcast_id=100), "drop", 5)
-        clock.now = 900
+        stall.reading(watched, "drop", 5)
+        clock.now = 800
         stall.reading(watched, "drop", 5)
         assert not stall.stalled()
         clock.now = 1100
@@ -291,6 +435,8 @@ async def test_websocket_progress_and_claims_count_for_the_watched_channel():
         clock.now = 400
         await websocket.process_drops(1, progress(6))
         drop.update_minutes.assert_called_with(6)
+        clock.now = 650
+        await websocket.process_drops(1, progress(6))
         clock.now = 900
         await websocket.process_drops(1, progress(6))
         assert not service.stall.stalled()
@@ -301,6 +447,8 @@ async def test_websocket_progress_and_claims_count_for_the_watched_channel():
         }})
         drop.defer_claim.assert_called_once_with("claim")
         assert not service.stall.stalled()
+        clock.now = 1150
+        await websocket.process_drops(1, progress(6))
         clock.now = 1300
         await websocket.process_drops(1, progress(6))
         clock.now = 1600

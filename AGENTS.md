@@ -867,18 +867,26 @@ Only the two "nothing to mine" IDLE entries (`change_state(State.IDLE, idle_watc
 - A drop stall switches channels (`DropStall`, `WatchService.stall` in `src/services/watch_service.py`).
   Watching the same channel and broadcast for drops for `STALL_SECONDS` (600) without authenticated
   progress is a stall, but only while a CurrentDrop answer (a null session counts) or a drop-progress
-  message arrived in the last `STALL_SECONDS / 2`: failing or missing reads never switch. Progress is a
-  rise in a drop's CurrentDrop or drop-progress minutes for a drop the channel can earn, a different such
-  drop reporting, or a drop-claim message. The estimated-minute bump never counts. A new channel or
-  broadcast, a channel `can_watch()` rejects (idle watched or held out) and `stop_watching()` restart
-  the clock. On a stall with another channel for a campaign the stalled one progresses (`_has_alternative`, never another game, so Manual Mode stays), the channel is held for
+  message arrived in the last `STALL_SECONDS / 2`: failing or missing reads never switch, and the first
+  answer after none for `STALL_SECONDS / 2` (an outage, or the first answer at all) restarts the clock.
+  Progress is a rise in a drop's CurrentDrop or drop-progress minutes for a drop the channel can earn
+  (stored as the highest value seen, so a downward correction and its return are no progress), the first
+  reading of such a drop, or a drop-claim message. The estimated-minute bump never counts. A new channel
+  or broadcast, a channel `can_watch()` rejects (idle watched or held out) and `stop_watching()` restart
+  the clock. On a stall with another channel for a campaign the stalled one progresses that did not stall
+  itself in `STALL_MEMORY_SECONDS` (7200; `_has_alternative(fresh=True)`), the channel is held for
   `STALL_COOLDOWN_SECONDS` (1800), the console prints `status.drop_stalled` and the state goes to
-  CHANNEL_SWITCH. `can_watch()` is False for a held channel only while another channel that is not held
-  can progress one of its campaigns (`WatchService.held_out`), so a hold never leaves drop mining without a
-  channel. Without another channel TDM keeps watching and logs that once per stall. Idle side mode keeps
-  a held channel out of the second slot (`_drops_reason` checks `Twitch.held_out`). A reward-only channel
-  skips CurrentDrop, gets no reads and keeps the extra-minute cutoff. The constants are no setting.
-  Regression coverage: `tests/test_drop_stall.py`.
+  CHANNEL_SWITCH. The memory stops endless rotation when progress is flat on every channel: TDM leaves
+  each channel at most once per 2 hours. An alternative is never for another campaign, and in Manual Mode
+  its `channel.game` must be `_manual_target_game`, so the CHANNEL_SWITCH branch keeps Manual Mode.
+  `can_watch()` is False for a held channel only while another channel that is not held can progress one
+  of its campaigns (`WatchService.held_out`), so a hold never leaves drop mining without a channel.
+  Without another channel TDM keeps watching and logs that once per stall. Idle side mode keeps a held
+  channel out of the second slot (`_drops_reason` checks `Twitch.held_out`). A null CurrentDrop answer
+  is a read only when the fallback campaign exists and is no `RewardCampaign`, so a reward-only channel
+  gets no reads and keeps its own extra-minute cutoff. Drop-progress messages are account-wide: a watch
+  elsewhere (the second slot, a browser) that progresses a drop this channel can earn can hide a stall.
+  The constants are no setting. Regression coverage: `tests/test_drop_stall.py`.
 - `DropsCampaign.progress_revision` advances on every `TimedDrop.update_minutes()`
   observation, including unchanged values, and before awaiting notification work on a
   successful claim transition. Sibling progress shares this revision. CurrentDrop polling

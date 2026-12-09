@@ -34,6 +34,8 @@ logger = logging.getLogger("TwitchDrops")
 STALL_SECONDS = 600
 # A stalled channel stays out of drop selection this long while another channel can be mined.
 STALL_COOLDOWN_SECONDS = 1800
+# A channel that stalled this recently is no alternative for another stalled channel.
+STALL_MEMORY_SECONDS = 7200
 
 
 class DropStall:
@@ -50,8 +52,9 @@ class DropStall:
         self._read_at: float | None = None
         # last authenticated minutes per drop on this channel and broadcast
         self._minutes: dict[str, int] = {}
-        # channel id -> end of its hold
+        # channel id -> end of its hold, and channel id -> its last stall
         self._holds: dict[int, float] = {}
+        self._stalls: dict[int, float] = {}
 
     def track(self, channel: Channel | None) -> None:
         """Follow the channel watched for drops (None: none); a new channel or broadcast restarts the clock."""
@@ -68,17 +71,22 @@ class DropStall:
     def reading(self, channel: Channel | None, drop_id: str | None = None, minutes: int = 0) -> None:
         """Record a successful reading; drop_id and minutes only for a drop the channel can earn.
 
-        Progress: the drop's minutes went up, or a different drop started reporting.
+        Progress: the drop's minutes went up, or a drop started reporting.
         """
         if not self._current(channel):
             return
-        now = self._read_at = monotonic()
+        now = monotonic()
+        if self._read_at is None or now - self._read_at > STALL_SECONDS / 2:
+            # the first answer, or the first after an outage: time without answers is no stall time
+            self._since = now
+        self._read_at = now
         if drop_id is None:
             return
         previous = self._minutes.get(drop_id)
-        if previous is None and self._minutes or previous is not None and minutes > previous:
+        if previous is None or minutes > previous:
             self._since = now
-        self._minutes[drop_id] = minutes
+        # a downward correction followed by the old value again is no progress
+        self._minutes[drop_id] = minutes if previous is None else max(previous, minutes)
 
     def claimed(self, channel: Channel | None) -> None:
         """A drop earned on the channel was claimed: progress."""
@@ -96,9 +104,17 @@ class DropStall:
             and now - self._read_at <= STALL_SECONDS / 2
         )
 
-    def restart(self) -> None:
-        """Count the next stall from now."""
-        self._since = monotonic()
+    def restart(self, channel_id: int) -> None:
+        """channel_id stalled: count its next stall from now and remember it for STALL_MEMORY_SECONDS."""
+        self._since = self._stalls[channel_id] = monotonic()
+
+    def recent(self, channel_id: int) -> bool:
+        """Whether channel_id stalled in the last STALL_MEMORY_SECONDS."""
+        at = self._stalls.get(channel_id)
+        if at is not None and monotonic() - at >= STALL_MEMORY_SECONDS:
+            del self._stalls[channel_id]
+            at = None
+        return at is not None
 
     def hold(self, channel_id: int) -> None:
         self._holds[channel_id] = monotonic() + STALL_COOLDOWN_SECONDS
@@ -160,13 +176,18 @@ class WatchService:
         another channel that is not held can progress one of its campaigns."""
         return self.stall.held(channel.id) and self._has_alternative(channel)
 
-    def _has_alternative(self, channel: Channel) -> bool:
+    def _has_alternative(self, channel: Channel, *, fresh: bool = False) -> bool:
         # only a channel for a campaign this one progresses: a stall never moves drop mining to another
-        # game (that would also end Manual Mode)
+        # game. fresh: one that did not stall in STALL_MEMORY_SECONDS either, so flat progress everywhere
+        # does not rotate channels forever
         campaigns = self._progressable(channel)
+        excluded = self.stall.recent if fresh else self.stall.held
+        # Manual Mode ends when no channel of its game can be watched (CHANNEL_SWITCH in Twitch._run)
+        manual_game = self._twitch._manual_target_game if self._twitch.is_manual_mode() else None
         return any(
             other.id != channel.id
-            and not self.stall.held(other.id)
+            and not excluded(other.id)
+            and (manual_game is None or other.game == manual_game)
             and any(campaign in campaigns for campaign in self._progressable(other))
             for other in self._twitch.channels.values()
         )
@@ -265,12 +286,12 @@ class WatchService:
     def _leave_stalled(self, channel: Channel) -> None:
         """Hold a channel without authenticated drop progress out of drop selection and switch away,
         unless no other channel can progress one of its campaigns."""
-        self.stall.restart()
+        self.stall.restart(channel.id)
         campaign = self._twitch._inventory_service.get_active_campaign(channel)
         drop = campaign.first_drop if campaign is not None else None
         drop_text = f"{drop.name} ({campaign.game})" if campaign is not None and drop is not None else "?"
         minutes = STALL_SECONDS // 60
-        if not self._has_alternative(channel):
+        if not self._has_alternative(channel, fresh=True):
             logger.info(
                 f"No drop progress on {channel.name} for {minutes} minutes ({drop_text}), "
                 "but no other channel can progress its campaign: watching on"
@@ -390,7 +411,9 @@ class WatchService:
                 if not channel._watch_current(stream):
                     continue
 
-                if answered:
+                # CurrentDrop never reports a reward campaign, and without a campaign a null answer says
+                # nothing: neither is a read, so a reward-only channel keeps its extra-minute cutoff
+                if answered and fallback_campaign is not None and not isinstance(fallback_campaign, RewardCampaign):
                     self.stall.reading(channel)
                 if drop_data is not None:
                     gql_drop: TimedDrop | None = self._twitch._drops.get(drop_data["dropID"])

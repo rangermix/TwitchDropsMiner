@@ -126,11 +126,16 @@ minutes went up, another drop started, or a drop was claimed. The 10 minutes sta
 when TDM watches another channel or the channel starts a new broadcast.
 
 TDM switches only while Twitch answers its progress requests. During a Twitch outage, or
-when the requests fail, it keeps watching. The console shows a line when TDM switches, and
-the channel then stays out of drop mining for 30 minutes. When no other channel can be
-mined, TDM keeps watching the channel and notes that in the log. In Manual Mode TDM tries
-another channel for the same game first. Idle watching's second slot does not use a channel
-that is held out this way. Sitewide reward campaigns keep their own progress check.
+when the requests fail, it keeps watching, and the 10 minutes start again once Twitch answers.
+The console shows a line when TDM switches, and the channel then stays out of drop mining
+for 30 minutes. A channel that itself went 10 minutes without progress in the last 2 hours
+is not used as the replacement, so when progress stops on every channel TDM leaves each channel at most once
+per 2 hours. When no other channel can be mined, TDM keeps watching the channel and notes
+that in the log. In Manual Mode TDM only switches to another channel of the Manual Mode game,
+so Manual Mode stays on. Idle watching's second slot does not use a channel that is held out
+this way. Sitewide reward campaigns keep their own progress check. Twitch reports drop
+progress for the whole account, so watching elsewhere (the second slot or a browser) can
+hide a channel without progress.
 
 ### Special Events and IRL campaigns
 
