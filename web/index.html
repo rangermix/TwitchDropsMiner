@@ -947,10 +947,16 @@
             <div id="history-panel-points" class="settings-panel points-container" role="tabpanel" aria-labelledby="history-tab-points" hidden>
                 <section class="settings-section" id="points-history-section">
                     <h2 class="visually-hidden-label" data-points-text="history_header">History</h2>
-                    <label id="points-history-select" class="points-history-select">
-                        <span data-points-text="history_channel">Channel</span>
-                        <select id="points-history-channel"></select>
-                    </label>
+                    <div class="points-history-controls">
+                        <label id="points-history-select" class="points-history-select">
+                            <span data-points-text="history_channel">Channel</span>
+                            <select id="points-history-channel"></select>
+                        </label>
+                        <label id="points-history-range-select" class="points-history-select">
+                            <span data-points-text="history_range">Period</span>
+                            <select id="points-history-range"></select>
+                        </label>
+                    </div>
                     <p id="points-history-empty" class="help-text" data-points-text="history_empty">No balance history yet for the listed channels.</p>
                     <div id="points-history-body" hidden>
                         <div id="points-history-chart" class="points-history-chart"></div>

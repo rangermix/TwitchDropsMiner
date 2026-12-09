@@ -7,7 +7,13 @@ import logging
 import pytest
 
 from src.services import points_history as mod
-from src.services.points_history import CHANNELS_KEPT, SAMPLES_KEPT, PointsHistory, category
+from src.services.points_history import (
+    CHANNELS_KEPT,
+    KEEP_SECONDS,
+    RECENT_SECONDS,
+    PointsHistory,
+    category,
+)
 
 
 def make(path=None, account=7, now=1000.0):
@@ -51,26 +57,83 @@ def test_a_steady_stream_of_changes_gives_one_sample_per_slot(gap):
     assert len(samples) > 20
 
 
-@pytest.mark.parametrize("gap", [60, 240, 299])
-def test_bucketed_samples_are_capped_at_288(gap):
-    h, clock = make()
-    n = SAMPLES_KEPT * 5 + 7
-    for i in range(n):
-        clock["wall"] += gap
-        h.sample(1, "a", i + 1)
-    samples = h.channels[1]["samples"]
-    slots = [t // mod.SAMPLE_MERGE_SECONDS for t, _ in samples]
-    assert len(samples) == SAMPLES_KEPT and len(set(slots)) == SAMPLES_KEPT
-    assert all(b - a == 1 for a, b in itertools.pairwise(slots))
+def test_a_clock_set_back_merges_into_the_last_sample():
+    h, clock = make(now=100_000.0)
+    h.sample(1, "a", 100)
+    clock["wall"] += 600
+    h.sample(1, "a", 200)
+    clock["wall"] = 100_060.0
+    h.sample(1, "a", 300)
+    assert h.channels[1]["samples"] == [[100_000, 100], [100_600, 300]]
 
 
-def test_samples_are_capped_and_the_oldest_dropped():
-    h, clock = make()
-    for i in range(SAMPLES_KEPT + 5):
-        clock["wall"] += 300
-        h.sample(1, "a", i + 1)
-    samples = h.channels[1]["samples"]
-    assert len(samples) == SAMPLES_KEPT and samples[-1][1] == SAMPLES_KEPT + 5 and samples[0][1] == 6
+def test_samples_older_than_a_day_keep_one_per_hour():
+    now = 10 * 86400
+    samples = [[t, t] for t in range(now - 3 * 86400, now + 1, 300)]
+    thinned = PointsHistory._thin(samples, now)
+    recent = [s for s in thinned if s[0] >= now - RECENT_SECONDS]
+    assert recent == [s for s in samples if s[0] >= now - RECENT_SECONDS]
+    old = [s for s in thinned if s[0] < now - RECENT_SECONDS]
+    assert len({s[0] // 3600 for s in old}) == len(old) == 48
+    assert all(s[0] % 3600 == 3300 for s in old)  # the last sample of each hour
+
+
+def test_samples_older_than_30_days_are_dropped():
+    now = 100 * 86400
+    assert PointsHistory._thin([[0, 1], [now - KEEP_SECONDS - 1, 2], [now, 3]], now) == [[now, 3]]
+    assert PointsHistory._thin([[now - KEEP_SECONDS, 2], [now, 3]], now) == [[now - KEEP_SECONDS, 2], [now, 3]]
+
+
+def test_the_newest_sample_is_kept_however_old():
+    now = 100 * 86400
+    assert PointsHistory._thin([[now - 40 * 86400, 5]], now) == [[now - 40 * 86400, 5]]
+    assert PointsHistory._thin([], now) == []
+
+
+def test_unsorted_samples_are_sorted_first():
+    now = 10 * 86400
+    assert PointsHistory._thin([[now, 2], [now - 7200, 1]], now) == [[now - 7200, 1], [now, 2]]
+
+
+def test_since_is_set_once_and_survives_thinning(tmp_path):
+    path = tmp_path / "h.json"
+    h, clock = make(path, now=1_000_000.0)
+    t0 = int(clock["wall"])
+    for day in range(40):
+        clock["wall"] = t0 + day * 86400
+        h.sample(1, "a", day + 1)
+    assert h.channels[1]["since"] == t0
+    assert h.channels[1]["samples"][0][0] > t0  # the first sample is thinned away, since stays
+    h.save({"a"}, force=True)
+    assert json.loads(path.read_text())["channels"]["1"]["since"] == t0
+    assert PointsHistory(path).channels[1]["since"] == t0
+
+
+@pytest.mark.parametrize("since", [None, "x", -1, True, 1.5])
+def test_an_old_file_without_a_valid_since_has_no_since(tmp_path, since):
+    path = tmp_path / "h.json"
+    entry = {**GOOD} if since is None else {**GOOD, "since": since}
+    path.write_text(json.dumps({"version": 1, "user_id": 7, "channels": {"1": entry}}), encoding="utf8")
+    h = PointsHistory(path)
+    assert "since" not in h.channels[1]
+    h._now = lambda: 1000.0
+    h.sample(1, "a", 9)
+    assert "since" not in h.channels[1]  # the counters are older than the samples
+    h.save({"a"}, force=True)
+    assert "since" not in json.loads(path.read_text())["channels"]["1"]
+
+
+def test_old_file_loads_and_is_thinned(tmp_path, monkeypatch):
+    now = 1_000_000 * 3600  # hour-aligned: the older day spans exactly 24 hour buckets
+    monkeypatch.setattr(mod.time, "time", lambda: float(now))
+    samples = [[now - (287 - i) * 600, i + 1] for i in range(288)]
+    path = tmp_path / "h.json"
+    entry = {**GOOD, "samples": samples}
+    path.write_text(json.dumps({"version": 1, "user_id": 7, "channels": {"1": entry}}), encoding="utf8")
+    loaded = PointsHistory(path).channels[1]["samples"]
+    assert loaded[-1] == samples[-1]
+    assert [s for s in loaded if s[0] >= now - RECENT_SECONDS] == [s for s in samples if s[0] >= now - RECENT_SECONDS]
+    assert len([s for s in loaded if s[0] < now - RECENT_SECONDS]) == 24
 
 
 def test_channels_are_capped_and_unlisted_ones_dropped_at_the_next_save():
@@ -143,7 +206,7 @@ def test_another_account_starts_empty_and_replaces_the_file(tmp_path):
     assert json.loads(path.read_text()) == {"version": 1, "user_id": 8, "channels": {}}
 
 
-def test_save_only_when_changed_and_at_most_once_a_minute(tmp_path):
+def test_save_only_when_changed_and_at_most_every_five_minutes(tmp_path):
     path = tmp_path / "h.json"
     h, clock = make(path)
     h.sample(1, "a", 5)
@@ -154,7 +217,7 @@ def test_save_only_when_changed_and_at_most_once_a_minute(tmp_path):
     assert path.read_text() == "marker"
     clock["wall"] += 400
     h.sample(1, "a", 6)
-    clock["mono"] += 59
+    clock["mono"] += 299
     assert h.save({"a"}) is False and path.read_text() == "marker"  # too soon
     clock["mono"] += 1
     assert h.save({"a"}) and path.read_text() != "marker" and path.read_text() != first
@@ -172,13 +235,13 @@ def test_a_failed_write_warns_once_and_is_retried(tmp_path, monkeypatch, caplog)
     monkeypatch.setattr(mod, "json_save", boom)
     with caplog.at_level(logging.WARNING, logger="TwitchDrops"):
         assert h.save({"a"}) is False
-        clock["mono"] += 60
+        clock["mono"] += 300
         assert h.save({"a"}) is False
     assert len(calls) == 2
     warnings = [r.getMessage() for r in caplog.records]
     assert warnings == ["Points history could not be saved (PermissionError)"]
     monkeypatch.undo()
-    clock["mono"] += 60
+    clock["mono"] += 300
     assert h.save({"a"}) is True and (tmp_path / "h.json").exists()
 
 
@@ -243,7 +306,7 @@ def test_a_missing_file_is_empty_and_a_saved_file_loads_back(tmp_path):
     assert again.account == 7 and again.channels == h.channels
 
 
-def test_a_forced_save_writes_within_the_minute(tmp_path):
+def test_a_forced_save_writes_within_the_interval(tmp_path):
     path = tmp_path / "h.json"
     h, clock = make(path)
     h.sample(1, "a", 5)
@@ -251,6 +314,6 @@ def test_a_forced_save_writes_within_the_minute(tmp_path):
     clock["wall"] += 400
     clock["mono"] += 10
     h.sample(1, "a", 6)
-    assert h.save({"a"}) is False  # a minute has not passed
+    assert h.save({"a"}) is False  # the interval has not passed
     assert h.save({"a"}, force=True)
     assert json.loads(path.read_text())["channels"]["1"]["samples"][-1][1] == 6

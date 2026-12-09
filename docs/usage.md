@@ -413,15 +413,17 @@ Twitch credits points and drops for two watches at a time is unknown.
   the bets TDM placed there: won, lost, refunded and the points won (Twitch's payout,
   the stake included). The prediction row of the gains table is the net of those bets:
   a win adds its payout less the stake, a loss subtracts the stake, so it can be
-  negative. Balance changes are kept as one sample per 5 minutes. It fills as TDM
+  negative. Balance changes are kept as one sample per 5 minutes for the last 24
+  hours, then one per hour; samples older than 30 days are dropped, and a 24 h / 7 d /
+  30 d selector sets the period the chart shows. It fills as TDM
   sees balance changes, so a new install starts empty. The data is kept in
   `data/points_history.json`, for one account (logging in as another account starts it
-  empty) and bounded: at most 288 balance samples per channel and 20 channels, and a
+  empty) and bounded: 30 days of balance samples and at most 20 channels, and a
   channel removed from the list is dropped at the next save. If that file cannot be read
   or its overall shape is unexpected, TDM logs one warning, keeps recording in memory for
   the current run and does not overwrite it: fix the file or delete it, then restart. A
   single damaged channel entry is skipped with a warning and left out at the next save. TDM
-  saves the history at most once a minute, and also when idle watching stops and when
+  saves the history at most every 5 minutes, and also when idle watching stops and when
   it closes.
 - **Share watch streaks while idle watching** (off by default) shares a watch streak
   once Twitch marks it shareable, once per milestone, for live listed channels. The

@@ -3055,6 +3055,8 @@ const HISTORY_BET_KEYS = ['won', 'lost', 'refunded', 'points_won'];
 const HISTORY_CHART = {width: 320, height: 200, left: 64, right: 12, top: 10, bottom: 28};
 let pointsHistoryWidth = 0;
 let pointsHistory = {};
+const HISTORY_RANGES = {day: 86400, week: 7 * 86400, month: 30 * 86400};
+let pointsHistoryRange = 'day';
 let pointsHistoryChannel = '';
 
 function updatePointsHistory(data) {
@@ -3066,6 +3068,17 @@ function updatePointsHistory(data) {
 function formatHistoryTime(seconds) {
     return new Date(seconds * 1000).toLocaleString(undefined,
         {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
+}
+
+// The samples inside the range, led by the last sample before it moved to its start and closed by the last
+// balance repeated at now, so a steady balance draws a line.
+function rangeSamples(samples, fromSeconds, nowSeconds) {
+    const inside = samples.filter(s => s[0] >= fromSeconds);
+    const before = samples.filter(s => s[0] < fromSeconds).at(-1);
+    if (before && (!inside.length || inside[0][0] > fromSeconds)) inside.unshift([fromSeconds, before[1]]);
+    const last = inside.at(-1);
+    if (last && last[0] < nowSeconds) inside.push([nowSeconds, last[1]]);
+    return inside;
 }
 
 function buildHistoryChart(samples, label, width = HISTORY_CHART.width) {
@@ -3103,19 +3116,25 @@ function buildHistoryChart(samples, label, width = HISTORY_CHART.width) {
 function renderPointsHistory() {
     const select = document.getElementById('points-history-channel');
     if (!select) return;
+    const rangeSelect = document.getElementById('points-history-range');
     const t = state.translations.gui?.points || {};
     const valid = s => Array.isArray(s) && Number.isFinite(s[0]) && Number.isFinite(s[1]);
     const withData = Object.entries(pointsHistory).filter(([, entry]) => Array.isArray(entry?.samples) && entry.samples.some(valid));
     if (!withData.some(([id]) => id === pointsHistoryChannel)) pointsHistoryChannel = withData[0]?.[0] ?? '';
     select.replaceChildren(...withData.map(([id, entry]) => makeElement('option', {value: id}, entry.login)));
     select.value = pointsHistoryChannel;
+    rangeSelect.replaceChildren(...Object.keys(HISTORY_RANGES).map(key => makeElement('option', {value: key},
+        t[`history_range_${key}`] || {day: '24 h', week: '7 d', month: '30 d'}[key])));
+    rangeSelect.value = pointsHistoryRange;
     const none = withData.length === 0;
     document.getElementById('points-history-empty').hidden = !none;
     document.getElementById('points-history-body').hidden = none;
     document.getElementById('points-history-select').hidden = none;
+    document.getElementById('points-history-range-select').hidden = none;
     if (none) return;
     const entry = pointsHistory[pointsHistoryChannel];
-    const samples = entry.samples.filter(valid);
+    const now = Math.floor(Date.now() / 1000);
+    const samples = rangeSamples(entry.samples.filter(valid), now - HISTORY_RANGES[pointsHistoryRange], now);
     const times = samples.map(s => s[0]);
     const values = samples.map(s => s[1]);
     const label = (t.history_chart || 'Balance of {channel} from {from} to {to}, between {min} and {max} points')
@@ -3146,6 +3165,11 @@ function onPointsChartResize() {
 
 function onPointsHistoryChannelChange(event) {
     pointsHistoryChannel = event.target.value;
+    renderPointsHistory();
+}
+
+function onPointsHistoryRangeChange(event) {
+    if (event.target.value in HISTORY_RANGES) pointsHistoryRange = event.target.value;
     renderPointsHistory();
 }
 
@@ -4334,6 +4358,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('share-watch-streaks').addEventListener('change', onShareWatchStreaksChange);
     document.getElementById('points-pause-btn').addEventListener('click', togglePointsPause);
     document.getElementById('points-history-channel').addEventListener('change', onPointsHistoryChannelChange);
+    document.getElementById('points-history-range').addEventListener('change', onPointsHistoryRangeChange);
     document.querySelectorAll('[data-points-setting]').forEach(input =>
         input.addEventListener('change', () => savePointsSetting(input.dataset.pointsSetting)));
     renderPoints();

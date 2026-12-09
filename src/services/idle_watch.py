@@ -610,7 +610,7 @@ class IdleWatchService:
                 self.save_history()
 
     def save_history(self) -> None:
-        """Write the points history now: idle watching stopped, or shutdown (the tick saves at most once a minute)."""
+        """Write the points history now: idle watching stopped, or shutdown (the tick saves at most every 5 minutes)."""
         self.history.save(self._twitch.settings.idle_channels, force=True)
 
     async def _loop(self) -> None:

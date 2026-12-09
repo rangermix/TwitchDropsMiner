@@ -582,6 +582,10 @@ class GUIPoints(TypedDict):
     import_follows_login: str
     history_header: str
     history_channel: str
+    history_range: str
+    history_range_day: str
+    history_range_week: str
+    history_range_month: str
     history_empty: str
     history_chart: str
     history_col_source: str

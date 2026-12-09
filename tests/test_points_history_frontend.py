@@ -20,25 +20,28 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="Node.js is required for fr
 
 CONSTANTS = APP_JS[APP_JS.index("const HISTORY_CATEGORY_LABELS"):APP_JS.index("let pointsHistoryChannel = '';") + len("let pointsHistoryChannel = '';")]
 FUNCTIONS = ["makeElement", "updatePointsHistory", "formatHistoryTime", "buildHistoryChart", "renderPointsHistory",
-             "onPointsHistoryChannelChange", "onPointsChartResize"]
+             "onPointsHistoryChannelChange", "onPointsHistoryRangeChange", "rangeSamples", "onPointsChartResize"]
 
 DOM = REWARD_DOM + CONSTANTS + r"""
 document.createElementNS = (ns, tag) => { const node = new Node(tag); node.ns = ns; return node; };
 for (const [id, tag] of [['points-history-channel', 'select'], ['points-history-select', 'label'],
+        ['points-history-range', 'select'], ['points-history-range-select', 'label'],
         ['points-history-empty', 'p'], ['points-history-body', 'div'], ['points-history-chart', 'div'],
         ['points-history-gains', 'tbody'], ['points-history-bets', 'tbody']])
     root.appendChild(Object.assign(new Node(tag), {id}));
 Object.assign(state.translations.gui, {points: {reasons: {watch: 'Watching', claim: 'Bonus claim',
     watch_streak: 'Watch streak', raid: 'Raid', prediction: 'Prediction', other: 'Other'},
-    history_chart: 'Balance of {channel} from {from} to {to}, between {min} and {max} points'}});
+    history_chart: 'Balance of {channel} from {from} to {to}, between {min} and {max} points',
+    history_range_day: '24 h', history_range_week: '7 d', history_range_month: '30 d'}});
 const el = id => document.getElementById(id);
 const all = node => walk(node);
 const localeCalls = [];
 Date.prototype.toLocaleString = function (...args) { localeCalls.push(args); return 'T' + this.getTime(); };
+const NOW = Math.floor(Date.now() / 1000);
 const sample = (a, b) => ({
-    '1': {login: 'alpha', samples: [[1000, 100], [2000, 400], [3000, 250]],
+    '1': {login: 'alpha', samples: [[NOW - 2000, 100], [NOW - 1000, 400], [NOW, 250]],
           gains: {watch: 30, bonus: 50, raid: 0, streak: 0, bet: 120, other: 1}, bets: {won: 1, lost: 2, refunded: 3, points_won: 120}},
-    '2': {login: 'beta', samples: [[5000, 7]], gains: {}, bets: {}},
+    '2': {login: 'beta', samples: [[NOW, 7]], gains: {}, bets: {}},
     '3': {login: 'nodata', samples: [], gains: {}, bets: {}},
 });
 """
@@ -66,14 +69,14 @@ const svg = el('points-history-chart').children[0];
 assert.equal(svg.tag, 'svg');
 assert.equal(svg.ns, 'http://www.w3.org/2000/svg');
 assert.equal(svg.attrs.role, 'img');
-const expected = 'Balance of alpha from T1000000 to T3000000, between 100 and 400 points';
+const expected = `Balance of alpha from T${(NOW - 2000) * 1000} to T${NOW * 1000}, between 100 and 400 points`;
 assert.equal(svg.attrs['aria-label'], expected);
 const title = svg.children.find(c => c.tag === 'title');
 assert.equal(title.textContent, expected);
 const line = svg.children.find(c => c.tag === 'polyline');
 assert.equal(line.attrs.points.split(' ').length, 3);
 const texts = svg.children.filter(c => c.tag === 'text').map(c => c.textContent);
-assert.deepEqual(texts, ['400', '100', 'T1000000', 'T3000000']);
+assert.deepEqual(texts, ['400', '100', `T${(NOW - 2000) * 1000}`, `T${NOW * 1000}`]);
 // axis times go through the viewer's locale formatter
 assert.ok(localeCalls.length > 0 && localeCalls.every(args => args[0] === undefined && args[1].hour === '2-digit'));
 assert.equal(el('points-history-empty').hidden, true);
@@ -125,9 +128,9 @@ assert.equal(el('points-history-body').hidden, false);
 updatePointsHistory(null);
 updatePointsHistory({channels: []});
 assert.equal(el('points-history-body').hidden, false);
-// malformed sample pairs are ignored
+// malformed sample pairs are ignored: the one valid old sample is drawn as a flat line from the range start to now
 updatePointsHistory({channels: {'1': {login: 'a', samples: [[1, 2], 'x', [3, null]], gains: {}, bets: {}}}});
-assert.equal(el('points-history-chart').children[0].children.find(c => c.tag === 'polyline').attrs.points.split(' ').length, 1);
+assert.equal(el('points-history-chart').children[0].children.find(c => c.tag === 'polyline').attrs.points.split(' ').length, 2);
 """)
 
 
@@ -179,4 +182,42 @@ chart.clientWidth = 500;
 onPointsChartResize();
 assert.notEqual(chart.children[0], first);
 assert.equal(chart.children[0].attrs.viewBox, `0 0 500 ${HISTORY_CHART.height}`);
+""")
+
+
+def test_the_range_selector_limits_the_chart():
+    run(r"""
+// one sample per hour (at :30) for 3 days, the newest 30 minutes old
+const samples = Array.from({length: 72}, (_, k) => [NOW - k * 3600 - 1800, 1000 - k]).reverse();
+updatePointsHistory({channels: {'1': {login: 'alpha', samples, gains: {}, bets: {}}}});
+const points = () => el('points-history-chart').children[0].children.find(c => c.tag === 'polyline').attrs.points.split(' ').length;
+const range = el('points-history-range');
+assert.deepEqual(range.children.map(o => [o.value, o.textContent]), [['day', '24 h'], ['week', '7 d'], ['month', '30 d']]);
+assert.equal(range.value, 'day');
+// 24 samples in range, the one before moved to the range start, the last balance repeated at now
+assert.equal(points(), 26);
+range.value = 'week';
+onPointsHistoryRangeChange({target: range});
+assert.equal(points(), 73);
+range.value = 'month';
+onPointsHistoryRangeChange({target: range});
+assert.equal(points(), 73);
+range.value = 'nonsense';
+onPointsHistoryRangeChange({target: range});
+assert.equal(range.value, 'month', 'an unknown range changes nothing');
+""")
+
+
+def test_a_steady_balance_still_draws_in_the_24_h_range():
+    run(r"""
+assert.deepEqual(rangeSamples([[NOW - 3 * 86400, 50]], NOW - 86400, NOW), [[NOW - 86400, 50], [NOW, 50]]);
+assert.deepEqual(rangeSamples([[NOW - 100, 50], [NOW, 60]], NOW - 86400, NOW), [[NOW - 100, 50], [NOW, 60]]);
+assert.deepEqual(rangeSamples([[NOW - 86400, 5], [NOW - 10, 6]], NOW - 86400, NOW), [[NOW - 86400, 5], [NOW - 10, 6], [NOW, 6]]);
+assert.deepEqual(rangeSamples([], NOW - 86400, NOW), []);
+updatePointsHistory({channels: {'1': {login: 'steady', samples: [[NOW - 3 * 86400, 50]], gains: {}, bets: {}}}});
+const svg = el('points-history-chart').children[0];
+assert.equal(svg.children.find(c => c.tag === 'polyline').attrs.points.split(' ').length, 2);
+const texts = svg.children.filter(c => c.tag === 'text').map(c => c.textContent);
+assert.ok(!svg.attrs['aria-label'].includes('Infinity') && texts.every(t => !t.includes('Infinity')));
+assert.equal(svg.attrs['aria-label'], `Balance of steady from T${(NOW - 86400) * 1000} to T${NOW * 1000}, between 50 and 50 points`);
 """)

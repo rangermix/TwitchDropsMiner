@@ -19,11 +19,15 @@ if TYPE_CHECKING:
 logger = logging.getLogger("TwitchDrops")
 
 HISTORY_VERSION = 1
-SAMPLES_KEPT = 288
 CHANNELS_KEPT = 20
-# a sample this close to the start of the last bucket updates its balance, so 288 samples span a day or more
+# a sample in the same 5-minute slot as the last one updates its balance
 SAMPLE_MERGE_SECONDS = 300
-SAVE_INTERVAL_SECONDS = 60
+# samples: every 5 minutes for the last day, one per hour up to 30 days, nothing older (the newest is always kept)
+RECENT_SECONDS = 86400
+HOUR_SECONDS = 3600
+KEEP_SECONDS = 30 * 86400
+# about 2 MB per save with 20 channels of 1000 samples, so not every minute
+SAVE_INTERVAL_SECONDS = 300
 CATEGORIES = ("watch", "bonus", "raid", "streak", "bet", "other")
 # points_won is gross, as Twitch sends it (the stake included); gains["bet"] holds the net
 BET_KEYS = ("won", "lost", "refunded", "points_won")
@@ -45,7 +49,7 @@ def _count(value: object) -> bool:
 class PointsHistory:
     """Per listed channel: balance samples, gains by category and bet counts, kept for one account.
 
-    Saved like the visits file: only when changed and at most once a minute, never over a file that
+    Saved like the visits file: only when changed and at most every 5 minutes, never over a file that
     could not be read.
     """
 
@@ -65,12 +69,28 @@ class PointsHistory:
         self._save_failed = False
         self._tried_at: float | None = None
 
+    @staticmethod
+    def _thin(samples: list[list[int]], now: int) -> list[list[int]]:
+        """Sort by time, drop what is older than 30 days (the newest sample stays), keep the last sample of each
+        hour before the last 24 hours."""
+        ordered = sorted(samples, key=lambda s: s[0])
+        thinned: list[list[int]] = []
+        for sample in ordered:
+            if sample[0] < now - KEEP_SECONDS:
+                continue
+            if thinned and thinned[-1][0] < now - RECENT_SECONDS and sample[0] // HOUR_SECONDS == thinned[-1][0] // HOUR_SECONDS:
+                thinned[-1] = sample
+            else:
+                thinned.append(sample)
+        return thinned or ordered[-1:]
+
     def _load(self) -> None:
         if self._path is None:
             return
         skipped, damaged = 0, None
         account: int | None = None
         channels: dict[int, dict[str, Any]] = {}
+        now = int(self._now())
         try:
             raw = json.loads(self._path.read_text(encoding="utf8"))
             if not isinstance(raw, dict) or raw.get("version") != HISTORY_VERSION or not isinstance(raw.get("channels"), dict):
@@ -79,7 +99,7 @@ class PointsHistory:
             if type(account) is not int or account <= 0:
                 raise ValueError
             for key, entry in raw["channels"].items():
-                parsed = self._parse(key, entry)
+                parsed = self._parse(key, entry, now)
                 if parsed is None or len(channels) >= CHANNELS_KEPT:
                     skipped += 1
                 else:
@@ -97,7 +117,7 @@ class PointsHistory:
         self.account, self.channels = account, channels
 
     @staticmethod
-    def _parse(key: str, entry: object) -> tuple[int, dict[str, Any]] | None:
+    def _parse(key: str, entry: object, now: int) -> tuple[int, dict[str, Any]] | None:
         if not (key.isascii() and key.isdigit()) or not isinstance(entry, dict):
             return None
         login, samples, gains, bets = entry.get("login"), entry.get("samples"), entry.get("gains"), entry.get("bets")
@@ -108,12 +128,16 @@ class PointsHistory:
         # the net of the bets can be negative
         if not all(k in CATEGORIES and (_count(v) or (k == "bet" and type(v) is int)) for k, v in gains.items()) or not all(k in BET_KEYS and _count(v) for k, v in bets.items()):
             return None
-        return int(key), {
+        parsed = {
             "login": login,
-            "samples": [list(s) for s in samples[-SAMPLES_KEPT:]],
+            "samples": PointsHistory._thin([list(s) for s in samples], now),
             "gains": {c: gains.get(c, 0) for c in CATEGORIES},
             "bets": {k: bets.get(k, 0) for k in BET_KEYS},
         }
+        # a legacy entry has no since: its counters are older than its kept samples
+        if _count(entry.get("since")):
+            parsed["since"] = entry["since"]
+        return int(key), parsed
 
     def _payload(self) -> dict[str, Any]:
         return {
@@ -144,6 +168,7 @@ class PointsHistory:
                 return None
             entry = self.channels[channel_id] = {
                 "login": login, "samples": [], "gains": dict.fromkeys(CATEGORIES, 0), "bets": dict.fromkeys(BET_KEYS, 0),
+                "since": int(self._now()),
             }
         entry["login"] = login
         self.revision += 1
@@ -159,11 +184,14 @@ class PointsHistory:
         if entry is None:
             return
         samples, now = entry["samples"], int(self._now())
+        if samples:
+            # a clock set back merges into the last slot instead of deleting anything
+            now = max(now, samples[-1][0])
         if samples and now // SAMPLE_MERGE_SECONDS == samples[-1][0] // SAMPLE_MERGE_SECONDS:
             samples[-1][1] = balance
         else:
             samples.append([now, balance])
-            del samples[:-SAMPLES_KEPT]
+        samples[:] = self._thin(samples, now)
 
     def gain(self, channel_id: int, login: str, reason: str, points: int) -> None:
         """Add a points-earned gain; a prediction payout is counted by bet() from the result message."""
@@ -186,7 +214,7 @@ class PointsHistory:
             entry["gains"]["bet"] -= stake
 
     def save(self, logins: Collection[str], *, force: bool = False) -> bool:
-        """Drop unlisted channels, then write when changed and the last attempt is a minute old (force: now,
+        """Drop unlisted channels, then write when changed and the last attempt is 5 minutes old (force: now,
         when idle watching stops or at shutdown). A damaged file is never written.
 
         True when the file holds the history (or there is nothing to write).
