@@ -27,6 +27,10 @@ def test_empty_proxy_setting_uses_direct_connection(setting):
     ("http://[2001:db8::1]:8080", "http://[2001:db8::1]:8080", None, ""),
     ("https://proxy.test:443/", "https://proxy.test", None, ""),
     (PROXY_SETTING, PROXY_ORIGIN, PROXY_USER, PROXY_PASSWORD),
+    ("socks5://proxy.test:1080", "socks5://proxy.test:1080", None, ""),
+    # Chromium has no socks5h scheme; its SOCKS5 already resolves hostnames at the proxy.
+    ("SOCKS5H://Proxy.Test:1080/", "socks5://proxy.test:1080", None, ""),
+    ("socks5://[2001:db8::1]:1080", "socks5://[2001:db8::1]:1080", None, ""),
 ])
 def test_proxy_parses_single_endpoint_and_redacts_credentials(setting, origin, username, password):
     proxy = BrowserProxy.from_setting(setting)
@@ -40,7 +44,15 @@ def test_proxy_parses_single_endpoint_and_redacts_credentials(setting, origin, u
 
 @pytest.mark.parametrize("setting", [
     "proxy.test:8080",
-    "socks5://proxy.test:1080",
+    "socks4://proxy.test:1080",
+    "socks4a://proxy.test:1080",
+    "socks://proxy.test:1080",
+    "socks5://proxy.test",
+    "socks5://user@example.com:1080",
+    "socks5://:secret@example.com:1080",
+    PROXY_SETTING.replace("https://", "socks5://"),
+    PROXY_SETTING.replace("https://", "socks5h://"),
+    "socks5://proxy.test:1080/path",
     "http://",
     "http://proxy.test:65536",
     "http://proxy.test/path",
@@ -56,6 +68,7 @@ def test_malformed_proxy_setting_fails_closed_without_echoing_url(setting):
         BrowserProxy.from_setting(setting)
 
     assert raised.value.code == "CONFIG"
+    assert raised.value.diagnostic.reason == "proxy"
     error = "".join(format_exception(raised.value))
     assert setting not in error
     for secret in ("synthetic%40user", "synthetic%3Apass", PROXY_USER, PROXY_PASSWORD):

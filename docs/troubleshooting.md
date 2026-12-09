@@ -71,7 +71,7 @@ not update the helper executable on your computer.
 | --- | --- |
 | `code` | Fixed failure code, without the displayed `SESSION_` prefix |
 | `stage` | The step that failed; see below |
-| `reason` | A fixed failure classification such as `integrity`, `headless_fallback`, `timeout`, `tls`, `connection`, or `catalog_shape`; `unknown` means the available response does not establish a specific classification |
+| `reason` | A fixed failure classification such as `integrity`, `headless_fallback`, `proxy`, `timeout`, `tls`, `connection`, or `catalog_shape`; `unknown` means the available response does not establish a specific classification |
 | `operation` | `identity`, `Inventory`, `Campaigns`, or `catalog` when known |
 | `http_status` | The dashboard/helper protocol HTTP response status, when received |
 | `upstream_status` | Twitch's HTTP response status, when known; this is separate from the dashboard status |
@@ -85,7 +85,16 @@ Twitch rejected a proof issued by the headless renewal browser. This identifies 
 browser mode and rejection together; it does not establish why Twitch rejected the
 proof. On a Linux source installation, install `xvfb` and
 `xauth` (Debian/Ubuntu: `sudo apt install xvfb xauth`), or use Docker. Renewal retries
-pick up the change; after a failed sign-in, sign in again. Other useful stages are:
+pick up the change; after a failed sign-in, sign in again.
+
+`code=CONFIG` with `reason=proxy` at `server_issuance` or `renewal_issuance` means the
+saved proxy URL is not a single `http://` or `https://` proxy address (optional
+user:password, host and optional port, no path, query or list) or `socks5://` or
+`socks5h://` address (host and port, no user:password), for example a `socks4://`
+URL or a SOCKS URL with a password. Change it under **Settings → General**; see
+[proxy routing](authentication.md#proxy-routing). Renewal retries pick up the change.
+
+Other useful stages are:
 
 | Stage | What to check |
 | --- | --- |

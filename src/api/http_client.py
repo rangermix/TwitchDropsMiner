@@ -20,7 +20,7 @@ from src.config import COOKIES_PATH
 from src.config.settings import CONNECTION_QUALITY_RANGE
 from src.exceptions import ExitRequest, RequestException, RequestInvalid
 from src.i18n import _
-from src.utils import ExponentialBackoff
+from src.utils import ExponentialBackoff, proxy_connector, request_proxy, socks_proxy
 
 
 if TYPE_CHECKING:
@@ -72,6 +72,8 @@ class HTTPClient:
         self._twitch = twitch
         self._client_type = client_type
         self._session: aiohttp.ClientSession | None = None
+        self._session_socks: str | None = None
+        self._retired_sessions: list[aiohttp.ClientSession] = []
         self._browser_mode = False
         self._diagnostics = diagnostics
 
@@ -101,19 +103,22 @@ class HTTPClient:
         RuntimeError
             If the session is closed
         """
+        socks = socks_proxy(self.settings.proxy)
         if (session := self._session) is not None:
             if session.closed:
                 raise RuntimeError("Session is closed")
-            return session
-
-        # Load cookies
-        cookie_jar = aiohttp.CookieJar()
-        try:
-            if not self._browser_mode and COOKIES_PATH.exists():
-                cookie_jar.load(COOKIES_PATH)
-        except Exception:
-            # If loading cookies fails, clear the jar and continue
-            cookie_jar.clear()
+            if socks == self._session_socks:
+                return session
+            cookie_jar = session.cookie_jar
+        else:
+            # Load cookies
+            cookie_jar = aiohttp.CookieJar()
+            try:
+                if not self._browser_mode and COOKIES_PATH.exists():
+                    cookie_jar.load(COOKIES_PATH)
+            except Exception:
+                # If loading cookies fails, clear the jar and continue
+                cookie_jar.clear()
 
         # Create timeouts based on connection quality
         minimum, maximum = CONNECTION_QUALITY_RANGE
@@ -129,7 +134,12 @@ class HTTPClient:
         )
 
         # Create session with connection pooling
-        connector = aiohttp.TCPConnector(limit=50)
+        connector = proxy_connector(socks, limit=50) or aiohttp.TCPConnector(limit=50)
+        if session is not None:
+            # A SOCKS proxy lives in the session's connector, so a changed one needs a new
+            # session. Keep the old one open for requests and websockets still using it.
+            self._retired_sessions.append(session)
+        self._session_socks = socks
         self._session = aiohttp.ClientSession(
             timeout=timeout,
             connector=connector,
@@ -182,8 +192,8 @@ class HTTPClient:
         session = await self.get_session()
         method = method.upper()
 
-        if self.settings.proxy and "proxy" not in kwargs:
-            kwargs["proxy"] = self.settings.proxy
+        if "proxy" not in kwargs and (proxy := request_proxy(self.settings.proxy)):
+            kwargs["proxy"] = proxy
         if single_attempt:
             kwargs["allow_redirects"] = False
 
@@ -276,3 +286,5 @@ class HTTPClient:
                 cookie_jar.save(COOKIES_PATH)
             await self._session.close()
             self._session = None
+        while self._retired_sessions:
+            await self._retired_sessions.pop().close()
