@@ -69,6 +69,8 @@ class MessageHandlerService:
                 # if it's not online for some reason, set it so
                 channel.check_online()
             else:
+                if channel.drops_unverified:
+                    channel.check_online()  # retry a failed drops read of this stream
                 viewers = message["viewers"]
                 channel.viewers = viewers
                 channel.display()
@@ -139,20 +141,30 @@ class MessageHandlerService:
         """
         watching_channel: Channel | None = self._twitch.watching_channel.get_with_default(None)
         is_watching_this: bool = watching_channel is not None and watching_channel == channel
+        # While idle watching, the idle loop owns the watch: it picks the next idle channel,
+        # and a drop channel goes through CHANNEL_SWITCH, which stops the loop. In side mode
+        # (watch_slots 2) the loop has its own second watch and drop mining keeps this one.
+        idle = self._twitch.idle_watch
+        idle_watching: bool = idle.active and idle.mode != "side"
 
         # Channel going from OFFLINE to ONLINE
         if stream_before is None and stream_after is not None:
             if self._twitch.can_watch(channel) and self._twitch.should_switch(channel):
                 self._twitch.print(_.t["status"]["goes_online"].format(channel=channel.name))
-                self._twitch.watch(channel)
+                self._switch_to(channel, idle_watching)
             else:
                 logger.info(f"{channel.name} goes ONLINE")
+            if idle.active and channel.login in self._twitch.settings.idle_channels:
+                idle.poke()
 
         # Channel going from ONLINE to OFFLINE
         elif stream_before is not None and stream_after is None:
             if is_watching_this:
                 self._twitch.print(_.t["status"]["goes_offline"].format(channel=channel.name))
-                self._twitch.change_state(State.CHANNEL_SWITCH)
+                if idle_watching:
+                    self._twitch.idle_watch.poke()
+                else:
+                    self._twitch.change_state(State.CHANNEL_SWITCH)
             else:
                 logger.info(f"{channel.name} goes OFFLINE")
 
@@ -163,7 +175,12 @@ class MessageHandlerService:
                 f"{stream_after.drops_enabled and '✔' or '❌'})"
             )
 
-            if is_watching_this and not self._twitch.can_watch(channel):
+            if is_watching_this and idle_watching:
+                # The idle channel's title or tags changed; the loop re-checks it (and hands
+                # it to drops if it became mineable) without restarting idle watching.
+                logger.info(f"{channel.name} status updated {drops_status}")
+                self._twitch.idle_watch.poke()
+            elif is_watching_this and not self._twitch.can_watch(channel):
                 # Watching this channel but can't watch it anymore
                 logger.info(f"{channel.name} status updated, switching... {drops_status}")
                 self._twitch.change_state(State.CHANNEL_SWITCH)
@@ -171,13 +188,20 @@ class MessageHandlerService:
                 # Not watching this channel
                 logger.info(f"{channel.name} status updated {drops_status}")
                 if self._twitch.can_watch(channel) and self._twitch.should_switch(channel):
-                    self._twitch.watch(channel)
+                    self._switch_to(channel, idle_watching)
 
         # Channel was OFFLINE and stays OFFLINE
         else:
             logger.log(CALL, f"{channel.name} stays OFFLINE")
 
         channel.display()
+
+    def _switch_to(self, channel: Channel, idle_watching: bool) -> None:
+        if idle_watching:
+            # watch() would leave the state IDLE and the idle loop would take the watch back
+            self._twitch.change_state(State.CHANNEL_SWITCH)
+        else:
+            self._twitch.watch(channel)
 
     @task_wrapper
     async def process_drops(self, user_id: int, message: JsonType) -> None:
@@ -206,6 +230,9 @@ class MessageHandlerService:
                 )
                 return
 
+            # like drop-progress: a claim is account-wide, so it is progress only for a campaign this channel earns
+            if drop.campaign.can_earn(watching_channel):
+                self._twitch._watch_service.stall.claimed(watching_channel)
             claim_id = message["data"]["drop_instance_id"]
             if not drop.is_claimed and (drop.claim_requires_account_link or not drop.auto_claim_enabled):
                 drop.defer_claim(claim_id)
@@ -261,9 +288,13 @@ class MessageHandlerService:
 
         logger.log(CALL, f"Drop update from websocket: {drop_text}")
 
-        if drop is not None and drop.can_earn(self._twitch.watching_channel.get_with_default(None)):
+        stall = self._twitch._watch_service.stall
+        if drop is not None and drop.can_earn(watching_channel):
             # the received payload is for the drop we expected
             drop.update_minutes(message["data"]["current_progress_min"])
+            stall.reading(watching_channel, drop_id, message["data"]["current_progress_min"])
+        # another drop's progress is account-wide: it may come from a watch elsewhere, so it is no read of this
+        # channel (a reward-only channel would stall on it)
 
     @task_wrapper
     async def process_notifications(self, user_id: int, message: JsonType) -> None:

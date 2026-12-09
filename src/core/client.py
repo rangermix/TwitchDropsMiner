@@ -39,6 +39,7 @@ from src.models.channel import Channel
 from src.models.reward_campaign import RewardCampaign
 from src.services.channel_service import ChannelService
 from src.services.game_order import TemporaryGameOrder
+from src.services.idle_watch import KEEP_EVENTS_STATES, IdleWatchService
 from src.services.inventory_service import REWARD_ERRORS, InventoryService
 from src.services.maintenance import MaintenanceService
 from src.services.message_handlers import MessageHandlerService
@@ -133,6 +134,10 @@ class Twitch:
         self._message_handler_service: MessageHandlerService = MessageHandlerService(self)
         self._inventory_service: InventoryService = InventoryService(self)
         self._watch_service: WatchService = WatchService(self)
+        self.idle_watch: IdleWatchService = IdleWatchService(
+            self, DATA_DIR / "idle_visits.json", DATA_DIR / "points_history.json", DATA_DIR / "bets.jsonl",
+        )
+        self._idle_watch_allowed: bool = False
         self._stream_selector: StreamSelector = StreamSelector()
         # Drop history
         self.drop_history: DropHistory = DropHistory(DATA_DIR)
@@ -222,7 +227,11 @@ class Twitch:
         self._changing_auth = True
         self._resume_mining.clear()
         try:
-            tasks = [task for task in (self._run_task, self._schedule_task, self._watching_task, self._mnt_task)
+            # The idle loop and its side watcher are their own tasks, not children of _run: drain them too.
+            self._idle_watch_allowed = False
+            idle_tasks = self.idle_watch.stop_all()
+            tasks = [task for task in (self._run_task, self._schedule_task, self._watching_task, self._mnt_task,
+                                       *idle_tasks)
                      if task is not None and task is not asyncio.current_task()]
             for task in tasks:
                 task.cancel()
@@ -240,6 +249,7 @@ class Twitch:
             self._inventory_loaded = False
             if self._state is not State.EXIT:
                 self._state = State.IDLE
+            self.idle_watch.reset()
             self._changing_auth = False
             self._resume_mining.set()
 
@@ -280,6 +290,8 @@ class Twitch:
 
     async def shutdown(self) -> None:
         start_time = time()
+        # the idle loop saves its points history at most every 5 minutes and may not get to its own stop
+        self.idle_watch.save_history()
         self._channel_service.clear_bans()
         self.diagnostics.stop_logs()
         await self.helper.stop()
@@ -311,16 +323,67 @@ class Twitch:
         # this allows aiohttp to safely close the session
         await asyncio.sleep(start_time + 0.5 - time())
 
+    def logged_in_user_id(self) -> int | None:
+        """The account's user id while logged in, otherwise None."""
+        if not self._auth_state._logged_in.is_set():
+            return None
+        return getattr(self._auth_state, "user_id", None)
+
     def wait_until_login(self) -> abc.Coroutine[Any, Any, Literal[True]]:
         """Wait until the user is logged in."""
         return self._auth_state._logged_in.wait()
 
-    def change_state(self, state: State) -> None:
-        """Change the current state of the miner."""
+    def change_state(self, state: State, *, idle_watch: bool = False) -> None:
+        """Change the current state of the miner.
+
+        idle_watch is only honoured for IDLE: it marks "nothing can be mined", so the
+        idle service may watch the owner's listed channels (main mode). Any other state
+        stops main mode; with watch_slots 2, side mode then runs next to drop mining and
+        keeps running across these states.
+        """
         if self._state is not State.EXIT:
             # prevent state changing once we switch to exit state
             self._state = state
+            self._idle_watch_allowed = idle_watch and state is State.IDLE
+            if not self._idle_watch_allowed:
+                # the short reload states keep the loop's events and chat (see KEEP_EVENTS_STATES)
+                keep = state in KEEP_EVENTS_STATES
+                if not (self.idle_watch.active and self.idle_watch.mode == "side"):
+                    was_idle_watching = self.idle_watch.active
+                    self.idle_watch.stop(keep_events=keep)
+                    # The stopped loop leaves its idle channel watched; CHANNELS_FETCH would carry it
+                    # as a drop candidate. A channel drops can use stays (the loop's own handover).
+                    if (
+                        was_idle_watching
+                        and (watching := self.watching_channel.get_with_default(None)) is not None
+                        and not self.can_watch(watching)
+                    ):
+                        self.stop_watching()
+                # INVENTORY_FETCH never starts side mode, it only keeps one: GAMES_UPDATE pauses side
+                # mode seconds later, so a start would only churn the watch, the points read and the chat
+                if state is not State.INVENTORY_FETCH or self.idle_watch.active:
+                    self._side_watch_step(keep_events=keep)
         self._state_change.set()
+
+    def _side_watch_step(self, *, keep_events: bool = False) -> None:
+        """Run idle watching in side mode next to drop mining while it may run (watch_slots 2), else stop side mode."""
+        idle = self.idle_watch
+        if self._state is not State.EXIT and not self._idle_watch_allowed and idle.side_allowed():
+            idle.enter(side=True)
+        elif idle.active and idle.mode == "side":
+            idle.stop(keep_events=keep_events)
+
+    def idle_channels_changed(self) -> None:
+        """Re-run the IDLE step for an edited idle option or the points pause; drop mining needs no games update."""
+        self.idle_watch.settings_changed()
+        # the points tab lists the idle channels, also while drops are mined
+        self.gui.points.refresh()
+        # watch_slots and the points pause start or stop side mode next to drop mining
+        self._side_watch_step()
+        if self._state is State.IDLE:
+            self._state_change.set()
+            if self.idle_watch.active:
+                self.idle_watch.poke()
 
     def request_games_update(self) -> bool:
         """Queue a mining-policy recalculation without racing the active state step."""
@@ -339,8 +402,8 @@ class Twitch:
             and self._inventory_loaded
             and self._state not in (State.INVENTORY_FETCH, State.EXIT)
         ):
-            self._state = State.GAMES_UPDATE
-            self._state_change.set()
+            # change_state, not a bare assignment: leaving IDLE must stop idle watching
+            self.change_state(State.GAMES_UPDATE)
 
     def request_inventory_refresh(self, *, clear_cache: bool = False) -> bool:
         """Queue an inventory refresh without racing the active state-machine step.
@@ -366,8 +429,8 @@ class Twitch:
             and self._state is not State.EXIT
             and self.is_mining_time()
         ):
-            self._state = State.INVENTORY_FETCH
-            self._state_change.set()
+            # change_state, not a bare assignment: leaving IDLE must stop idle watching
+            self.change_state(State.INVENTORY_FETCH)
 
     def get_change_state_callable(self, state: State) -> abc.Callable[[], None]:
         """Return a callable that changes state when invoked (deferred call for GUI usage)."""
@@ -521,6 +584,19 @@ class Twitch:
         """Print a message in the GUI."""
         self.gui.print(message, collapse_key=collapse_key)
 
+    def _add_channel_topics(self, channels: abc.Iterable[Channel]) -> None:
+        """Subscribe to the stream state and stream updates of channels."""
+        topics: list[WebsocketTopic] = []
+        for channel in channels:
+            topics.append(WebsocketTopic(
+                "Channel", "StreamState", channel.id, self._message_handler_service.process_stream_state,
+            ))
+            topics.append(WebsocketTopic(
+                "Channel", "StreamUpdate", channel.id, self._message_handler_service.process_stream_update,
+            ))
+        if topics:
+            self.websocket.add_topics(topics)
+
     def _remove_channel_topics(self, channels: abc.Iterable[Channel]) -> None:
         """Retire websocket topics and outstanding stream checks for channels."""
         topics_to_remove: list[str] = []
@@ -577,6 +653,8 @@ class Twitch:
         # Initialize API clients now that GUI is available
         self._ensure_api_clients()
         auth_state = await self.get_auth()
+        # the logged-in account's bet list, also when idle watching does not run
+        self.gui.points.refresh_bets()
         await self.websocket.start()
         # NOTE: watch task is explicitly restarted on each new run
         if self._watching_task is not None:
@@ -589,6 +667,9 @@ class Twitch:
             [
                 WebsocketTopic(
                     "User", "Drops", auth_state.user_id, self._message_handler_service.process_drops
+                ),
+                WebsocketTopic(
+                    "User", "CommunityPoints", auth_state.user_id, self.idle_watch.process_points
                 ),
                 WebsocketTopic(
                     "User",
@@ -616,7 +697,7 @@ class Twitch:
                     self.gui.status.update(_.t["gui"]["status"]["idle"])
                 else:
                     self.gui.status.update(self._closed_status())
-                self.stop_watching()
+                self._idle_watch_step()
                 # clear the flag and wait until it's set again
                 self._state_change.clear()
             elif self._state is State.INVENTORY_FETCH:
@@ -742,7 +823,7 @@ class Twitch:
                         _.t["status"]["no_campaign"],
                         collapse_key="status.no_campaign",
                     )
-                    self.change_state(State.IDLE)
+                    self.change_state(State.IDLE, idle_watch=True)
             elif self._state is State.CHANNELS_FETCH:
                 self.gui.status.update(_.t["gui"]["status"]["gathering"])
                 # start with all current channels, keep them in memory for smooth update
@@ -820,8 +901,10 @@ class Twitch:
                 # ensure that we won't end up with more channels than we can handle
                 # NOTE: we trim from the end because that's where the non-priority,
                 # offline (or online but low viewers) channels end up
-                to_remove_channels = ordered_channels[MAX_CHANNELS:]
-                ordered_channels = ordered_channels[:MAX_CHANNELS]
+                # with two watch slots, room stays for the listed channels and their event topics
+                room = min(MAX_CHANNELS, self.idle_watch.drop_channel_room())
+                to_remove_channels = ordered_channels[room:]
+                ordered_channels = ordered_channels[:room]
                 if to_remove_channels:
                     # tracked channels and gui were cleared earlier, so no need to do it here
                     # just make sure to unsubscribe from their topics
@@ -833,25 +916,7 @@ class Twitch:
                 # Batch update GUI - prevents flickering from individual adds
                 self.gui.channels.batch_update(ordered_channels)
                 # subscribe to these channel's state updates
-                to_add_topics: list[WebsocketTopic] = []
-                for channel_id in channels:
-                    to_add_topics.append(
-                        WebsocketTopic(
-                            "Channel",
-                            "StreamState",
-                            channel_id,
-                            self._message_handler_service.process_stream_state,
-                        )
-                    )
-                    to_add_topics.append(
-                        WebsocketTopic(
-                            "Channel",
-                            "StreamUpdate",
-                            channel_id,
-                            self._message_handler_service.process_stream_update,
-                        )
-                    )
-                self.websocket.add_topics(to_add_topics)
+                self._add_channel_topics(channels.values())
                 # websocket events reach the tracked object, so the manual target must use it
                 if self._manual_target_channel is not None:
                     self._manual_target_channel = channels.get(
@@ -884,7 +949,6 @@ class Twitch:
                     unbanned_channels,
                     banned_channels,
                     retained_channels,
-                    to_add_topics,
                     ordered_channels,
                     watching_channel,
                 )
@@ -896,7 +960,9 @@ class Twitch:
                 selected_channel: Channel | None = self.gui.channels.get_selection()
                 watching_channel: Channel | None = self.watching_channel.get_with_default(None)  # type: ignore[no-redef]
 
-                # Handle user selection
+                # Handle user selection; the user's pick wins over a drop stall hold
+                if selected_channel is not None:
+                    self._watch_service.stall.release(selected_channel.id)
                 if selected_channel is not None and self.can_watch(selected_channel):
                     # Check if this is a game change -> enter manual mode
                     if watching_channel and selected_channel.game != watching_channel.game:
@@ -957,7 +1023,7 @@ class Twitch:
                 else:
                     # No channels available to watch
                     self.print(_.t["status"]["no_channel"])
-                    self.change_state(State.IDLE)
+                    self.change_state(State.IDLE, idle_watch=True)
             elif self._state is State.EXIT:
                 self.gui.status.update(_.t["gui"]["status"]["exiting"])
                 # we've been requested to exit the application
@@ -969,9 +1035,22 @@ class Twitch:
             self._activate_pending_games_update()
             await self._state_change.wait()
 
+    def _idle_watch_step(self) -> None:
+        if self._idle_watch_allowed and self.idle_watch.allowed():
+            self.idle_watch.enter()
+            # a re-run of the IDLE branch just wrote "Idle" over "Idle watching <channel>"
+            self.idle_watch.show_status()
+        else:
+            self.idle_watch.stop()
+            self.stop_watching()
+
     def can_watch(self, channel: Channel) -> bool:
         """Delegate to WatchService."""
         return self.is_mining_time() and self._watch_service.can_watch(channel)
+
+    def held_out(self, channel: Channel) -> bool:
+        """Delegate to WatchService."""
+        return self._watch_service.held_out(channel)
 
     def should_switch(self, channel: Channel) -> bool:
         """Delegate to WatchService."""

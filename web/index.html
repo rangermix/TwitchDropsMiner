@@ -70,6 +70,7 @@
                     <button class="tab-button active" data-tab="main">Main</button>
                     <button class="tab-button" data-tab="inventory">Inventory</button>
                     <button class="tab-button" data-tab="history">History</button>
+                    <button class="tab-button" data-tab="points">Points</button>
                     <button class="tab-button" data-tab="settings">Settings</button>
                     <button class="tab-button" data-tab="help">Help</button>
                 </nav>
@@ -274,6 +275,47 @@
             </div>
         </div>
 
+        <!-- Points Tab -->
+        <div id="points-tab" class="tab-content">
+            <div class="points-container">
+                <section class="settings-section points-header">
+                    <div class="points-header-text">
+                        <h2 data-points-text="title">Channel points</h2>
+                        <p id="points-status" class="points-status" role="status"></p>
+                    </div>
+                    <div class="points-actions">
+                        <button type="button" id="points-open-settings" class="secondary-btn points-action-btn"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.8 1h2.4l.4 1.9 1.2.5 1.6-1.1 1.7 1.7-1.1 1.6.5 1.2 1.9.4v2.4l-1.9.4-.5 1.2 1.1 1.6-1.7 1.7-1.6-1.1-1.2.5-.4 1.9H6.8l-.4-1.9-1.2-.5-1.6 1.1-1.7-1.7 1.1-1.6-.5-1.2L1 9.2V6.8l1.9-.4.5-1.2-1.1-1.6 1.7-1.7 1.6 1.1 1.2-.5zM8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" fill-rule="evenodd"/></svg><span class="points-action-label">Settings &gt; Points</span></button>
+                        <button type="button" id="points-open-history" class="secondary-btn points-action-btn"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="9" width="3" height="6" rx="0.5"/><rect x="6.5" y="5" width="3" height="10" rx="0.5"/><rect x="12" y="1" width="3" height="14" rx="0.5"/></svg><span class="points-action-label">History &gt; Channel points</span></button>
+                        <button type="button" id="points-pause-btn" class="secondary-btn points-action-btn">Pause channel points</button>
+                    </div>
+                    <p id="points-pause-error" class="help-text" role="alert" hidden></p>
+                </section>
+                <div class="points-grid">
+                    <section class="settings-section">
+                        <h2 data-points-text="channels_header">Listed channels</h2>
+                        <div class="points-table-wrap">
+                            <table id="points-table" class="points-table points-channel-table" role="table">
+                                <thead role="rowgroup">
+                                    <tr role="row">
+                                        <th scope="col" role="columnheader" data-points-text="col_channel">Channel</th>
+                                        <th scope="col" role="columnheader" data-points-text="col_live">Status</th>
+                                        <th scope="col" role="columnheader" data-points-text="col_balance">Balance</th>
+                                        <th scope="col" role="columnheader" data-points-text="col_last_gain">Last gain</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="points-tbody" role="rowgroup"></tbody>
+                            </table>
+                        </div>
+                        <p id="points-empty" class="help-text" data-points-text="no_channels">No channels are listed. Add channels under Settings &gt; Points.</p>
+                    </section>
+                    <section class="settings-section points-log-section">
+                        <h2 data-points-text="log_header">Channel points log</h2>
+                        <div id="points-log" class="console-output points-log"></div>
+                    </section>
+                </div>
+            </div>
+        </div>
+
         <!-- Settings Tab -->
         <div id="settings-tab" class="tab-content">
             <div class="settings-container">
@@ -281,6 +323,7 @@
                     <button type="button" class="settings-tab-button active" id="settings-tab-general" role="tab" data-settings-tab="general" aria-controls="settings-panel-general" aria-selected="true" tabindex="0">General</button>
                     <button type="button" class="settings-tab-button" id="settings-tab-mining" role="tab" data-settings-tab="mining" aria-controls="settings-panel-mining" aria-selected="false" tabindex="-1">Mining</button>
                     <button type="button" class="settings-tab-button" id="settings-tab-games" role="tab" data-settings-tab="games" aria-controls="settings-panel-games" aria-selected="false" tabindex="-1">Games</button>
+                    <button type="button" class="settings-tab-button" id="settings-tab-points" role="tab" data-settings-tab="points" aria-controls="settings-panel-points" aria-selected="false" tabindex="-1">Points</button>
                     <button type="button" class="settings-tab-button" id="settings-tab-notifications" role="tab" data-settings-tab="notifications" aria-controls="settings-panel-notifications" aria-selected="false" tabindex="-1">Notifications</button>
                     <button type="button" class="settings-tab-button" id="settings-tab-account" role="tab" data-settings-tab="account" aria-controls="settings-panel-account" aria-selected="false" tabindex="-1">Account &amp; Maintenance</button>
                 </div>
@@ -418,6 +461,205 @@
                         </div>
                     </section>
                 </div>
+                <div id="settings-panel-points" class="settings-panel points-container points-settings" role="tabpanel" aria-labelledby="settings-tab-points" hidden>
+                    <div>
+                        <section class="settings-section" id="idle-channels-section">
+                            <h2 id="idle-channels-title">Idle watching channels</h2>
+                            <p id="idle-channels-help" class="help-text">When nothing can be mined, watch these channels for their watch streak and channel points. Use lowercase Twitch logins, at most 20. With the watch priority List order, this order decides which live channel is watched first. With two channels watched at a time, they are also watched next to drop mining.</p>
+                            <div id="idle-channels-list" class="reward-type-list ordered"></div>
+                            <div class="idle-channel-add-row">
+                                <input type="text" id="idle-channel-input" maxlength="25" autocomplete="off" aria-label="Idle watching channels" />
+                                <button type="button" id="idle-channel-add" class="small-btn">Add</button>
+                            </div>
+                            <div class="idle-import-row">
+                                <button type="button" id="idle-import-btn" class="small-btn" data-points-text="import_follows">Import followed channels</button>
+                                <p id="idle-import-status" class="help-text" role="status"></p>
+                            </div>
+                            <p id="idle-channels-error" class="help-text" role="alert" hidden></p>
+                        </section>
+                        <section class="settings-section">
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="claim-channel-points" aria-describedby="claim-channel-points-help" />
+                                <span id="claim-channel-points-label">Claim channel points bonus while idle watching</span>
+                            </label>
+                            <p id="claim-channel-points-help" class="help-text">Claims the channel points bonus, only while the miner is idle watching. Twitch offers a bonus only on the channel being watched; on your other listed channels only a bonus left open, for example by watching in a browser, is claimed.</p>
+                            <p id="claim-channel-points-error" class="help-text" role="alert" hidden></p>
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="share-watch-streaks" aria-describedby="share-watch-streaks-help" />
+                                <span id="share-watch-streaks-label">Share watch streaks while idle watching</span>
+                            </label>
+                            <p id="share-watch-streaks-help" class="help-text">Shares a watch streak once Twitch allows it, only while the miner is idle watching your listed channels. Twitch posts a visible watch streak notice in that streamer's chat under your name.</p>
+                            <p id="share-watch-streaks-error" class="help-text" role="alert" hidden></p>
+                        </section>
+                        <section class="settings-section">
+                            <h2 data-points-text="order_header">Watch order</h2>
+                            <label>
+                                <span data-points-text="idle_priority">Priority for watching</span>
+                                <select id="points-setting-idle_priority" data-points-setting="idle_priority" aria-describedby="points-setting-idle_priority-help">
+                                    <option value="list" data-points-text="priority_list">List order</option>
+                                    <option value="points_low" data-points-text="priority_points_low">Lowest balance first</option>
+                                    <option value="points_high" data-points-text="priority_points_high">Highest balance first</option>
+                                    <option value="subscribed" data-points-text="priority_subscribed">Channels with a points multiplier first</option>
+                                </select>
+                            </label>
+                            <p id="points-setting-idle_priority-help" class="help-text" data-points-text="idle_priority_help">Which live listed channel is watched first. List order follows the list above. The other choices use the last known channel points balance, or put channels with an active points multiplier first.</p>
+                            <p id="points-setting-idle_priority-error" class="help-text" role="alert" hidden></p>
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="points-setting-idle_streak_first" data-points-setting="idle_streak_first" aria-describedby="points-setting-idle_streak_first-help" />
+                                <span data-points-text="idle_streak_first">Visit new streams for the watch streak first</span>
+                            </label>
+                            <p id="points-setting-idle_streak_first-help" class="help-text" data-points-text="idle_streak_first_help">Each live listed channel gets one short visit per stream before the first channel in priority order is watched. Off: no visits are made.</p>
+                            <p id="points-setting-idle_streak_first-error" class="help-text" role="alert" hidden></p>
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="points-setting-streak_recovery" data-points-setting="streak_recovery" aria-describedby="points-setting-streak_recovery-help" />
+                                <span data-points-text="streak_recovery">Retry watch streak visits</span>
+                            </label>
+                            <p id="points-setting-streak_recovery-help" class="help-text" data-points-text="streak_recovery_help">When a full visit did not earn the watch streak bonus, visit that channel up to two more times during the same stream.</p>
+                            <p id="points-setting-streak_recovery-error" class="help-text" role="alert" hidden></p>
+                            <label>
+                                <span data-points-text="watch_slots">Channels watched at a time</span>
+                                <select id="points-setting-watch_slots" data-points-setting="watch_slots" aria-describedby="points-setting-watch_slots-help">
+                                    <option value="1" data-points-text="watch_slots_one">One: drops or idle watching</option>
+                                    <option value="2" data-points-text="watch_slots_two">Two: idle watching next to drops</option>
+                                </select>
+                            </label>
+                            <p id="points-setting-watch_slots-help" class="help-text" data-points-text="watch_slots_help">With two, idle watching also runs while a drop is mined: it watches one listed channel next to the drop channel. The second slot only uses listed channels that drops cannot use and whose stream lists no campaign for a game TDM mines with drops still to earn, so drop mining keeps its channel. This doubles the video traffic. Not tested live yet.</p>
+                            <p id="points-setting-watch_slots-error" class="help-text" role="alert" hidden></p>
+                        </section>
+                    </div>
+                    <div>
+                        <section class="settings-section">
+                            <h2 data-points-text="actions_header">Raids, moments and chat</h2>
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="points-setting-follow_raids" data-points-setting="follow_raids" aria-describedby="points-setting-follow_raids-help" />
+                                <span data-points-text="follow_raids">Follow raids of the watched channel</span>
+                            </label>
+                            <p id="points-setting-follow_raids-help" class="help-text" data-points-text="follow_raids_help">Joins a raid that starts on the channel being watched, which earns channel points. You follow the raid to its target channel, but the target channel is not watched.</p>
+                            <p id="points-setting-follow_raids-error" class="help-text" role="alert" hidden></p>
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="points-setting-claim_moments" data-points-setting="claim_moments" aria-describedby="points-setting-claim_moments-help" />
+                                <span data-points-text="claim_moments">Claim moments</span>
+                            </label>
+                            <p id="points-setting-claim_moments-help" class="help-text" data-points-text="claim_moments_help">Claims a community moment on live listed channels while idle watching. This costs no points.</p>
+                            <p id="points-setting-claim_moments-error" class="help-text" role="alert" hidden></p>
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="points-setting-join_chat" data-points-setting="join_chat" aria-describedby="points-setting-join_chat-help" />
+                                <span data-points-text="join_chat">Join the chat of the watched channel</span>
+                            </label>
+                            <p id="points-setting-join_chat-help" class="help-text" data-points-text="join_chat_help">Connects to the chat without sending messages. You then appear in the channel's viewer list, so the streamer and other viewers can see that you are there.</p>
+                            <p id="points-setting-join_chat-error" class="help-text" role="alert" hidden></p>
+                        </section>
+                        <section class="settings-section">
+                            <h2 data-points-text="predictions_header">Predictions</h2>
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="points-setting-predictions_enabled" data-points-setting="predictions_enabled" aria-describedby="points-setting-predictions_enabled-help" />
+                                <span data-points-text="predictions_enabled">Place predictions on live listed channels</span>
+                            </label>
+                            <p id="points-setting-predictions_enabled-help" class="help-text" data-points-text="predictions_enabled_help">Warning: predictions spend your channel points and can lose them. A lost prediction is not refunded.</p>
+                            <p id="points-setting-predictions_enabled-error" class="help-text" role="alert" hidden></p>
+                            <div class="points-fields">
+                                <div class="points-field points-field-wide">
+                                    <label>
+                                        <span data-points-text="prediction_strategy">Strategy</span>
+                                        <select id="points-setting-prediction_strategy" data-points-setting="prediction_strategy" aria-describedby="points-setting-prediction_strategy-help">
+                                            <option value="smart" data-points-text="strategy_smart">Smart: of the two most voted outcomes, the one with fewer points when their votes are close, otherwise most voted</option>
+                                            <option value="most_voted" data-points-text="strategy_most_voted">Most voted: the outcome with the most users</option>
+                                            <option value="high_odds" data-points-text="strategy_high_odds">High odds: the outcome with the fewest points</option>
+                                            <option value="favourite" data-points-text="strategy_favourite">Favourite: the outcome with the most points placed</option>
+                                            <option value="fixed" data-points-text="strategy_fixed">Fixed: the outcome with the number set below</option>
+                                        </select>
+                                    </label>
+                                    <p id="points-setting-prediction_strategy-help" class="help-text" data-points-text="prediction_strategy_help">How the outcome is chosen. No strategy is known to beat the other viewers on average.</p>
+                                    <p id="points-setting-prediction_strategy-error" class="help-text" role="alert" hidden></p>
+                                </div>
+                                <div class="points-field points-field-wide" data-show-when="prediction_strategy:fixed">
+                                    <label>
+                                        <span data-points-text="prediction_fixed_option">Outcome number for Fixed</span>
+                                        <input type="number" id="points-setting-prediction_fixed_option" data-points-setting="prediction_fixed_option" min="1" max="10" step="1" inputmode="numeric" aria-describedby="points-setting-prediction_fixed_option-help" />
+                                    </label>
+                                    <p id="points-setting-prediction_fixed_option-help" class="help-text" data-points-text="prediction_fixed_option_help">Fixed bets on this outcome, counted from 1 in the order Twitch lists them. With fewer outcomes the bet is skipped.</p>
+                                    <p id="points-setting-prediction_fixed_option-error" class="help-text" role="alert" hidden></p>
+                                </div>
+                                <div class="points-field">
+                                    <label>
+                                        <span data-points-text="prediction_percent">Stake in percent of the balance</span>
+                                        <input type="number" id="points-setting-prediction_percent" data-points-setting="prediction_percent" min="1" max="100" step="1" inputmode="numeric" aria-describedby="points-setting-prediction_percent-help" />
+                                    </label>
+                                    <p id="points-setting-prediction_percent-help" class="help-text" data-points-text="prediction_percent_help">Share of the channel's points balance to bet, from 1 to 100.</p>
+                                    <p id="points-setting-prediction_percent-error" class="help-text" role="alert" hidden></p>
+                                </div>
+                                <div class="points-field">
+                                    <label>
+                                        <span data-points-text="prediction_max_points">Highest stake in points</span>
+                                        <input type="number" id="points-setting-prediction_max_points" data-points-setting="prediction_max_points" min="10" max="250000" step="1" inputmode="numeric" aria-describedby="points-setting-prediction_max_points-help" />
+                                    </label>
+                                    <p id="points-setting-prediction_max_points-help" class="help-text" data-points-text="prediction_max_points_help">The stake never exceeds this, from 10 to 250000. A stake below 10 points is skipped.</p>
+                                    <p id="points-setting-prediction_max_points-error" class="help-text" role="alert" hidden></p>
+                                </div>
+                                <div class="points-field">
+                                    <label>
+                                        <span data-points-text="prediction_max_pool_percent">Largest share of the outcome's pool (%)</span>
+                                        <input type="number" id="points-setting-prediction_max_pool_percent" data-points-setting="prediction_max_pool_percent" min="0" max="100" step="1" inputmode="numeric" aria-describedby="points-setting-prediction_max_pool_percent-help" />
+                                    </label>
+                                    <p id="points-setting-prediction_max_pool_percent-help" class="help-text" data-points-text="prediction_max_pool_percent_help">Stake at most this percent of the points already on the chosen outcome, from 0 to 100, because a large stake in a small pool lowers your own payout. A capped stake below 10 points is skipped. 0 turns the cap off.</p>
+                                    <p id="points-setting-prediction_max_pool_percent-error" class="help-text" role="alert" hidden></p>
+                                </div>
+                                <div class="points-field">
+                                    <label>
+                                        <span data-points-text="prediction_min_balance">Lowest balance to bet</span>
+                                        <input type="number" id="points-setting-prediction_min_balance" data-points-setting="prediction_min_balance" min="0" max="10000000" step="1" inputmode="numeric" aria-describedby="points-setting-prediction_min_balance-help" />
+                                    </label>
+                                    <p id="points-setting-prediction_min_balance-help" class="help-text" data-points-text="prediction_min_balance_help">No bet while the channel's points balance is below this, from 0 to 10000000. 0 turns the check off.</p>
+                                    <p id="points-setting-prediction_min_balance-error" class="help-text" role="alert" hidden></p>
+                                </div>
+                                <div class="points-field">
+                                    <label>
+                                        <span data-points-text="prediction_min_voters">Fewest voters to bet</span>
+                                        <input type="number" id="points-setting-prediction_min_voters" data-points-setting="prediction_min_voters" min="0" max="1000000" step="1" inputmode="numeric" aria-describedby="points-setting-prediction_min_voters-help" />
+                                    </label>
+                                    <p id="points-setting-prediction_min_voters-help" class="help-text" data-points-text="prediction_min_voters_help">No bet unless at least this many users have voted, over all outcomes, from 0 to 1000000. 0 turns the check off.</p>
+                                    <p id="points-setting-prediction_min_voters-error" class="help-text" role="alert" hidden></p>
+                                </div>
+                                <div class="points-field points-field-wide">
+                                    <label>
+                                        <span data-points-text="prediction_min_odds">Lowest odds to bet</span>
+                                        <input type="number" id="points-setting-prediction_min_odds" data-points-setting="prediction_min_odds" min="1" max="100" step="0.01" inputmode="decimal" aria-describedby="points-setting-prediction_min_odds-help" />
+                                    </label>
+                                    <p id="points-setting-prediction_min_odds-help" class="help-text" data-points-text="prediction_min_odds_help">No bet unless the chosen outcome pays at least this many points per point staked, from 1 to 100. The odds count TDM's own stake: all points plus the stake, divided by the outcome's points plus the stake, so a large stake in a small pool lowers them. 1 turns the check off.</p>
+                                    <p id="points-setting-prediction_min_odds-error" class="help-text" role="alert" hidden></p>
+                                </div>
+                                <div class="points-field points-field-wide">
+                                    <label>
+                                        <span data-points-text="prediction_timing">Bet time</span>
+                                        <select id="points-setting-prediction_timing" data-points-setting="prediction_timing" aria-describedby="points-setting-prediction_timing-help">
+                                            <option value="before_close" data-points-text="timing_before_close">Before close: a set number of seconds before the window closes</option>
+                                            <option value="after_open" data-points-text="timing_after_open">After open: a set number of seconds after the prediction opens</option>
+                                            <option value="percent" data-points-text="timing_percent">Percent: a share of the window after the prediction opens</option>
+                                        </select>
+                                    </label>
+                                    <p id="points-setting-prediction_timing-help" class="help-text" data-points-text="prediction_timing_help">When the bet is placed, never later than 1 second before the window closes. The time is set when the prediction is first seen; a later change does not move a bet that is already waiting.</p>
+                                    <p id="points-setting-prediction_timing-error" class="help-text" role="alert" hidden></p>
+                                </div>
+                                <div class="points-field" data-show-when="prediction_timing:before_close,after_open">
+                                    <label>
+                                        <span data-points-text="prediction_delay_seconds">Seconds for the bet time</span>
+                                        <input type="number" id="points-setting-prediction_delay_seconds" data-points-setting="prediction_delay_seconds" min="0" max="3600" step="1" inputmode="numeric" aria-describedby="points-setting-prediction_delay_seconds-help" />
+                                    </label>
+                                    <p id="points-setting-prediction_delay_seconds-help" class="help-text" data-points-text="prediction_delay_seconds_help">Seconds before the close (Before close) or after the open (After open), from 0 to 3600. Percent does not use it.</p>
+                                    <p id="points-setting-prediction_delay_seconds-error" class="help-text" role="alert" hidden></p>
+                                </div>
+                                <div class="points-field" data-show-when="prediction_timing:percent">
+                                    <label>
+                                        <span data-points-text="prediction_timer_percent">Percent of the window</span>
+                                        <input type="number" id="points-setting-prediction_timer_percent" data-points-setting="prediction_timer_percent" min="1" max="99" step="1" inputmode="numeric" aria-describedby="points-setting-prediction_timer_percent-help" />
+                                    </label>
+                                    <p id="points-setting-prediction_timer_percent-help" class="help-text" data-points-text="prediction_timer_percent_help">Share of the window after which the bet is placed with Percent, from 1 to 99. The other times do not use it.</p>
+                                    <p id="points-setting-prediction_timer_percent-error" class="help-text" role="alert" hidden></p>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                </div>
                 <div id="settings-panel-notifications" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-notifications" hidden>
                     <section class="settings-section" role="group" aria-labelledby="settings-notification-events-header" aria-describedby="settings-notification-events-help">
                         <h2 id="settings-notification-events-header">Notify me about</h2>
@@ -529,7 +771,7 @@
                 <ul>
                     <li>Stream-less drop mining - saves bandwidth</li>
                     <li>Game priority and exclusion lists</li>
-                    <li>Tracks up to 199 channels simultaneously</li>
+                    <li>Tracks up to 198 channels simultaneously</li>
                     <li>Automatic channel switching</li>
                     <li>Real-time progress tracking</li>
                 </ul>
@@ -562,6 +804,11 @@
 
         <!-- History Tab -->
         <div id="history-tab" class="tab-content">
+            <div class="settings-tabs history-view-tabs" role="tablist">
+                <button type="button" class="settings-tab-button active" id="history-tab-drops" role="tab" data-history-tab="drops" data-history-key="title" aria-controls="history-panel-drops" aria-selected="true" tabindex="0">Drop History</button>
+                <button type="button" class="settings-tab-button" id="history-tab-points" role="tab" data-history-tab="points" data-points-text="title" aria-controls="history-panel-points" aria-selected="false" tabindex="-1">Channel points</button>
+            </div>
+            <div id="history-panel-drops" class="settings-panel" role="tabpanel" aria-labelledby="history-tab-drops">
             <div class="history-toolbar" style="
                 display: flex;
                 align-items: center;
@@ -571,8 +818,6 @@
                 border-bottom: 1px solid var(--border-color, #333);
                 flex-wrap: wrap;
             ">
-                <span data-history-key="title" style="font-weight:600; font-size:1rem;">Drop History</span>
-
                 <input
                     id="history-filter-game"
                     type="text"
@@ -582,7 +827,7 @@
                         padding: 5px 10px;
                         border-radius: 6px;
                         border: 1px solid var(--border-color, #444);
-                        background: var(--bg-input, #2a2a3e);
+                        background: var(--bg-primary);
                         color: var(--text-primary, #cdd6f4);
                         width: 200px;
                     "
@@ -596,7 +841,7 @@
                         padding: 5px 10px;
                         border-radius: 6px;
                         border: 1px solid var(--border-color, #444);
-                        background: var(--bg-input, #2a2a3e);
+                        background: var(--bg-primary);
                         color: var(--text-primary, #cdd6f4);
                     "
                 />
@@ -626,7 +871,7 @@
                 <button id="history-btn-stats" data-history-key="stats" style="
                     padding: 5px 14px;
                     border-radius: 6px;
-                    background: var(--bg-button, #313244);
+                    background: var(--secondary-bg);
                     color: var(--text-primary, #cdd6f4);
                     border: 1px solid var(--border-color, #444);
                     cursor: pointer;
@@ -698,6 +943,58 @@
             </div>
 
             <div style="display:flex; justify-content:center; gap:8px; padding:16px;" id="history-pagination"></div>
+            </div>
+            <div id="history-panel-points" class="settings-panel points-container" role="tabpanel" aria-labelledby="history-tab-points" hidden>
+                <section class="settings-section" id="points-history-section">
+                    <h2 class="visually-hidden-label" data-points-text="history_header">History</h2>
+                    <div class="points-history-controls">
+                        <label id="points-history-select" class="points-history-select">
+                            <span data-points-text="history_channel">Channel</span>
+                            <select id="points-history-channel"></select>
+                        </label>
+                        <label id="points-history-range-select" class="points-history-select">
+                            <span data-points-text="history_range">Period</span>
+                            <select id="points-history-range"></select>
+                        </label>
+                    </div>
+                    <p id="points-history-empty" class="help-text" data-points-text="history_empty">No balance history yet for the listed channels.</p>
+                    <div id="points-history-body" hidden>
+                        <div id="points-history-chart" class="points-history-chart"></div>
+                        <p id="points-history-since" class="help-text"></p>
+                        <div class="points-history-tables">
+                            <div class="points-table-wrap">
+                                <table class="points-table points-history-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col" data-points-text="history_col_source">Source</th>
+                                            <th scope="col" data-points-text="history_col_points">Points</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="points-history-gains"></tbody>
+                                </table>
+                            </div>
+                            <div class="points-table-wrap">
+                                <table class="points-table points-history-table">
+                                    <caption data-points-text="history_bets">Bets</caption>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col" data-points-text="history_bet_won">Won</th>
+                                            <th scope="col" data-points-text="history_bet_lost">Lost</th>
+                                            <th scope="col" data-points-text="history_bet_refunded">Refunded</th>
+                                            <th scope="col" data-points-text="history_bet_net">Net</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="points-history-bets"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <h3 class="points-history-bet-header" data-points-text="history_bet_list">Bets, last 90 days</h3>
+                        <p id="points-history-bet-none" class="help-text" data-points-text="history_bet_none">No bets in the last 90 days.</p>
+                        <div id="points-history-bet-list" class="points-bet-list"></div>
+                        <button type="button" id="points-history-bet-more" class="small-btn" data-points-text="history_bet_more" hidden>Show 20 more</button>
+                    </div>
+                </section>
+            </div>
         </div>
         <!-- Footer -->
         <footer class="footer">

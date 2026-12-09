@@ -15,7 +15,8 @@ const state = {
     pauseRevision: 0,
     pauseServerRevision: null,
     pauseInstance: null,
-    pauseEpoch: 0
+    pauseEpoch: 0,
+    points: {paused: false, active: false, channels: []}
 };
 
 // ==================== UI Utilities ====================
@@ -230,6 +231,8 @@ socket.on('initial_state', (data) => {
         data.console.forEach(line => {
             const div = document.createElement('div');
             div.textContent = line;
+            // shortcut: initial lines are aged from page load, so in a tab open for over a day they can stay up to 48 h; send epoch times with the history if that matters
+            div.dataset.at = Date.now();
             fragment.appendChild(div);
         });
         consoleEl.appendChild(fragment);
@@ -239,6 +242,7 @@ socket.on('initial_state', (data) => {
         }
     }
 
+    if (data.points) updatePointsState(data.points, true);
     if (data.settings) updateSettingsUI(data.settings, true);
     if (data.login) updateLoginStatus(data.login);
     if (data.manual_mode) updateManualModeUI(data.manual_mode);
@@ -264,6 +268,35 @@ socket.on('status_update', (data) => {
 
 socket.on('console_output', (data) => {
     addConsoleLine(data.message);
+});
+
+socket.on('points_update', (data) => {
+    updatePointsState(data);
+});
+
+socket.on('points_history', (data) => {
+    updatePointsHistory(data);
+});
+
+// before points_bets: a test finds each handler by its prefix
+socket.on('points_bet', (data) => {
+    updatePointsBet(data?.bet);
+});
+
+socket.on('points_bets', (data) => {
+    if (!Array.isArray(data?.bets)) return;
+    pointsBets = data.bets;
+    renderPointsHistory();
+});
+
+socket.on('points_paused_update', (data) => {
+    if (typeof data?.paused !== 'boolean') return;
+    state.points = {...state.points, paused: data.paused};
+    renderPoints();
+});
+
+socket.on('points_output', (data) => {
+    appendLogLine('points-log', data.message);
 });
 
 socket.on('channel_add', (data) => {
@@ -403,10 +436,26 @@ function addConsoleLine(message) {
 }
 
 function addConsoleLineRaw(line) {
-    const console = document.getElementById('console-output');
+    appendLogLine('console-output', line);
+}
+
+const LOG_MAX_AGE_MS = 86400000;
+
+// Lines are ordered by time, so only leading ones can be too old
+function pruneLogLines(id, now) {
+    const console = document.getElementById(id);
+    while (console.firstChild && now - Number(console.firstChild.dataset.at) > LOG_MAX_AGE_MS) {
+        console.removeChild(console.firstChild);
+    }
+}
+
+function appendLogLine(id, line) {
+    const console = document.getElementById(id);
     const div = document.createElement('div');
     div.textContent = line;
+    div.dataset.at = Date.now();
     console.appendChild(div);
+    pruneLogLines(id, Date.now());
     // Auto-scroll to bottom
     console.scrollTop = console.scrollHeight;
     // Limit lines
@@ -414,6 +463,10 @@ function addConsoleLineRaw(line) {
         console.removeChild(console.firstChild);
     }
 }
+
+setInterval(() => {
+    ['console-output', 'points-log'].forEach(id => pruneLogLines(id, Date.now()));
+}, 600000);
 
 function updateChannel(channelData) {
     state.channels[channelData.id] = channelData;
@@ -1590,6 +1643,13 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
     if (!authoritative && !changedFields.includes('mining_benefits') && state.settings.mining_benefits) {
         settings = {...settings, mining_benefits: state.settings.mining_benefits};
     }
+    // Same for the idle watching list and the claim toggle: a partial reply must not undo a confirmed write.
+    for (const key of ['idle_channels', 'idle_channel_options', 'claim_channel_points', 'share_watch_streaks',
+        ...(typeof POINTS_SETTINGS === 'undefined' ? [] : Object.keys(POINTS_SETTINGS))]) {
+        if (!authoritative && !changedFields.includes(key) && state.settings[key] !== undefined) {
+            settings = {...settings, [key]: state.settings[key]};
+        }
+    }
     settings = reconcileMiningOptIns(settings, authoritative, changedFields);
     if (settings.auto_claim || state.settings.auto_claim) {
         settings = {...settings, ...acceptAutoClaimSettings(settings)};
@@ -1600,6 +1660,12 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
     if (allowUnlinked && !allowUnlinked.disabled) allowUnlinked.checked = settings.allow_unlinked_campaigns === true;
     const preferFollowed = document.getElementById('prefer-followed-channels');
     if (preferFollowed && !preferFollowed.disabled) preferFollowed.checked = settings.prefer_followed_channels === true;
+    const claimPoints = document.getElementById('claim-channel-points');
+    if (claimPoints && !claimPoints.disabled) claimPoints.checked = settings.claim_channel_points !== false;
+    const shareStreaks = document.getElementById('share-watch-streaks');
+    if (shareStreaks && !shareStreaks.disabled) shareStreaks.checked = settings.share_watch_streaks === true;
+    if (typeof renderIdleChannels === 'function') renderIdleChannels(settings.idle_channels || []);
+    if (typeof renderPointsSettings === 'function') renderPointsSettings(settings);
     renderNotificationEvents();
     document.getElementById('dark-mode').checked = settings.dark_mode || false;
     document.getElementById('priority-list-only').checked = settings.priority_list_only !== false;
@@ -2858,6 +2924,7 @@ async function saveBooleanSetting(key, inputId, errorId, message) {
             ...state.settings,
             allow_unlinked_campaigns: data.settings.allow_unlinked_campaigns,
             prefer_followed_channels: data.settings.prefer_followed_channels,
+            [key]: data.settings[key],
             mining_opt_ins_revision: data.settings.mining_opt_ins_revision,
         }, false, [key]);
     } catch (failure) {
@@ -2865,7 +2932,8 @@ async function saveBooleanSetting(key, inputId, errorId, message) {
         error.hidden = false;
     } finally {
         input.disabled = false;
-        input.checked = state.settings[key] === true;
+        // the claim toggle defaults to on, so a rollback before the server value is known keeps it on.
+        input.checked = key === 'claim_channel_points' ? state.settings[key] !== false : state.settings[key] === true;
     }
 }
 
@@ -2879,6 +2947,770 @@ function onPreferFollowedChange() {
     return saveBooleanSetting('prefer_followed_channels', 'prefer-followed-channels', 'prefer-followed-error',
         state.translations.gui?.settings?.prefer_followed_channels_save_error ||
         'Could not save the followed channels option. Please try again.');
+}
+
+function onClaimChannelPointsChange() {
+    return saveBooleanSetting('claim_channel_points', 'claim-channel-points', 'claim-channel-points-error',
+        state.translations.gui?.settings?.claim_channel_points_save_error ||
+        'Could not save the channel points option. Please try again.');
+}
+
+function onShareWatchStreaksChange() {
+    return saveBooleanSetting('share_watch_streaks', 'share-watch-streaks', 'share-watch-streaks-error',
+        state.translations.gui?.settings?.share_watch_streaks_save_error ||
+        'Could not save the watch streak option. Please try again.');
+}
+
+// ==================== Points Tab ====================
+
+// Defaults and bounds mirror PointsSettings in src/config/settings.py; the server validates again.
+const POINTS_SETTINGS = {
+    idle_priority: {default: 'list'},
+    idle_streak_first: {default: true},
+    streak_recovery: {default: true},
+    follow_raids: {default: false},
+    claim_moments: {default: true},
+    join_chat: {default: false},
+    predictions_enabled: {default: false},
+    prediction_strategy: {default: 'smart'},
+    prediction_percent: {default: 5, min: 1, max: 100},
+    prediction_max_points: {default: 1000, min: 10, max: 250000},
+    prediction_max_pool_percent: {default: 10, min: 0, max: 100},
+    prediction_min_balance: {default: 0, min: 0, max: 10000000},
+    prediction_min_voters: {default: 0, min: 0, max: 1000000},
+    prediction_min_odds: {default: 1.0, min: 1, max: 100, decimals: 2},
+    prediction_timing: {default: 'before_close'},
+    prediction_delay_seconds: {default: 6, min: 0, max: 3600},
+    prediction_timer_percent: {default: 50, min: 1, max: 99},
+    prediction_fixed_option: {default: 1, min: 1, max: 10},
+    // a select; the number path sends the chosen value as an int
+    watch_slots: {default: 1, min: 1, max: 2},
+};
+let pointsPauseBusy = false;
+
+function updatePointsState(data, withLog = false) {
+    if (!data || typeof data !== 'object' || !Array.isArray(data.channels)) return;
+    state.points = {paused: data.paused === true, active: data.active === true, channels: data.channels,
+        side_idle: data.side_idle && typeof data.side_idle === 'object' ? data.side_idle : null};
+    if (withLog && Array.isArray(data.log)) {
+        const log = document.getElementById('points-log');
+        // initial_state is a full snapshot: replace the lines instead of appending to old ones
+        if (log) log.replaceChildren();
+        data.log.forEach(line => appendLogLine('points-log', line));
+    }
+    if (Array.isArray(data.bets)) pointsBets = data.bets;
+    if (data.history) updatePointsHistory(data.history);
+    // the bet list and the channel select follow the listed channels
+    else if (typeof renderPointsHistory === 'function') renderPointsHistory();
+    renderPoints();
+}
+
+function formatPointsGain(gain, labels) {
+    if (!gain || !Number.isInteger(gain.points)) return null;
+    const reason = String(gain.reason ?? '');
+    const key = reason.toLowerCase();
+    const label = Object.hasOwn(labels, key) ? labels[key] : reason;
+    const amount = (gain.points > 0 ? '+' : '') + gain.points.toLocaleString();
+    const at = new Date(gain.at);
+    return {amount, label, up: gain.points > 0,
+        time: Number.isNaN(at.getTime()) ? '' : formatHistoryTime(at.getTime() / 1000)};
+}
+
+function renderPoints() {
+    const tbody = document.getElementById('points-tbody');
+    if (!tbody) return;
+    const t = state.translations.gui?.points || {};
+    const {paused, active, channels, side_idle: sideIdle} = state.points;
+    let activeText = t.status_active || 'Active: watching your listed channels';
+    if (sideIdle) {
+        // the second slot watches nothing: listed channels per reason, or one text when none is live
+        const keys = Object.keys(sideIdle);
+        const reasons = keys.every(key => key === 'offline' || key === 'banned')
+            ? (t.side_reason_none_live || 'no listed channel is live')
+            : keys.map(key => (t.side_reason_count || '{count} {reason}')
+                .replace('{count}', () => Number(sideIdle[key]).toLocaleString())
+                .replace('{reason}', () => t['side_reason_' + key] || key)).join(', ');
+        activeText = (t.side_idle_status || 'Active, but the second slot watches nothing: {reasons}')
+            .replace('{reasons}', () => reasons);
+    }
+    const status = document.getElementById('points-status');
+    status.textContent = paused
+        ? (t.status_paused || 'Paused: no channel points actions until resumed')
+        : active ? activeText
+        : (t.status_inactive || 'Inactive: idle watching is not running');
+    status.dataset.state = paused ? 'paused' : active ? 'active' : 'inactive';
+    const button = document.getElementById('points-pause-btn');
+    button.textContent = paused ? (t.resume || 'Resume channel points') : (t.pause || 'Pause channel points');
+    button.setAttribute('aria-pressed', String(paused));
+    const empty = channels.length === 0;
+    document.getElementById('points-empty').hidden = !empty;
+    document.getElementById('points-table').hidden = empty;
+    const nowWatching = state.translations.gui?.channels?.now_watching || 'Now Watching';
+    tbody.replaceChildren(...channels.map(channel => {
+        // explicit roles: the stacked layout on narrow screens would drop the table semantics
+        const row = makeElement('tr', {role: 'row'});
+        row.dataset.login = String(channel.login);
+        const live = channel.live === true;
+        const gain = formatPointsGain(channel.last_gain, t.reasons || {});
+        // an empty gain shows a dash in the table; the stacked layout hides it instead of giving it a line
+        const gainCell = makeElement('td', {class: gain ? 'points-gain' : 'points-gain points-gain-none', role: 'cell'});
+        if (gain) {
+            gainCell.appendChild(makeElement('span', {class: gain.up ? 'points-gain-amount points-gain-up' : 'points-gain-amount'}, gain.amount));
+            gainCell.appendChild(makeElement('span', {class: 'points-gain-reason'}, gain.label));
+            if (gain.time) gainCell.appendChild(makeElement('span', {class: 'points-gain-time'}, gain.time));
+        } else {
+            gainCell.textContent = '-';
+        }
+        const name = makeElement('td', {class: 'points-channel', role: 'cell'}, channel.name || channel.login);
+        // the channel the second watch slot watches next to drop mining; it is also the watched row
+        if (channel.side === true) {
+            name.appendChild(makeElement('span', {class: 'points-side'}, t.side_watching || 'Watching (second slot)'));
+        } else if (channel.watching === true) {
+            name.appendChild(makeElement('span', {class: 'points-side'}, nowWatching));
+        }
+        if (channel.watching === true) row.setAttribute('aria-current', 'true');
+        row.replaceChildren(
+            name,
+            makeElement('td', {class: live ? 'points-live' : 'points-offline', role: 'cell'},
+                live ? (t.live || 'Live') : (t.offline || 'Offline')),
+            // a stored balance: the last one saved, shown until the channel is read again
+            makeElement('td', channel.stored === true
+                ? {class: 'points-balance points-balance-stored', role: 'cell', title: t.balance_stored || 'last known'}
+                : {class: 'points-balance', role: 'cell'},
+                Number.isInteger(channel.balance) ? channel.balance.toLocaleString() : '-'),
+            gainCell);
+        return row;
+    }));
+}
+
+// Balance history of the listed channels: pointsHistory is {channel id: {login, since, samples, gains, bets}}.
+const HISTORY_CATEGORY_LABELS = {watch: 'watch', bonus: 'claim', raid: 'raid', streak: 'watch_streak', bet: 'prediction', other: 'other'};
+const HISTORY_BET_KEYS = ['won', 'lost', 'refunded'];
+const HISTORY_ALL = 'all';
+// the bet log records of the logged-in account; open rows and the number of rows shown survive a redraw
+let pointsBets = [];
+const pointsBetsOpen = new Set();
+const HISTORY_BET_PAGE = 20;
+let pointsBetsShown = HISTORY_BET_PAGE;
+// BetLog PENDING_SECONDS: a bet without a result after this shows "No result"
+const BET_PENDING_SECONDS = 86400;
+// drawn at the element's own width (one SVG unit per CSS pixel), so the 12px axis text never scales
+const HISTORY_CHART = {width: 320, height: 200, left: 64, right: 12, top: 10, bottom: 28};
+let pointsHistoryWidth = 0;
+let pointsHistory = {};
+const HISTORY_RANGES = {day: 86400, week: 7 * 86400, month: 30 * 86400};
+let pointsHistoryRange = 'day';
+let pointsHistoryChannel = '';
+
+function updatePointsHistory(data) {
+    if (!data || typeof data.channels !== 'object' || data.channels === null || Array.isArray(data.channels)) return;
+    pointsHistory = data.channels;
+    renderPointsHistory();
+}
+
+function formatHistoryTime(seconds) {
+    return new Date(seconds * 1000).toLocaleString(undefined,
+        {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
+}
+
+// The samples inside the range, led by the last sample before it moved to its start and closed by the last
+// balance repeated at now, so a steady balance draws a line.
+function rangeSamples(samples, fromSeconds, nowSeconds) {
+    const inside = samples.filter(s => s[0] >= fromSeconds);
+    const before = samples.filter(s => s[0] < fromSeconds).at(-1);
+    if (before && (!inside.length || inside[0][0] > fromSeconds)) inside.unshift([fromSeconds, before[1]]);
+    const last = inside.at(-1);
+    if (last && last[0] < nowSeconds) inside.push([nowSeconds, last[1]]);
+    return inside;
+}
+
+function buildHistoryChart(samples, label, width = HISTORY_CHART.width) {
+    const c = {...HISTORY_CHART, width};
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const make = (tag, attrs, text = null) => {
+        const el = document.createElementNS(svgNS, tag);
+        Object.entries(attrs).forEach(([key, value]) => el.setAttribute(key, String(value)));
+        if (text !== null) el.textContent = String(text);
+        return el;
+    };
+    const times = samples.map(s => s[0]);
+    const values = samples.map(s => s[1]);
+    const [t0, t1] = [Math.min(...times), Math.max(...times)];
+    const [lo, hi] = [Math.min(...values), Math.max(...values)];
+    const plotW = c.width - c.left - c.right;
+    const plotH = c.height - c.top - c.bottom;
+    const x = t => c.left + (t1 === t0 ? plotW / 2 : (t - t0) / (t1 - t0) * plotW);
+    const y = v => c.top + (hi === lo ? plotH / 2 : (1 - (v - lo) / (hi - lo)) * plotH);
+    const svg = make('svg', {viewBox: `0 0 ${c.width} ${c.height}`, role: 'img', 'aria-label': label});
+    svg.appendChild(make('title', {}, label));
+    svg.appendChild(make('line', {class: 'history-axis', x1: c.left, y1: c.top, x2: c.left, y2: c.top + plotH}));
+    svg.appendChild(make('line', {class: 'history-axis', x1: c.left, y1: c.top + plotH, x2: c.width - c.right, y2: c.top + plotH}));
+    svg.appendChild(make('text', {x: c.left - 4, y: c.top + 8, 'text-anchor': 'end'}, hi.toLocaleString()));
+    svg.appendChild(make('text', {x: c.left - 4, y: c.top + plotH, 'text-anchor': 'end'}, lo.toLocaleString()));
+    // on a narrow chart the first time starts under the value labels, so it does not run into the last one
+    svg.appendChild(make('text', {x: c.width < 400 ? 0 : c.left, y: c.height - 8, 'text-anchor': 'start'}, formatHistoryTime(t0)));
+    if (t1 !== t0) svg.appendChild(make('text', {x: c.width - c.right, y: c.height - 8, 'text-anchor': 'end'}, formatHistoryTime(t1)));
+    svg.appendChild(make('polyline', {class: 'history-line',
+        points: samples.map(s => `${x(s[0]).toFixed(1)},${y(s[1]).toFixed(1)}`).join(' ')}));
+    if (samples.length === 1) svg.appendChild(make('circle', {class: 'history-dot', cx: x(t0), cy: y(values[0]), r: 3}));
+    return svg;
+}
+
+function renderPointsHistory() {
+    const select = document.getElementById('points-history-channel');
+    if (!select) return;
+    const rangeSelect = document.getElementById('points-history-range');
+    const t = state.translations.gui?.points || {};
+    const valid = s => Array.isArray(s) && Number.isFinite(s[0]) && Number.isFinite(s[1]);
+    const listed = new Set((state.points?.channels || []).map(channel => channel.login));
+    const bets = pointsBets.filter(bet => typeof bet?.event_id === 'string' && Number.isFinite(bet.placed_at) && listed.has(bet.login))
+        .sort((a, b) => b.placed_at - a.placed_at);
+    const options = Object.entries(pointsHistory).filter(([, entry]) => Array.isArray(entry?.samples) && entry.samples.some(valid))
+        .map(([id, entry]) => [id, entry.login]);
+    // a listed channel with bets but no balance samples
+    bets.forEach(bet => {
+        if (!options.some(([id]) => id === String(bet.channel_id))) options.push([String(bet.channel_id), bet.login]);
+    });
+    if (options.length) options.push([HISTORY_ALL, t.history_all_channels || 'All channels']);
+    if (!options.some(([id]) => id === pointsHistoryChannel)) pointsHistoryChannel = options[0]?.[0] ?? '';
+    select.replaceChildren(...options.map(([id, label]) => makeElement('option', {value: id}, label)));
+    select.value = pointsHistoryChannel;
+    rangeSelect.replaceChildren(...Object.keys(HISTORY_RANGES).map(key => makeElement('option', {value: key},
+        t[`history_range_${key}`] || {day: '24 h', week: '7 d', month: '30 d'}[key])));
+    rangeSelect.value = pointsHistoryRange;
+    const none = options.length === 0;
+    document.getElementById('points-history-empty').hidden = !none;
+    document.getElementById('points-history-body').hidden = none;
+    document.getElementById('points-history-select').hidden = none;
+    document.getElementById('points-history-range-select').hidden = none;
+    if (none) return;
+    const all = pointsHistoryChannel === HISTORY_ALL;
+    const entries = (all ? Object.values(pointsHistory) : [pointsHistory[pointsHistoryChannel]])
+        .filter(entry => entry && typeof entry === 'object');
+    const now = Math.floor(Date.now() / 1000);
+    const chart = document.getElementById('points-history-chart');
+    // no chart for "All channels" or a channel with bets but no samples
+    const own = all ? [] : (entries[0]?.samples || []).filter(valid);
+    chart.hidden = own.length === 0;
+    document.getElementById('points-history-range-select').hidden = chart.hidden;
+    if (own.length) {
+        const samples = rangeSamples(own, now - HISTORY_RANGES[pointsHistoryRange], now);
+        const times = samples.map(s => s[0]);
+        const values = samples.map(s => s[1]);
+        const label = (t.history_chart || 'Balance of {channel} from {from} to {to}, between {min} and {max} points')
+            .replace('{channel}', entries[0].login)
+            .replace('{from}', formatHistoryTime(Math.min(...times)))
+            .replace('{to}', formatHistoryTime(Math.max(...times)))
+            .replace('{min}', Math.min(...values).toLocaleString())
+            .replace('{max}', Math.max(...values).toLocaleString());
+        pointsHistoryWidth = chart.clientWidth || 0;
+        chart.replaceChildren(buildHistoryChart(samples, label, pointsHistoryWidth || HISTORY_CHART.width));
+    }
+    // the counters run since each entry was created; an entry from before `since` existed has older counters
+    const since = entries.map(entry => entry.since);
+    document.getElementById('points-history-since').textContent = since.length && since.every(Number.isInteger)
+        ? (t.history_since || 'Since {date}').replace('{date}', formatHistoryTime(Math.min(...since)))
+        : (t.history_since_start || 'Since the points history began');
+    const sum = (group, key) => entries.reduce((total, entry) => total + Number(entry[group]?.[key] ?? 0), 0);
+    const reasons = t.reasons || {};
+    const total = Object.keys(HISTORY_CATEGORY_LABELS).reduce((points, category) => points + sum('gains', category), 0);
+    document.getElementById('points-history-gains').replaceChildren(...Object.entries(HISTORY_CATEGORY_LABELS).map(
+        ([category, key]) => makeElement('tr', {'data-category': category}, null, row => {
+            row.appendChild(makeElement('td', {}, reasons[key] || category));
+            row.appendChild(makeElement('td', {}, sum('gains', category).toLocaleString()));
+        })), makeElement('tr', {class: 'points-history-total'}, null, row => {
+        row.appendChild(makeElement('td', {}, t.history_total || 'Total'));
+        row.appendChild(makeElement('td', {}, total.toLocaleString()));
+    }));
+    // the prediction source is the net of the bets
+    document.getElementById('points-history-bets').replaceChildren(makeElement('tr', {}, null, row => {
+        HISTORY_BET_KEYS.forEach(key => row.appendChild(makeElement('td', {}, sum('bets', key).toLocaleString())));
+        row.appendChild(makeElement('td', {}, formatSignedPoints(sum('gains', 'bet'))));
+    }));
+    const shown = all ? bets : bets.filter(bet => String(bet.channel_id) === pointsHistoryChannel);
+    document.getElementById('points-history-bet-list').replaceChildren(
+        ...shown.slice(0, pointsBetsShown).map(bet => buildBetRow(bet, t, now, all)));
+    document.getElementById('points-history-bet-none').hidden = shown.length > 0;
+    document.getElementById('points-history-bet-more').hidden = shown.length <= pointsBetsShown;
+}
+
+function formatSignedPoints(points) {
+    return (points > 0 ? '+' : '') + points.toLocaleString();
+}
+
+// One bet as a <details> row: the summary line, and its fields when opened.
+function buildBetRow(bet, t, now, withChannel) {
+    const id = bet.event_id;
+    const row = makeElement('details', {class: 'points-bet', 'data-event': id});
+    if (pointsBetsOpen.has(id)) row.open = true;
+    row.addEventListener('toggle', () => (row.open ? pointsBetsOpen.add(id) : pointsBetsOpen.delete(id)));
+    const results = {WIN: t.bet_result_won || 'Won', LOSE: t.bet_result_lost || 'Lost', REFUND: t.bet_result_refunded || 'Refunded'};
+    let result = Object.hasOwn(results, bet.result) ? results[bet.result]
+        : now - bet.placed_at < BET_PENDING_SECONDS ? (t.bet_result_pending || 'Pending') : (t.bet_result_no_result || 'No result');
+    if (bet.status === 'sending') result += ' ' + (t.bet_result_unconfirmed || '(unconfirmed)');
+    const net = Number.isInteger(bet.net) ? formatSignedPoints(bet.net) : '';
+    row.appendChild(makeElement('summary', {}, null, summary => {
+        summary.appendChild(makeElement('span', {class: 'points-bet-time'}, formatHistoryTime(bet.placed_at)));
+        if (withChannel) summary.appendChild(makeElement('span', {class: 'points-bet-channel'}, bet.channel ?? bet.login));
+        summary.appendChild(makeElement('span', {class: 'points-bet-title'}, bet.title ?? ''));
+        summary.appendChild(makeElement('span', {class: 'points-bet-result'}, net ? `${result} ${net}` : result));
+    }));
+    const number = value => (Number.isInteger(value) ? value.toLocaleString() : '');
+    const fields = [
+        ['outcome', t.bet_field_outcome || 'Picked', bet.outcome ?? ''],
+        ['stake', t.bet_field_stake || 'Stake', number(bet.stake)],
+        ['odds', t.bet_field_odds || 'Odds', Number.isFinite(bet.odds)
+            ? bet.odds.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : ''],
+        ['paid', t.bet_field_paid || 'Paid out', number(bet.points_won)],
+        ['net', t.bet_field_net || 'Net', net],
+        ['placed', t.bet_field_placed || 'Placed', formatHistoryTime(bet.placed_at)],
+        ['ended', t.bet_field_ended || 'Ended', Number.isFinite(bet.ended_at) ? formatHistoryTime(bet.ended_at) : ''],
+    ];
+    row.appendChild(makeElement('dl', {class: 'points-bet-fields'}, null, list => fields.forEach(([key, label, value]) => {
+        list.appendChild(makeElement('dt', {}, label));
+        list.appendChild(makeElement('dd', {'data-field': key}, value));
+    })));
+    return row;
+}
+
+// points_bet: one new or changed record replaces the row of its event id; a refused bet leaves the list
+function updatePointsBet(bet) {
+    if (typeof bet?.event_id !== 'string' || !Number.isFinite(bet.placed_at)) return;
+    pointsBets = pointsBets.filter(known => known?.event_id !== bet.event_id);
+    if (bet.status !== 'refused') pointsBets.push(bet);
+    renderPointsHistory();
+}
+
+function onPointsHistoryBetMore() {
+    pointsBetsShown += HISTORY_BET_PAGE;
+    renderPointsHistory();
+}
+
+// the chart is drawn at its element's width: draw it again when that width changes, also when its view opens
+function onPointsChartResize() {
+    const width = document.getElementById('points-history-chart').clientWidth;
+    if (width && width !== pointsHistoryWidth) renderPointsHistory();
+}
+
+function onPointsHistoryChannelChange(event) {
+    pointsHistoryChannel = event.target.value;
+    pointsBetsShown = HISTORY_BET_PAGE;
+    renderPointsHistory();
+}
+
+function onPointsHistoryRangeChange(event) {
+    if (event.target.value in HISTORY_RANGES) pointsHistoryRange = event.target.value;
+    renderPointsHistory();
+}
+
+// Static text of the tab comes from data-points-text="<gui.points key>"; the dynamic parts re-render.
+function translatePoints(t) {
+    document.querySelectorAll('[data-points-text]').forEach(element => {
+        const text = t[element.dataset.pointsText];
+        if (typeof text === 'string') element.textContent = text;
+    });
+    renderPoints();
+    if (typeof renderPointsHistory === 'function') renderPointsHistory();
+    if (typeof renderIdleChannels === 'function') renderIdleChannels();
+}
+
+async function togglePointsPause() {
+    if (pointsPauseBusy) return;
+    const button = document.getElementById('points-pause-btn');
+    const error = document.getElementById('points-pause-error');
+    const message = state.translations.gui?.points?.pause_error ||
+        'Could not change the channel points pause. Please try again.';
+    pointsPauseBusy = true;
+    button.disabled = true;
+    error.hidden = true;
+    try {
+        const response = await fetch('/api/points/pause', {method: 'POST',
+            headers: {'Content-Type': 'application/json'}, body: JSON.stringify({paused: !state.points.paused})});
+        if (!response.ok) throw new Error(message);
+        const data = await response.json();
+        if (data.success !== true || typeof data.paused !== 'boolean') throw new Error(message);
+        state.points = {...state.points, paused: data.paused};
+    } catch (_) {
+        // nothing was changed optimistically: the shown state stays the confirmed one
+        reportSettingsError(error, message);
+        error.hidden = false;
+    } finally {
+        pointsPauseBusy = false;
+        button.disabled = false;
+        renderPoints();
+    }
+}
+
+function renderPointsSettings(settings = state.settings) {
+    for (const [key, spec] of Object.entries(POINTS_SETTINGS)) {
+        const input = document.getElementById(`points-setting-${key}`);
+        if (!input || input.disabled) continue;
+        const value = typeof settings[key] === typeof spec.default ? settings[key] : spec.default;
+        if (typeof value === 'boolean') input.checked = value;
+        else input.value = String(value);
+    }
+    showApplicablePointsFields();
+}
+
+// A field marked data-show-when="<key>:<value>,<value>" only shows while that select has one of the values.
+// Hidden fields keep their inputs and saved values.
+function showApplicablePointsFields() {
+    document.querySelectorAll('[data-show-when]').forEach(field => {
+        const [key, values] = field.dataset.showWhen.split(':');
+        const select = document.getElementById(`points-setting-${key}`);
+        if (select) field.hidden = !values.split(',').includes(select.value);
+    });
+}
+
+// Save one channel points option alone; a failure shows the error and restores the confirmed value.
+async function savePointsSetting(key) {
+    const spec = POINTS_SETTINGS[key];
+    const input = document.getElementById(`points-setting-${key}`);
+    const error = document.getElementById(`points-setting-${key}-error`);
+    // the choice shows its fields at once; a failed save puts the confirmed choice and its fields back
+    showApplicablePointsFields();
+    const confirmed = typeof state.settings[key] === typeof spec.default ? state.settings[key] : spec.default;
+    let requested;
+    if (typeof spec.default === 'boolean') requested = input.checked;
+    else if (spec.min === undefined) requested = input.value;
+    else {
+        const typed = input.value.trim() === '' ? NaN : Number(input.value);
+        // whole numbers, or rounded to the decimals of the spec (the odds)
+        const number = spec.decimals === undefined ? Math.trunc(typed) : Number(typed.toFixed(spec.decimals));
+        // clamp before saving, so the shown value is the saved one
+        requested = Number.isFinite(number) ? Math.min(spec.max, Math.max(spec.min, number)) : confirmed;
+    }
+    if (requested === confirmed) {
+        renderPointsSettings();
+        return;
+    }
+    const message = state.translations.gui?.points?.save_error ||
+        'Could not save this channel points option. Please try again.';
+    input.disabled = true;
+    error.hidden = true;
+    error.textContent = '';
+    try {
+        const response = await fetch('/api/settings', {method: 'POST',
+            headers: {'Content-Type': 'application/json'}, body: JSON.stringify({[key]: requested})});
+        if (!response.ok) throw new Error(message);
+        const data = await response.json();
+        if (data.success !== true || data.settings?.[key] !== requested) throw new Error(message);
+        updateSettingsUI({...state.settings, [key]: data.settings[key]}, false, [key]);
+    } catch (_) {
+        reportSettingsError(error, message);
+        error.hidden = false;
+    } finally {
+        input.disabled = false;
+        renderPointsSettings();
+    }
+}
+
+const idleChannelPattern = /^[a-z0-9_]{1,25}$/;
+const idleChannelLimit = 20;
+let idleChannelsSaving = false;
+// Per-channel options mirror ChannelOptionSettings; each feature option overrides the named global setting.
+const CHANNEL_OPTION_FEATURES = {bonus: 'claim_channel_points', raids: 'follow_raids', moments: 'claim_moments',
+    predictions: 'predictions_enabled', streaks: 'idle_streak_first', chat: 'join_chat'};
+const CHANNEL_OPTION_FLAGS = ['favorite', 'streak_only'];
+const CHANNEL_POINTS_LIMIT = {min: 1, max: 100000000};
+// Logins whose options panel is open; the panel state survives re-renders.
+const idleOptionsOpen = new Set();
+let idleOptionsSaving = false;
+// login -> options changed while a save was in flight ({} clears them); sent after it, the last change wins
+const idleOptionsQueued = new Map();
+// the same for the change being sent; it stays on top of the confirmed options until the reply
+let idleOptionsInFlight = new Map();
+let followImportBusy = false;
+
+function globalChannelOption(name) {
+    const value = state.settings[name];
+    return typeof value === 'boolean' ? value : (POINTS_SETTINGS[name]?.default ?? true);
+}
+
+function findOption(node, key) {
+    if (node.dataset?.option === key) return node;
+    for (const child of node.children) {
+        const found = findOption(child, key);
+        if (found) return found;
+    }
+    return null;
+}
+
+// The options object of one login as the panel shows it; empty entries are left out like on the server.
+function readChannelOptions(panel) {
+    const options = {};
+    for (const key of Object.keys(CHANNEL_OPTION_FEATURES)) {
+        const value = findOption(panel, key).value;
+        if (value !== 'default') options[key] = value === 'on';
+    }
+    for (const key of CHANNEL_OPTION_FLAGS) if (findOption(panel, key).checked) options[key] = true;
+    const typed = findOption(panel, 'points_limit').value.trim();
+    const limit = typed === '' ? NaN : Math.trunc(Number(typed));
+    if (Number.isFinite(limit)) options.points_limit = Math.min(CHANNEL_POINTS_LIMIT.max, Math.max(CHANNEL_POINTS_LIMIT.min, limit));
+    return options;
+}
+
+function sortedJson(value) {
+    return JSON.stringify(value, (_key, item) => item && typeof item === 'object' && !Array.isArray(item)
+        ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1))) : item);
+}
+
+function labelled(cls, ...children) {
+    const label = makeElement('label', {class: cls});
+    children.forEach(child => label.appendChild(child));
+    return label;
+}
+
+function buildChannelOptionsPanel(login, options, onChange) {
+    const t = state.translations.gui?.points || {};
+    const panel = makeElement('div', {class: 'idle-options-panel', role: 'group',
+        'aria-label': (t.channel_options || 'Options of {channel}').replace('{channel}', login)});
+    const labels = {bonus: ['opt_bonus', 'Claim the points bonus'], raids: ['opt_raids', 'Follow raids'],
+        moments: ['opt_moments', 'Claim moments'], predictions: ['opt_predictions', 'Place predictions'],
+        streaks: ['opt_streaks', 'Watch streak visits'], chat: ['opt_chat', 'Join the chat']};
+    for (const [key, name] of Object.entries(CHANNEL_OPTION_FEATURES)) {
+        const select = makeElement('select');
+        select.dataset.option = key;
+        const global = globalChannelOption(name);
+        for (const [value, text] of [
+            ['default', global ? (t.option_default_on || 'Default (on)') : (t.option_default_off || 'Default (off)')],
+            ['on', t.option_on || 'On'], ['off', t.option_off || 'Off']]) {
+            select.appendChild(makeElement('option', {value}, text));
+        }
+        select.value = typeof options[key] === 'boolean' ? (options[key] ? 'on' : 'off') : 'default';
+        select.addEventListener('change', onChange);
+        panel.appendChild(labelled('idle-option', makeElement('span', {}, t[labels[key][0]] || labels[key][1]), select));
+    }
+    for (const [key, fallback] of [['favorite', 'Watch this channel first'],
+        ['streak_only', 'Only for the watch streak: never stay on this channel']]) {
+        const box = makeElement('input', {type: 'checkbox'});
+        box.dataset.option = key;
+        box.checked = options[key] === true;
+        box.addEventListener('change', onChange);
+        panel.appendChild(labelled('idle-option checkbox-label', box, makeElement('span', {}, t[`opt_${key}`] || fallback)));
+    }
+    const limit = makeElement('input', {type: 'number', min: CHANNEL_POINTS_LIMIT.min, max: CHANNEL_POINTS_LIMIT.max,
+        step: 1, inputmode: 'numeric'});
+    limit.dataset.option = 'points_limit';
+    limit.value = Number.isInteger(options.points_limit) ? String(options.points_limit) : '';
+    limit.addEventListener('change', onChange);
+    panel.appendChild(labelled('idle-option idle-option-limit',
+        makeElement('span', {}, t.opt_points_limit || 'Stop staying at this balance (empty: no limit)'), limit));
+    return panel;
+}
+
+function renderIdleChannels(list = state.settings.idle_channels || []) {
+    const container = document.getElementById('idle-channels-list');
+    if (!container) return;
+    const t = state.translations.gui?.settings || {};
+    for (const [id, key] of Object.entries({'idle-channels-title': 'idle_channels',
+        'idle-channels-help': 'idle_channels_help', 'idle-channel-add': 'idle_channels_add'}))
+        if (t[key]) {
+            const element = document.getElementById(id);
+            if (element) element.textContent = t[key];
+        }
+    const label = (key, fallback, channel) => (t[key] || fallback).replace('{channel}', channel);
+    // Rebuilding the rows drops keyboard focus; remember the control and restore it afterwards.
+    const focusedElement = document.activeElement;
+    const active = focusedElement?.closest?.('.idle-channel-row');
+    const focused = active && active.parentNode === container
+        ? { channel: active.dataset.channel, action: focusedElement.dataset.action, option: focusedElement.dataset.option } : null;
+    const points = state.translations.gui?.points || {};
+    const allOptions = withQueuedOptions(state.settings.idle_channel_options || {});
+    for (const login of [...idleOptionsOpen]) if (!list.includes(login)) idleOptionsOpen.delete(login);
+    container.replaceChildren();
+    list.forEach((channel, index) => {
+        const row = makeElement('div', { class: 'sortable-item idle-channel-row' });
+        row.dataset.channel = channel;
+        const options = allOptions[channel] || {};
+        const open = idleOptionsOpen.has(channel);
+        // a panel with inputs inside a draggable row would start drags from its fields
+        row.draggable = !idleChannelsSaving && !open;
+        // Not disabled while a save is in flight: that would drop focus; saveIdleChannels ignores the click.
+        const button = (text, name, disabled, kind, action) => {
+            const el = makeElement('button', { type: 'button', 'aria-label': name,
+                class: kind === 'remove' ? 'remove-btn' : 'small-btn' }, text);
+            el.dataset.action = kind;
+            el.disabled = disabled;
+            el.addEventListener('click', action);
+            return el;
+        };
+        const moved = delta => () => {
+            const next = [...list];
+            next.splice(index + delta, 0, next.splice(index, 1)[0]);
+            return saveIdleChannels(next);
+        };
+        const optionsLabel = (points.channel_options || 'Options of {channel}').replace('{channel}', channel);
+        const toggle = button('⚙', optionsLabel, false, 'options', () => {
+            if (open) idleOptionsOpen.delete(channel);
+            else idleOptionsOpen.add(channel);
+            renderIdleChannels(list);
+        });
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.setAttribute('aria-controls', `idle-options-${channel}`);
+        const panel = open ? buildChannelOptionsPanel(channel, options,
+            () => saveChannelOptions(channel, readChannelOptions(panel))) : null;
+        if (panel) panel.setAttribute('id', `idle-options-${channel}`);
+        const markerText = points.channel_options_marker || 'This channel has its own options';
+        row.replaceChildren(
+            makeElement('span', { class: 'drag-handle', 'aria-hidden': 'true' }, '☰'),
+            makeElement('span', { class: 'priority-number', 'aria-hidden': 'true' }, String(index + 1)),
+            makeElement('span', { class: 'game-name idle-channel-name' }, channel),
+            ...(Object.keys(options).length ? [makeElement('span', { class: 'idle-option-marker', role: 'img',
+                'aria-label': markerText, title: markerText }, '●')] : []),
+            toggle,
+            button('▲', label('idle_channels_up', 'Move {channel} up', channel), index === 0, 'up', moved(-1)),
+            button('▼', label('idle_channels_down', 'Move {channel} down', channel),
+                index === list.length - 1, 'down', moved(1)),
+            button('✕', label('idle_channels_remove', 'Remove {channel}', channel), false, 'remove',
+                () => saveIdleChannels(list.filter(item => item !== channel))),
+            ...(panel ? [panel] : []));
+        row.addEventListener('dragstart', handleDragStart);
+        row.addEventListener('dragover', handleDragOver);
+        row.addEventListener('drop', handleDrop);
+        row.addEventListener('dragend', event => {
+            event.target.classList.remove('dragging');
+            draggedElement = null;
+            const order = [...container.children].map(item => item.dataset.channel);
+            if (JSON.stringify(order) !== JSON.stringify(list)) saveIdleChannels(order);
+        });
+        container.appendChild(row);
+    });
+    if (!focused) return;
+    // The moved row's control may now be disabled (top or bottom): fall back to its opposite arrow.
+    const row = [...container.children].find(item => item.dataset.channel === focused.channel);
+    const inner = row && focused.option ? findOption(row, focused.option) : null;
+    if (inner) {
+        inner.focus();
+        return;
+    }
+    const buttons = row ? [...row.children].filter(item => item.dataset.action) : [];
+    const order = [focused.action, focused.action === 'up' ? 'down' : 'up'];
+    const target = order.map(kind => buttons.find(item => item.dataset.action === kind && !item.disabled))
+        .find(Boolean) ?? document.getElementById('idle-channel-input');
+    target?.focus();
+}
+
+async function saveIdleChannels(next) {
+    if (idleChannelsSaving) return false;
+    const error = document.getElementById('idle-channels-error');
+    const message = state.translations.gui?.settings?.idle_channels_save_error ||
+        'Could not save the idle watching channels. Please try again.';
+    error.hidden = true;
+    idleChannelsSaving = true;
+    renderIdleChannels(next); // the pending order, so a moved row does not jump back while saving
+    let saved = false;
+    try {
+        const response = await fetch('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({idle_channels: next})});
+        if (!response.ok) throw new Error(message);
+        const data = await response.json();
+        if (data.success !== true || JSON.stringify(data.settings?.idle_channels) !== JSON.stringify(next))
+            throw new Error(message);
+        updateSettingsUI(data.settings, false, ['idle_channels', 'idle_channel_options']);
+        saved = true;
+    } catch (_) {
+        reportSettingsError(error, message);
+        error.hidden = false;
+    } finally {
+        idleChannelsSaving = false;
+        renderIdleChannels(); // shows the confirmed list: a failed save rolls back
+    }
+    return saved;
+}
+
+async function addIdleChannel() {
+    const input = document.getElementById('idle-channel-input');
+    const current = state.settings.idle_channels || [];
+    // ASCII before toLowerCase, like the server: the Kelvin sign would lowercase to an ASCII "k".
+    const login = /^[\x00-\x7f]*$/.test(input.value)
+        ? input.value.trim().toLowerCase() // the server stores logins stripped and lowercase
+        : '';
+    if (!idleChannelPattern.test(login) || current.includes(login) || current.length >= idleChannelLimit) {
+        const error = document.getElementById('idle-channels-error');
+        reportSettingsError(error, state.translations.gui?.settings?.idle_channels_save_error ||
+            'Could not save the idle watching channels. Please try again.');
+        error.hidden = false;
+        return;
+    }
+    if (await saveIdleChannels([...current, login])) input.value = '';
+}
+
+// The confirmed options with the queued changes on top: what the next save sends and the panels show.
+function withQueuedOptions(confirmed) {
+    const next = {...confirmed};
+    for (const [login, options] of [...idleOptionsInFlight, ...idleOptionsQueued]) {
+        if (Object.keys(options).length) next[login] = options;
+        else delete next[login];
+    }
+    return next;
+}
+
+// Save the whole options object with channel's new options on top of the confirmed ones. A change made
+// while a save is in flight is queued and sent after it; a failure shows the error and the confirmed options.
+async function saveChannelOptions(channel, chosen) {
+    idleOptionsQueued.set(channel, chosen);
+    if (idleOptionsSaving) return false;
+    const error = document.getElementById('idle-channels-error');
+    const message = state.translations.gui?.points?.channel_options_save_error ||
+        'Could not save the channel options. Please try again.';
+    error.hidden = true;
+    idleOptionsSaving = true;
+    let saved = false;
+    while (idleOptionsQueued.size) {
+        const next = withQueuedOptions(state.settings.idle_channel_options || {});
+        idleOptionsInFlight = new Map(idleOptionsQueued);
+        idleOptionsQueued.clear();
+        saved = false;
+        try {
+            const response = await fetch('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({idle_channel_options: next})});
+            if (!response.ok) throw new Error(message);
+            const data = await response.json();
+            if (data.success !== true || sortedJson(data.settings?.idle_channel_options) !== sortedJson(next))
+                throw new Error(message);
+            updateSettingsUI(data.settings, false, ['idle_channel_options']);
+            saved = true;
+            error.hidden = true;
+        } catch (_) {
+            reportSettingsError(error, message);
+            error.hidden = false;
+        }
+        idleOptionsInFlight = new Map();
+    }
+    idleOptionsSaving = false;
+    renderIdleChannels();
+    return saved;
+}
+
+async function importFollows() {
+    if (followImportBusy) return;
+    const button = document.getElementById('idle-import-btn');
+    const status = document.getElementById('idle-import-status');
+    const error = document.getElementById('idle-channels-error');
+    const t = state.translations.gui?.points || {};
+    let message = t.import_follows_error || 'Could not import the followed channels. Please try again.';
+    followImportBusy = true;
+    button.disabled = true;
+    error.hidden = true;
+    status.textContent = '';
+    try {
+        const response = await fetch('/api/points/import-follows', {method: 'POST'});
+        if (response.status === 409) message = t.import_follows_login || 'Log in to Twitch first.';
+        if (!response.ok) throw new Error(message);
+        const data = await response.json();
+        if (data.success !== true || ![data.added, data.already_listed, data.over_limit].every(Number.isInteger))
+            throw new Error(message);
+        status.textContent = (t.import_follows_result ||
+            '{added} added, {listed} already listed, {over} did not fit the limit of 20.')
+            .replace('{added}', data.added).replace('{listed}', data.already_listed).replace('{over}', data.over_limit);
+    } catch (_) {
+        reportSettingsError(error, message);
+        error.hidden = false;
+    } finally {
+        followImportBusy = false;
+        button.disabled = false;
+    }
 }
 
 async function onNotificationEventChange(event) {
@@ -2972,6 +3804,7 @@ function applyTranslations(t) {
         'main': document.querySelector('[data-tab="main"]'),
         'inventory': document.querySelector('[data-tab="inventory"]'),
         'history': document.querySelector('[data-tab="history"]'),
+        'points': document.querySelector('[data-tab="points"]'),
         'settings': document.querySelector('[data-tab="settings"]'),
         'help': document.querySelector('[data-tab="help"]')
     };
@@ -2979,7 +3812,18 @@ function applyTranslations(t) {
     if (tabButtons.main && t.gui?.tabs) tabButtons.main.textContent = t.gui.tabs.main;
     if (tabButtons.inventory && t.gui?.tabs) tabButtons.inventory.textContent = t.gui.tabs.inventory;
     if (tabButtons.history && t.gui?.tabs) tabButtons.history.textContent = t.gui.tabs.history;
+    if (tabButtons.points && t.gui?.tabs) tabButtons.points.textContent = t.gui.tabs.points;
     if (tabButtons.settings && t.gui?.tabs) tabButtons.settings.textContent = t.gui.tabs.settings;
+    if (t.gui?.points && typeof translatePoints === 'function') translatePoints(t.gui.points);
+    if (t.gui?.tabs && t.gui?.points) {
+        const shortcuts = {'points-open-settings': [t.gui.tabs.settings, t.gui.tabs.points],
+            'points-open-history': [t.gui.tabs.history, t.gui.points.title]};
+        for (const [id, parts] of Object.entries(shortcuts)) {
+            // the label span only: the button also holds its icon
+            const label = document.getElementById(id)?.querySelector('.points-action-label');
+            if (label) label.textContent = parts.join(' > ');
+        }
+    }
     if (tabButtons.help && t.gui?.tabs) tabButtons.help.textContent = t.gui.tabs.help;
 
     // Update Main tab - Login section
@@ -3035,7 +3879,7 @@ function applyTranslations(t) {
         if (generalHeader) generalHeader.textContent = t.gui.settings.general.name;
         const settingsTabLabels = {
             general: t.gui.settings.general?.name, mining: t.gui.settings.tab_mining,
-            games: t.gui.settings.tab_games, notifications: t.gui.settings.tab_notifications,
+            games: t.gui.settings.tab_games, points: t.gui?.tabs?.points, notifications: t.gui.settings.tab_notifications,
             account: t.gui.settings.tab_account
         };
         for (const [name, label] of Object.entries(settingsTabLabels)) {
@@ -3055,6 +3899,23 @@ function applyTranslations(t) {
         if (preferFollowedHelp) preferFollowedHelp.textContent = t.gui.settings.prefer_followed_channels_help;
         const preferFollowedError = document.getElementById('prefer-followed-error');
         if (preferFollowedError && !preferFollowedError.hidden) preferFollowedError.textContent = t.gui.settings.prefer_followed_channels_save_error;
+        const claimLabel = document.getElementById('claim-channel-points-label');
+        if (claimLabel) claimLabel.textContent = t.gui.settings.claim_channel_points;
+        const claimHelp = document.getElementById('claim-channel-points-help');
+        if (claimHelp) claimHelp.textContent = t.gui.settings.claim_channel_points_help;
+        const claimError = document.getElementById('claim-channel-points-error');
+        if (claimError && !claimError.hidden) claimError.textContent = t.gui.settings.claim_channel_points_save_error;
+        const shareLabel = document.getElementById('share-watch-streaks-label');
+        if (shareLabel) shareLabel.textContent = t.gui.settings.share_watch_streaks;
+        const shareHelp = document.getElementById('share-watch-streaks-help');
+        if (shareHelp) shareHelp.textContent = t.gui.settings.share_watch_streaks_help;
+        const shareError = document.getElementById('share-watch-streaks-error');
+        if (shareError && !shareError.hidden) shareError.textContent = t.gui.settings.share_watch_streaks_save_error;
+        const idleError = document.getElementById('idle-channels-error');
+        if (idleError && !idleError.hidden) idleError.textContent = t.gui.settings.idle_channels_save_error;
+        const idleInput = document.getElementById('idle-channel-input');
+        if (idleInput) idleInput.setAttribute('aria-label', t.gui.settings.idle_channels);
+        if (typeof renderIdleChannels === 'function') renderIdleChannels();
         if (typeof renderRewardPriority === 'function') renderRewardPriority();
 
         const dropBlacklistHeader = document.getElementById('settings-drop-blacklist-header');
@@ -3269,7 +4130,7 @@ function applyTranslations(t) {
             const featuresItems = t.gui.help.features_items || [
                 'Stream-less drop mining - saves bandwidth',
                 'Game priority and exclusion lists',
-                'Tracks up to 199 channels simultaneously',
+                'Tracks up to 198 channels simultaneously',
                 'Automatic channel switching',
                 'Real-time progress tracking'
             ];
@@ -3527,22 +4388,23 @@ function switchTab(tabName) {
     }
 }
 
-function switchSettingsTab(name) {
-    const buttons = [...document.querySelectorAll('[data-settings-tab]')];
-    if (!buttons.some(button => button.dataset.settingsTab === name)) return;
+// Shared by every tab group: buttons carry data-<group>-tab, panels have the id <group>-panel-<name>.
+function switchSubTab(group, name) {
+    const buttons = [...document.querySelectorAll(`[data-${group}-tab]`)];
+    if (!buttons.some(button => button.dataset[`${group}Tab`] === name)) return;
     buttons.forEach(button => {
-        const active = button.dataset.settingsTab === name;
+        const active = button.dataset[`${group}Tab`] === name;
         button.classList.toggle('active', active);
         button.setAttribute('aria-selected', String(active));
         button.setAttribute('tabindex', active ? '0' : '-1');
     });
     document.querySelectorAll('.settings-panel').forEach(panel => {
-        panel.hidden = panel.id !== `settings-panel-${name}`;
+        if (panel.id.startsWith(`${group}-panel-`)) panel.hidden = panel.id !== `${group}-panel-${name}`;
     });
 }
 
-function handleSettingsTabKeydown(event) {
-    const buttons = [...document.querySelectorAll('[data-settings-tab]')];
+function handleSubTabKeydown(group, event) {
+    const buttons = [...document.querySelectorAll(`[data-${group}-tab]`)];
     const current = buttons.indexOf(event.currentTarget);
     if (current < 0) return;
     const positions = {ArrowRight: (current + 1) % buttons.length,
@@ -3551,15 +4413,22 @@ function handleSettingsTabKeydown(event) {
     if (!(event.key in positions)) return;
     event.preventDefault();
     const next = buttons[positions[event.key]];
-    switchSettingsTab(next.dataset.settingsTab);
+    switchSubTab(group, next.dataset[`${group}Tab`]);
     next.focus();
 }
 
-function initializeSettingsTabs() {
-    document.querySelectorAll('[data-settings-tab]').forEach(button => {
-        button.addEventListener('click', () => switchSettingsTab(button.dataset.settingsTab));
-        button.addEventListener('keydown', handleSettingsTabKeydown);
+function initializeSubTabs(group) {
+    document.querySelectorAll(`[data-${group}-tab]`).forEach(button => {
+        button.addEventListener('click', () => switchSubTab(group, button.dataset[`${group}Tab`]));
+        button.addEventListener('keydown', event => handleSubTabKeydown(group, event));
     });
+}
+
+function openSubTab(tabName, group, name) {
+    switchTab(tabName);
+    switchSubTab(group, name);
+    // the shortcut that was clicked is now hidden: keep keyboard focus on the view it opened
+    document.querySelector(`[data-${group}-tab="${name}"]`)?.focus();
 }
 
 // ==================== Event Listeners ====================
@@ -3575,7 +4444,12 @@ document.addEventListener('DOMContentLoaded', () => {
             switchTab(button.dataset.tab);
         });
     });
-    initializeSettingsTabs();
+    initializeSubTabs('settings');
+    initializeSubTabs('history');
+    const pointsChart = document.getElementById('points-history-chart');
+    if (pointsChart && typeof ResizeObserver === 'function') new ResizeObserver(onPointsChartResize).observe(pointsChart);
+    document.getElementById('points-open-settings').addEventListener('click', () => openSubTab('settings', 'settings', 'points'));
+    document.getElementById('points-open-history').addEventListener('click', () => openSubTab('history', 'history', 'points'));
 
     // Settings - auto-save on change
     document.getElementById('dark-mode').addEventListener('change', (e) => {
@@ -3610,6 +4484,21 @@ document.addEventListener('DOMContentLoaded', () => {
         saveAutoClaimSettings('global', null, event.target.checked));
     document.getElementById('allow-unlinked-campaigns').addEventListener('change', onUnlinkedMiningChange);
     document.getElementById('prefer-followed-channels').addEventListener('change', onPreferFollowedChange);
+    document.getElementById('claim-channel-points').addEventListener('change', onClaimChannelPointsChange);
+    document.getElementById('share-watch-streaks').addEventListener('change', onShareWatchStreaksChange);
+    document.getElementById('points-pause-btn').addEventListener('click', togglePointsPause);
+    document.getElementById('points-history-channel').addEventListener('change', onPointsHistoryChannelChange);
+    document.getElementById('points-history-range').addEventListener('change', onPointsHistoryRangeChange);
+    document.getElementById('points-history-bet-more').addEventListener('click', onPointsHistoryBetMore);
+    document.querySelectorAll('[data-points-setting]').forEach(input =>
+        input.addEventListener('change', () => savePointsSetting(input.dataset.pointsSetting)));
+    renderPoints();
+    renderPointsSettings();
+    document.getElementById('idle-channel-add').addEventListener('click', addIdleChannel);
+    document.getElementById('idle-import-btn').addEventListener('click', importFollows);
+    document.getElementById('idle-channel-input').addEventListener('keydown', event => {
+        if (event.key === 'Enter') addIdleChannel();
+    });
     document.querySelectorAll('.notification-event')
         .forEach(input => input.addEventListener('change', onNotificationEventChange));
     // Proxy uses a manual "Set Proxy" button instead of auto-save
@@ -4250,7 +5139,7 @@ function makeHistoryPageBtn(label, onClick) {
     btn.textContent = label;
     btn.style.cssText =
         'padding:5px 12px; border-radius:6px; border:1px solid var(--border-color,#444);' +
-        'background:var(--bg-button,#313244); color:var(--text-primary,#cdd6f4); cursor:pointer;';
+        'background:var(--secondary-bg); color:var(--text-primary); cursor:pointer;';
     btn.addEventListener('click', onClick);
     return btn;
 }

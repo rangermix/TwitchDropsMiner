@@ -1614,6 +1614,29 @@ header h1 {
 .reward-type-list:not(.ordered) .sortable-item:hover { border-color: var(--border-color); background: var(--bg-panel); }
 .reward-type-list:not(.ordered) .drag-handle, .reward-type-list:not(.ordered) .priority-input { display: none; }
 
+/* Idle watching channels reuse the sortable rows; compact like the reward rows */
+.idle-channel-row { padding: 6px 10px; margin-bottom: 6px; }
+.idle-channel-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.idle-channel-row .small-btn { padding: 4px 8px; min-width: 32px; }
+.idle-channel-row .small-btn:disabled { opacity: 0.4; cursor: default; }
+.idle-channel-row .small-btn:disabled:hover { background: var(--bg-secondary); color: var(--text-primary); border-color: var(--border-color); }
+.idle-channel-row { flex-wrap: wrap; }
+.idle-option-marker { color: var(--accent-color); font-size: 12px; }
+.idle-options-panel { flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 16px; padding: 10px 4px 4px; cursor: default; user-select: text; }
+.idle-options-panel .idle-option { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0; font-size: 14px; }
+.idle-options-panel .idle-option.checkbox-label { flex-direction: row; align-items: center; gap: 8px; }
+.idle-options-panel select, .idle-options-panel input[type="number"] { width: 100%; max-width: 100%; box-sizing: border-box; margin: 0; }
+.idle-options-panel input[type="number"] { max-width: 160px; }
+/* the checkboxes and the balance limit have long labels: a whole row each */
+.idle-options-panel .checkbox-label, .idle-options-panel .idle-option-limit { grid-column: 1 / -1; }
+/* the balance limit sits next to its label when they fit on one line */
+.idle-options-panel .idle-option-limit { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 12px; }
+.idle-options-panel .idle-option-limit input { width: 140px; }
+.idle-import-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.idle-import-row .help-text { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.idle-channel-add-row { display: flex; align-items: center; gap: 8px; max-width: 480px; margin-top: 12px; }
+.settings-section .idle-channel-add-row input[type="text"] { flex: 1; min-width: 0; margin-left: 0; }
+
 .priority-number {
     display: inline-flex;
     align-items: center;
@@ -2876,6 +2899,7 @@ header h1 {
 .tab-button[data-tab="main"]      { --tab-icon: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='black'%3E%3Cpath%20d='M12%203%203%2010.5V21h6v-6h6v6h6V10.5L12%203Z'/%3E%3C/svg%3E"); }
 .tab-button[data-tab="inventory"] { --tab-icon: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Crect%20x='3'%20y='4'%20width='18'%20height='16'%20rx='2'/%3E%3Cpath%20d='M3%209h18M9%2013h6'/%3E%3C/svg%3E"); }
 .tab-button[data-tab="history"]   { --tab-icon: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M3%2012a9%209%200%201%200%203-6.7L3%208'/%3E%3Cpath%20d='M3%203v5h5M12%207v5l3%202'/%3E%3C/svg%3E"); }
+.tab-button[data-tab="points"] { --tab-icon: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Ccircle%20cx='12'%20cy='12'%20r='9'/%3E%3Cpath%20d='M12%207a5%205%200%200%201%205%205'/%3E%3C/svg%3E"); }
 .tab-button[data-tab="settings"]  { --tab-icon: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Ccircle%20cx='12'%20cy='12'%20r='3'/%3E%3Cpath%20d='M19.4%2015a1.7%201.7%200%200%200%20.3%201.8l.1.1a2%202%200%201%201-2.8%202.8l-.1-.1a1.7%201.7%200%200%200-1.8-.3%201.7%201.7%200%200%200-1%201.5V21a2%202%200%201%201-4%200v-.1a1.7%201.7%200%200%200-1.1-1.5%201.7%201.7%200%200%200-1.8.3l-.1.1a2%202%200%201%201-2.8-2.8l.1-.1a1.7%201.7%200%200%200%20.3-1.8%201.7%201.7%200%200%200-1.5-1H3a2%202%200%201%201%200-4h.1a1.7%201.7%200%200%200%201.5-1.1%201.7%201.7%200%200%200-.3-1.8l-.1-.1a2%202%200%201%201%202.8-2.8l.1.1a1.7%201.7%200%200%200%201.8.3H9a1.7%201.7%200%200%200%201-1.5V3a2%202%200%201%201%204%200v.1a1.7%201.7%200%200%200%201%201.5%201.7%201.7%200%200%200%201.8-.3l.1-.1a2%202%200%201%201%202.8%202.8l-.1.1a1.7%201.7%200%200%200-.3%201.8V9a1.7%201.7%200%200%200%201.5%201H21a2%202%200%201%201%200%204h-.1a1.7%201.7%200%200%200-1.5%201Z'/%3E%3C/svg%3E"); }
 .tab-button[data-tab="help"]      { --tab-icon: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Ccircle%20cx='12'%20cy='12'%20r='9'/%3E%3Cpath%20d='M9.5%209a2.5%202.5%200%201%201%203.5%202.3c-.7.4-1%201-1%201.7M12%2017h.01'/%3E%3C/svg%3E"); }
 
@@ -3225,4 +3249,146 @@ header h1 {
             max-height: none;
         }
     }
+}
+
+/* Channel points: the Points tab, Settings > Points and History > Channel points.
+   Text in the accent and success colours needs a darker shade on white for 4.5:1 contrast. */
+:root { --points-accent-text: #772ce8; --points-up-text: #1e7e34; }
+body.dark-mode { --points-accent-text: #bf94ff; --points-up-text: var(--success-color); }
+
+.points-container .settings-section h2 { font-size: 16px; font-weight: 600; line-height: 1.3; margin-bottom: 12px; }
+.points-container .settings-section select,
+.points-container .settings-section input[type="number"] { max-width: 100%; box-sizing: border-box; }
+.points-action-btn:focus-visible,
+.points-container .settings-section :is(select, input, button):focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+
+/* Points tab: a compact header, then channels and log side by side on wide screens */
+.points-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 16px 20px; }
+.points-header-text { flex: 1 1 260px; min-width: 0; }
+.points-container .points-header h2 { font-size: 20px; margin: 0; }
+.points-status { margin: 2px 0 0; min-width: 0; overflow-wrap: anywhere; color: var(--text-secondary); font-size: 14px; }
+.points-status::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--text-secondary); vertical-align: 1px; }
+.points-status[data-state="active"]::before { background: var(--success-color); }
+.points-status[data-state="paused"]::before { background: var(--warning-color); }
+.points-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.points-action-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; touch-action: manipulation; }
+.points-action-btn svg { flex: none; width: 14px; height: 14px; fill: currentColor; color: var(--points-accent-text); }
+.points-action-btn:hover { border-color: var(--accent-color); }
+#points-pause-error { flex-basis: 100%; margin: 0; }
+.points-grid { display: grid; gap: 20px; }
+.points-grid > .settings-section { margin-bottom: 0; min-width: 0; }
+.points-log-section { display: flex; flex-direction: column; }
+/* zero height plus a minimum: the log fills the row the channel list sets and never makes it taller */
+.points-container .points-log { flex: 1 1 auto; height: 0; min-height: 240px; contain: none; margin: 0; }
+@media (min-width: 1000px) {
+    .points-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+
+.points-table-wrap { overflow-x: auto; }
+.points-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.points-table th, .points-table td { padding: 8px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border-color); }
+.points-table th { color: var(--text-secondary); font-size: 12px; font-weight: 600; }
+.points-table th:nth-child(3), .points-table td:nth-child(3) { text-align: right; }
+.points-channel-table td { vertical-align: middle; padding-top: 10px; padding-bottom: 10px; }
+.points-channel-table .points-channel { font-weight: 600; white-space: nowrap; }
+.points-channel-table .points-side { display: block; color: var(--points-accent-text); font-size: 12px; font-weight: 400; }
+.points-channel-table tr[aria-current="true"] > td { background: rgba(145, 70, 255, 0.07); }
+.points-channel-table tr[aria-current="true"] > td:first-child { box-shadow: inset 3px 0 0 var(--accent-color); }
+.points-live, .points-offline { white-space: nowrap; }
+.points-offline { color: var(--text-secondary); }
+.points-live::before, .points-offline::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--success-color); vertical-align: 1px; }
+.points-offline::before { background: none; box-shadow: inset 0 0 0 1.5px var(--text-secondary); }
+.points-balance { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.points-balance-stored { color: var(--text-secondary); font-style: italic; }
+.points-gain-amount { display: block; font-weight: 600; font-variant-numeric: tabular-nums; }
+.points-gain-up { color: var(--points-up-text); }
+.points-gain-reason, .points-gain-time { color: var(--text-secondary); font-size: 12px; }
+.points-gain-time { margin-left: 8px; white-space: nowrap; }
+/* narrow screens: one stacked block per channel, so names never break inside a word */
+@media (max-width: 600px) {
+    /* phones: one full-width button per line, so no label has to wrap */
+    .points-actions { flex: 1 1 100%; }
+    .points-action-btn { flex: 1 1 100%; }
+    .points-channel-table, .points-channel-table tbody { display: block; }
+    .points-channel-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .points-channel-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 12px; border-bottom: 1px solid var(--border-color); }
+    .points-channel-table tr > td { display: block; padding: 0; border: 0; min-width: 0; }
+    /* the name has the whole first line (25 characters fit at 320px); status and balance, then the gain */
+    .points-channel-table .points-channel { grid-column: 1 / -1; overflow-wrap: anywhere; white-space: normal; }
+    .points-channel-table .points-balance { grid-column: 2; grid-row: 2; }
+    .points-channel-table .points-gain { grid-column: 2; grid-row: 3; text-align: right; }
+    .points-channel-table .points-gain-amount { display: inline; }
+    .points-channel-table .points-gain-reason { margin-left: 6px; }
+    .points-channel-table .points-gain-time { display: block; margin-left: 0; }
+    .points-channel-table .points-gain-none { display: none; }
+    .points-channel-table tr[aria-current="true"] { background: rgba(145, 70, 255, 0.07); box-shadow: inset 3px 0 0 var(--accent-color); }
+    .points-channel-table tr[aria-current="true"] > td,
+    .points-channel-table tr[aria-current="true"] > td:first-child { background: none; box-shadow: none; }
+}
+
+/* Settings > Points: small help text under its control; channel list and option groups side by side */
+.points-settings .settings-section label { margin-bottom: 4px; font-size: 14px; }
+.points-settings .help-text { font-size: 13px; line-height: 1.5; margin-bottom: 14px; }
+.points-settings .checkbox-label + .help-text { padding-left: 21px; }
+.points-settings .reward-type-list, .points-settings .idle-channel-add-row { max-width: none; }
+.points-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0 20px; align-items: start; }
+.points-field-wide { grid-column: 1 / -1; }
+/* every select and number field sits under its label, like in the per-channel options */
+.points-settings .settings-section label:not(.checkbox-label) > span { display: block; margin-bottom: 4px; }
+.points-settings .settings-section label:not(.checkbox-label) > select { display: block; max-width: 100%; margin-left: 0; }
+.points-settings .points-field select { width: 100%; }
+.points-settings .points-field input[type="number"] { display: block; width: 100%; max-width: 160px; margin-left: 0; }
+@supports selector(:has(*)) {
+    @media (min-width: 1000px) {
+        .settings-container:has(> #settings-panel-points:not([hidden])) { max-width: none; }
+        /* the list and its watch options on the left, the event options on the right */
+        .points-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+        .points-settings > div > .settings-section:last-child { margin-bottom: 0; }
+    }
+}
+
+/* Drop History: the native date picker icon follows the theme */
+body.dark-mode #history-filter-since { color-scheme: dark; }
+
+/* History > Channel points */
+.history-view-tabs { padding: 12px 16px 0; margin-bottom: 0; }
+#history-panel-points { padding: 12px 16px 0; }
+.points-history-controls { display: flex; flex-wrap: wrap; column-gap: 16px; }
+.points-history-select { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.points-history-select[hidden] { display: none; }
+.points-history-select select { max-width: 100%; box-sizing: border-box; margin-left: 0; }
+.points-history-chart { margin: 4px 0 20px; }
+.points-history-chart svg { display: block; width: 100%; height: auto; }
+.points-history-chart .history-axis { stroke: var(--border-color); stroke-width: 1; }
+.points-history-chart .history-line { fill: none; stroke: var(--accent-color); stroke-width: 2; stroke-linejoin: round; }
+.points-history-chart .history-dot { fill: var(--accent-color); }
+.points-history-chart text { fill: var(--text-secondary); font-size: 12px; }
+.points-history-tables { display: grid; gap: 8px 32px; }
+@media (min-width: 760px) {
+    .points-history-tables { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+.points-history-table th:nth-child(n+2), .points-history-table td:nth-child(n+2) { text-align: right; font-variant-numeric: tabular-nums; }
+.points-history-table caption { text-align: left; color: var(--text-secondary); font-size: 12px; font-weight: 600; padding: 8px 10px 0; }
+.points-history-total td { font-weight: 600; }
+.points-history-bet-header { color: var(--text-secondary); font-size: 12px; font-weight: 600; margin: 20px 10px 4px; }
+.points-bet { border-bottom: 1px solid var(--border-color); font-size: 14px; }
+/* summary keeps display: list-item, so the browser draws its own arrow */
+.points-bet summary { padding: 8px 10px; cursor: pointer; overflow-wrap: anywhere; }
+.points-bet summary span { margin-right: 12px; }
+.points-bet-time, .points-bet-channel { color: var(--text-secondary); }
+.points-bet-result { font-weight: 600; font-variant-numeric: tabular-nums; }
+.points-bet-fields { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0 10px 10px 28px; }
+.points-bet-fields dt { color: var(--text-secondary); }
+.points-bet-fields dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#points-history-bet-more { margin: 12px 10px 0; }
+@media (max-width: 480px) {
+    .points-container .settings-section select,
+    .points-container .settings-section input[type="number"] { display: block; width: 100%; margin: 6px 0 0; }
+    .points-table th, .points-table td { padding: 6px 4px; }
+    /* the full channel name on the first line, its controls right-aligned on the second;
+       the drag handle is only a hint (the row itself drags, the arrows move it too) */
+    .points-settings .idle-channel-row { gap: 6px; justify-content: flex-end; }
+    .points-settings .idle-channel-row .drag-handle { display: none; }
+    .points-settings .idle-channel-name { flex: 1 1 calc(100% - 30px); white-space: normal; overflow-wrap: anywhere; }
+    .points-settings .idle-channel-row :is(.small-btn, .remove-btn) { min-width: 32px; min-height: 28px; }
 }

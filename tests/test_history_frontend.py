@@ -110,3 +110,20 @@ function renderHistoryPagination() {}
     assert result == {"cancelledCalls": 0, "afterFailure": [{"id": "keep"}], "alerts": ["clear_error"],
                       "calls": 2, "entries": [], "total": 0, "page": 0, "historyRequestId": 1,
                       "historyStatsData": {"total_drops": 0, "by_game": {}, "by_month": {}}}
+
+
+def test_drop_history_inputs_and_buttons_use_theme_variables():
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "web" / "index.html").read_text(encoding="utf-8")
+    css = (root / "web" / "static" / "styles.css").read_text(encoding="utf-8")
+    defined = set(re.findall(r"(--[a-z-]+):", css))
+    toolbar = html[html.index('<div class="history-toolbar"'):html.index('id="history-btn-clear"')]
+    page_button = extract_javascript_function(APP_JS.read_text(encoding="utf-8"), "makeHistoryPageBtn")
+    # an undefined variable falls back to its hard-coded dark colour in the light theme too
+    for source in (toolbar, page_button):
+        for name in re.findall(r"background:\s*var\((--[a-z-]+)", source):
+            if name not in ("--accent", "--success", "--danger"):  # coloured buttons, the same in both themes
+                assert name in defined, name

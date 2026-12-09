@@ -12,9 +12,9 @@ import logging
 from contextlib import suppress
 from functools import partial
 from time import monotonic
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, NoReturn, TypeGuard
 
-from src.config import CALL, GQL_OPERATIONS, WATCH_INTERVAL
+from src.config import CALL, GQL_OPERATIONS, WATCH_INTERVAL, State
 from src.exceptions import GQLException
 from src.i18n import _
 from src.models import RewardCampaign
@@ -24,11 +24,110 @@ from src.utils import task_wrapper
 if TYPE_CHECKING:
     from src.config import JsonType
     from src.core.client import Twitch
-    from src.models import TimedDrop
+    from src.models import DropsCampaign, TimedDrop
     from src.models.channel import Channel
 
 
 logger = logging.getLogger("TwitchDrops")
+
+# Watching a drop channel this long without authenticated progress is a stall.
+STALL_SECONDS = 600
+# A stalled channel stays out of drop selection this long while another channel can be mined; each further
+# stall without progress in between doubles the hold, up to STALL_HOLD_MAX_SECONDS.
+STALL_COOLDOWN_SECONDS = 1800
+STALL_HOLD_MAX_SECONDS = 14400
+
+
+class DropStall:
+    """Authenticated drop progress of the channel watched for drops, and the channels held out after a stall.
+
+    Only Twitch's own readings count: CurrentDrop answers and drop-progress or drop-claim messages.
+    The local minute estimate never does. The clock is keyed to the channel and its broadcast.
+    """
+
+    def __init__(self) -> None:
+        self._key: tuple[int, int | None] | None = None
+        # watch start or last progress, and the last successful reading
+        self._since = 0.0
+        self._read_at: float | None = None
+        # last authenticated minutes per drop on this channel and broadcast
+        self._minutes: dict[str, int] = {}
+        # channel id -> end of its hold, and channel id -> its stalls since its last progress
+        self._holds: dict[int, float] = {}
+        self._stalls: dict[int, int] = {}
+
+    def track(self, channel: Channel | None) -> None:
+        """Follow the channel watched for drops (None: none); a new channel or broadcast restarts the clock."""
+        key = None if channel is None else (channel.id, channel.broadcast_id)
+        if key != self._key:
+            self._key = key
+            self._since = monotonic()
+            self._read_at = None
+            self._minutes.clear()
+
+    def _current(self, channel: Channel | None) -> TypeGuard[Channel]:
+        return channel is not None and self._key == (channel.id, channel.broadcast_id)
+
+    def reading(self, channel: Channel | None, drop_id: str | None = None, minutes: int = 0) -> None:
+        """Record a successful reading; drop_id and minutes only for a drop the channel can earn.
+
+        Progress: the drop's minutes went up, or a drop started reporting.
+        """
+        if not self._current(channel):
+            return
+        now = monotonic()
+        if self._read_at is None or now - self._read_at > STALL_SECONDS / 2:
+            # the first answer, or the first after an outage: time without answers is no stall time
+            self._since = now
+        self._read_at = now
+        if drop_id is None:
+            return
+        previous = self._minutes.get(drop_id)
+        if previous is None or minutes > previous:
+            self._since = now
+        # the first reading on a channel only starts its clock: after a switch back it is no sign of progress
+        if previous is None and self._minutes or previous is not None and minutes > previous:
+            self._stalls.pop(channel.id, None)
+        self._minutes[drop_id] = minutes
+
+    def claimed(self, channel: Channel | None) -> None:
+        """A drop earned on the channel was claimed: progress."""
+        if self._current(channel):
+            self._since = monotonic()
+            self._stalls.pop(channel.id, None)
+
+    def stalled(self) -> bool:
+        """No progress for STALL_SECONDS while Twitch answered in the last STALL_SECONDS / 2."""
+        now = monotonic()
+        return (
+            self._key is not None
+            and now - self._since >= STALL_SECONDS
+            # a Twitch outage or failing reads never count as a stall
+            and self._read_at is not None
+            and now - self._read_at <= STALL_SECONDS / 2
+        )
+
+    def restart(self) -> None:
+        """Count the next stall from now."""
+        self._since = monotonic()
+
+    def hold(self, channel_id: int) -> None:
+        """Hold channel_id out for STALL_COOLDOWN_SECONDS, doubled for each earlier stall since its last progress,
+        so a dead channel is not picked again every 30 minutes and flat progress everywhere rotates ever slower."""
+        count = self._stalls[channel_id] = self._stalls.get(channel_id, 0) + 1
+        self._holds[channel_id] = monotonic() + min(STALL_COOLDOWN_SECONDS * 2 ** (count - 1), STALL_HOLD_MAX_SECONDS)
+
+    def release(self, channel_id: int) -> None:
+        """The user picked channel_id: end its hold and its stall count."""
+        self._holds.pop(channel_id, None)
+        self._stalls.pop(channel_id, None)
+
+    def held(self, channel_id: int) -> bool:
+        until = self._holds.get(channel_id)
+        if until is not None and monotonic() >= until:
+            del self._holds[channel_id]
+            until = None
+        return until is not None
 
 
 class WatchService:
@@ -51,6 +150,7 @@ class WatchService:
             twitch: The Twitch client instance
         """
         self._twitch = twitch
+        self.stall = DropStall()
 
     def can_watch(self, channel: Channel) -> bool:
         """
@@ -61,6 +161,7 @@ class WatchService:
         - Twitch has not reported an active ban for the signed-in account
         - A campaign for a wanted game can be progressed on this channel
         - Drops are enabled, unless the campaign uses a special category
+        - It is not held out after a drop stall (see held_out)
 
         Campaign eligibility enforces the game match, with a cross-category
         exception for participating channels in special-category campaigns.
@@ -71,18 +172,44 @@ class WatchService:
         Returns:
             True if the channel can be watched, False otherwise
         """
+        return self._can_progress(channel) and not self.held_out(channel)
+
+    def held_out(self, channel: Channel) -> bool:
+        """Whether a drop stall holds channel out of drop selection: during its cooldown, while
+        another channel that is not held can progress one of its campaigns."""
+        return self.stall.held(channel.id) and self._has_alternative(channel)
+
+    def _has_alternative(self, channel: Channel) -> bool:
+        # only a channel for a campaign this one progresses: a stall never moves drop mining to another
+        # game
+        campaigns = self._progressable(channel)
+        # Manual Mode ends when no channel of its game can be watched (CHANNEL_SWITCH in Twitch._run)
+        manual_game = self._twitch._manual_target_game if self._twitch.is_manual_mode() else None
+        return any(
+            other.id != channel.id
+            and not self.stall.held(other.id)
+            and (manual_game is None or other.game == manual_game)
+            and any(campaign in campaigns for campaign in self._progressable(other))
+            for other in self._twitch.channels.values()
+        )
+
+    def _can_progress(self, channel: Channel) -> bool:
+        return bool(self._progressable(channel))
+
+    def _progressable(self, channel: Channel) -> list[DropsCampaign]:
         wanted_games = self._twitch.wanted_games
         if not wanted_games or not channel.online or channel.banned:
-            return False
+            return []
 
-        return any(
+        return [
+            campaign
+            for campaign in self._twitch.inventory
             # Respect the user's selection using the campaign's category.
-            campaign.game in wanted_games
+            if campaign.game in wanted_games
             and campaign.can_earn(channel)
             # Special and reward campaigns may progress without the channel's drops flag.
             and campaign.can_progress_on(channel)
-            for campaign in self._twitch.inventory
-        )
+        ]
 
     def should_switch(self, channel: Channel) -> bool:
         """
@@ -143,6 +270,7 @@ class WatchService:
         Clears the watching channel and updates GUI elements.
         """
         self._twitch.gui.clear_drop()
+        self.stall.track(None)
         self._twitch.watching_channel.clear()
         self._twitch.gui.channels.clear_watching()
         self._twitch._channel_service.picked_channel_id = None
@@ -155,6 +283,27 @@ class WatchService:
         """
         self._twitch.gui.progress.stop_timer()
         self._twitch._watching_restart.set()
+
+    def _leave_stalled(self, channel: Channel) -> None:
+        """Hold a channel without authenticated drop progress out of drop selection and switch away,
+        unless no other channel can progress one of its campaigns."""
+        self.stall.restart()
+        campaign = self._twitch._inventory_service.get_active_campaign(channel)
+        drop = campaign.first_drop if campaign is not None else None
+        drop_text = f"{drop.name} ({campaign.game})" if campaign is not None and drop is not None else "?"
+        minutes = STALL_SECONDS // 60
+        if not self._has_alternative(channel):
+            logger.info(
+                f"No drop progress on {channel.name} for {minutes} minutes ({drop_text}), "
+                "but no other channel can progress its campaign: watching on"
+            )
+            return
+        self.stall.hold(channel.id)
+        self._twitch.print(
+            _.t["status"]["drop_stalled"].format(channel=channel.name, drop=drop_text, minutes=minutes)
+        )
+        # the normal switch path; should_switch() sees the held channel as one drops cannot use
+        self._twitch.change_state(State.CHANNEL_SWITCH)
 
     async def watch_sleep(self, delay: float) -> None:
         """
@@ -204,6 +353,11 @@ class WatchService:
                 # An ended broadcast fails here even if its stream-down event was lost.
                 channel.check_online()
 
+            # An idle-watched channel, or one held out after a stall, is not watched for drops.
+            self.stall.track(channel if self.can_watch(channel) else None)
+            if self.stall.stalled():
+                self._leave_stalled(channel)
+
             # The dashboard stores total remaining time, not an expiring minute timer.
             if succeeded and monotonic() >= next_progress:
                 next_progress = monotonic() + interval
@@ -240,6 +394,7 @@ class WatchService:
                 )
                 if rewards_ok and fallback_campaign is None:
                     continue
+                answered = False
                 try:
                     context = await asyncio.wait_for(
                         self._twitch.gql_request(
@@ -250,12 +405,17 @@ class WatchService:
                     drop_data: JsonType | None = context["data"]["currentUser"][
                         "dropCurrentSession"
                     ]
+                    answered = True
                 except (GQLException, TimeoutError):
                     drop_data = None
 
                 if not channel._watch_current(stream):
                     continue
 
+                # CurrentDrop never reports a reward campaign, and without a campaign a null answer says
+                # nothing: neither is a read, so a reward-only channel keeps its extra-minute cutoff
+                if answered and fallback_campaign is not None and not isinstance(fallback_campaign, RewardCampaign):
+                    self.stall.reading(channel)
                 if drop_data is not None:
                     gql_drop: TimedDrop | None = self._twitch._drops.get(drop_data["dropID"])
                     previous = progress_snapshot.get(drop_data["dropID"])
@@ -271,6 +431,7 @@ class WatchService:
                         continue
                     if gql_drop is not None and gql_drop.can_earn(channel):
                         gql_drop.update_minutes(drop_data["currentMinutesWatched"])
+                        self.stall.reading(channel, drop_data["dropID"], drop_data["currentMinutesWatched"])
                         drop_text: str = (
                             f"{gql_drop.name} ({gql_drop.campaign.game}, "
                             f"{gql_drop.current_minutes}/{gql_drop.required_minutes})"

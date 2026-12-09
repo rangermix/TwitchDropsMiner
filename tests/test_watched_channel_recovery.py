@@ -467,7 +467,7 @@ async def test_only_failed_watch_of_current_stream_rechecks_channel(succeeded, c
     selected = AwaitableValue()
     selected.set(channel)
     service = WatchService(SimpleNamespace(
-        is_mining_time=lambda: True, watching_channel=selected,
+        is_mining_time=lambda: True, watching_channel=selected, wanted_games=[], inventory=[],
     ))
     service.watch_sleep = AsyncMock(side_effect=[None, asyncio.CancelledError])
     with pytest.raises(asyncio.CancelledError):
