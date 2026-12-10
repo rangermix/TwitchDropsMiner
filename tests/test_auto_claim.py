@@ -12,7 +12,7 @@ from fastapi import HTTPException
 
 from src.api.gql_client import GQLClient
 from src.api.http_client import HTTPClient
-from src.config import GQL_OPERATIONS, ClientType, State
+from src.config import GQL_OPERATIONS, MAX_EXTRA_MINUTES, ClientType, State
 from src.config.settings import AutoClaimPolicy, Settings
 from src.core.client import Twitch
 from src.exceptions import RequestInvalid
@@ -290,6 +290,35 @@ async def test_inventory_refresh_keeps_new_claim_event_and_reconciles_manual_cla
     assert not twitch._drops["source"].claim_held
     assert not twitch._drops["dependent"].waiting_for_claim
     assert twitch._drops["dependent"].can_earn()
+    if twitch._mnt_task is not None:
+        await twitch._mnt_task
+
+
+@pytest.mark.asyncio
+async def test_reload_keeps_an_uncredited_cutoff_until_twitch_credits_minutes(twitch_client):
+    twitch = twitch_client
+    twitch._inventory_service.fetch_reward_campaigns = AsyncMock(return_value=[])
+    twitch._maintenance_service.run_maintenance_task = AsyncMock()
+    minutes = [10]
+
+    async def request(operation):
+        if operation is GQL_OPERATIONS["Inventory"]:
+            drop = {**_drop("source", "Reward", 30), "self": {
+                "dropInstanceID": None, "isClaimed": False, "currentMinutesWatched": minutes[0],
+            }}
+            return {"data": {"currentUser": {"inventory": {
+                "dropCampaignsInProgress": [_campaign_payload([drop])], "gameEventDrops": [],
+            }}}}
+        return {"data": {"currentUser": {"dropCampaigns": []}}}
+
+    twitch.gql_request = AsyncMock(side_effect=request)
+    await twitch.fetch_inventory()
+    twitch._drops["source"].extra_current_minutes = MAX_EXTRA_MINUTES
+    await twitch.fetch_inventory()  # Twitch credited nothing: the cutoff stays
+    assert not twitch._drops["source"].can_earn()
+    minutes[0] = 11
+    await twitch.fetch_inventory()
+    assert twitch._drops["source"].can_earn()
     if twitch._mnt_task is not None:
         await twitch._mnt_task
 

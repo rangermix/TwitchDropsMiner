@@ -1,11 +1,14 @@
 """CurrentDrop responses must not overwrite observations received while polling."""
 
 import asyncio
+import logging
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from src.config.constants import MAX_EXTRA_MINUTES
 from src.exceptions import GQLException
 from src.models.campaign import DropsCampaign
 from src.services.watch_service import WatchService
@@ -286,3 +289,44 @@ async def test_fallback_uses_only_unchanged_campaign_state(mining_state, respons
     assert current[0].timed_drops["drop"].real_current_minutes == expected
     assert all(drop.extra_current_minutes == (1 if change == "none" else 0)
                for drop in current[0].drops)
+
+
+def _cap(drop):
+    drop.extra_current_minutes = MAX_EXTRA_MINUTES
+
+
+def test_uncredited_cap_survives_a_reload_with_the_same_minutes(mining_state, caplog):
+    twitch, _, campaign = mining_state
+    previous = campaign.timed_drops["drop"]
+    _cap(previous)
+    assert not previous.can_earn()
+    with caplog.at_level(logging.INFO, logger="TwitchDrops"):
+        reloaded = make_campaign(twitch).timed_drops["drop"]
+        reloaded.retain_uncredited_hold(previous)
+        again = make_campaign(twitch).timed_drops["drop"]
+        again.retain_uncredited_hold(reloaded)
+    assert not reloaded.can_earn() and not again.can_earn()
+    assert again._uncredited_until == reloaded._uncredited_until
+    assert sum("did not credit" in r.getMessage() for r in caplog.records) == 1
+
+
+@pytest.mark.parametrize("case", ["progress", "claimed", "not_capped", "expired", "below_cap"])
+def test_uncredited_hold_releases(mining_state, case):
+    twitch, _, campaign = mining_state
+    previous = campaign.timed_drops["drop"]
+    _cap(previous)
+    minutes = 11 if case == "progress" else 10
+    reloaded = make_campaign(twitch, minutes=minutes).timed_drops["drop"]
+    if case == "claimed":
+        reloaded.is_claimed = True
+        reloaded.real_current_minutes = reloaded.required_minutes
+    elif case == "not_capped":
+        previous.extra_current_minutes = 0
+    elif case == "below_cap":
+        previous.extra_current_minutes = MAX_EXTRA_MINUTES - 1
+    elif case == "expired":
+        previous._uncredited_until = datetime.now(UTC) - timedelta(seconds=1)
+    reloaded.retain_uncredited_hold(previous)
+    assert reloaded.extra_current_minutes == 0
+    assert reloaded._uncredited_until is None
+    assert reloaded.can_earn() is (case != "claimed")

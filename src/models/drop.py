@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, cast
 
 from dateutil.parser import isoparse
 
-from src.config.constants import MAX_EXTRA_MINUTES
+from src.config.constants import MAX_EXTRA_MINUTES, UNCREDITED_RETRY
 from src.config.operations import GQL_OPERATIONS
 from src.config.settings import AutoClaimPolicy
 from src.exceptions import GQLException, RequestInvalid
@@ -316,6 +316,8 @@ class TimedDrop(BaseDrop):
         self.extra_current_minutes: int = 0
         self._claim_completion_observed = self.real_current_minutes >= self.required_minutes
         self._deferred_claim_at: float | None = None
+        # Set while a reload keeps the extra-minute cutoff (retain_uncredited_hold).
+        self._uncredited_until: datetime | None = None
         if self.is_claimed:
             # claimed drops may report inconsistent current minutes, so we need to overwrite them
             self.real_current_minutes = self.required_minutes
@@ -480,6 +482,28 @@ class TimedDrop(BaseDrop):
         self._claim_completion_observed = True
         self.real_current_minutes = self.required_minutes
         self.extra_current_minutes = 0
+
+    def retain_uncredited_hold(self, previous: TimedDrop) -> None:
+        """Keep a drop off after a reload when Twitch credited nothing through the cutoff."""
+        if (
+            previous.extra_current_minutes < MAX_EXTRA_MINUTES
+            or self.is_claimed
+            or self.real_current_minutes != previous.real_current_minutes
+        ):
+            return
+        now = datetime.now(UTC)
+        until = previous._uncredited_until
+        if until is None:
+            until = now + UNCREDITED_RETRY
+            logger.info(
+                'Twitch did not credit "%s" (%s) through the %d-minute cutoff; retrying after %s',
+                self.name, self.campaign.game.name, MAX_EXTRA_MINUTES,
+                until.astimezone().strftime("%Y-%m-%d %H:%M"),
+            )
+        if now < until:
+            # The cutoff carried over keeps the drop unearnable (_base_earn_conditions).
+            self.extra_current_minutes = previous.extra_current_minutes
+            self._uncredited_until = until
 
     def _bump_minutes(self, channel: Channel | None) -> bool:
         if self.can_earn(channel):

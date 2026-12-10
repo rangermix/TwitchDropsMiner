@@ -44,6 +44,9 @@ GQLRequest: TypeAlias = "GQLOperation | GQLQuery | GQLRawQuery"
 # Core constants
 MAX_INT = sys.maxsize
 MAX_EXTRA_MINUTES = 15
+# A hold on a drop Twitch never credits through the extra-minute cutoff ends after this,
+# so it never locks the drop out (Twitch's reward goals are daily).
+UNCREDITED_RETRY = timedelta(hours=6)
 BASE_TOPICS = 2
 MAX_WEBSOCKETS = 8
 WS_TOPICS_LIMIT = 50
