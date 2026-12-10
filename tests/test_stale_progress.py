@@ -366,3 +366,11 @@ def test_a_hold_ends_like_a_later_start(mining_state, left, wanted):
     assert not held.can_earn() and not held.campaign.can_earn()
     assert held.campaign.can_earn_within(next_hour) is wanted
     assert held._uncredited_until in held.campaign.time_triggers
+
+
+def test_a_first_cutoff_survives_a_reload_without_mining(mining_state):
+    twitch, _, campaign = mining_state
+    first = _reload(twitch, campaign.timed_drops["drop"])
+    idle = _reload(twitch, first, capped=False)  # another game was mined meanwhile
+    assert idle._uncredited_since == first._uncredited_since
+    assert not _reload(twitch, idle).can_earn()
