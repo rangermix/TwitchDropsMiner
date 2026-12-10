@@ -291,42 +291,55 @@ async def test_fallback_uses_only_unchanged_campaign_state(mining_state, respons
                for drop in current[0].drops)
 
 
-def _cap(drop):
-    drop.extra_current_minutes = MAX_EXTRA_MINUTES
+def _reload(twitch, previous, minutes=10, *, capped=True):
+    """Rebuild like an inventory reload after the previous drop ran to the cutoff."""
+    if capped:
+        previous.extra_current_minutes = MAX_EXTRA_MINUTES
+    drop = make_campaign(twitch, minutes=minutes).timed_drops["drop"]
+    drop.retain_uncredited_hold(previous)
+    return drop
 
 
-def test_uncredited_cap_survives_a_reload_with_the_same_minutes(mining_state, caplog):
+def test_second_uncredited_cutoff_holds_the_drop_for_the_retry_period(mining_state, caplog):
     twitch, _, campaign = mining_state
-    previous = campaign.timed_drops["drop"]
-    _cap(previous)
-    assert not previous.can_earn()
     with caplog.at_level(logging.INFO, logger="TwitchDrops"):
-        reloaded = make_campaign(twitch).timed_drops["drop"]
-        reloaded.retain_uncredited_hold(previous)
-        again = make_campaign(twitch).timed_drops["drop"]
-        again.retain_uncredited_hold(reloaded)
-    assert not reloaded.can_earn() and not again.can_earn()
-    assert again._uncredited_until == reloaded._uncredited_until
+        first = _reload(twitch, campaign.timed_drops["drop"])
+        assert first.can_earn() and first._uncredited_until is None  # one cutoff: try again
+        held = _reload(twitch, first)
+        still = _reload(twitch, held, capped=False)
+    assert not held.can_earn() and not still.can_earn()
+    assert held.extra_current_minutes == 0 and held.current_minutes == 10
+    assert still._uncredited_until == held._uncredited_until
+    left = held._uncredited_until - datetime.now(UTC)
+    assert timedelta(hours=5, minutes=59) < left <= timedelta(hours=6)
     assert sum("did not credit" in r.getMessage() for r in caplog.records) == 1
+    held._uncredited_until = datetime.now(UTC) - timedelta(seconds=1)
+    assert held.can_earn()  # the hold ends without waiting for a reload
 
 
-@pytest.mark.parametrize("case", ["progress", "claimed", "not_capped", "expired", "below_cap"])
-def test_uncredited_hold_releases(mining_state, case):
+@pytest.mark.parametrize("case", [
+    "progress", "reset", "claimed", "other_campaign", "below_cap", "expired", "ends_soon",
+])
+def test_uncredited_hold_is_not_set_or_kept(mining_state, case):
     twitch, _, campaign = mining_state
-    previous = campaign.timed_drops["drop"]
-    _cap(previous)
-    minutes = 11 if case == "progress" else 10
-    reloaded = make_campaign(twitch, minutes=minutes).timed_drops["drop"]
+    first = _reload(twitch, campaign.timed_drops["drop"])
+    if case == "expired":
+        first = _reload(twitch, first)
+        first._uncredited_until = datetime.now(UTC) - timedelta(seconds=1)
+        first.extra_current_minutes = 0
+    if case == "below_cap":
+        first.extra_current_minutes = MAX_EXTRA_MINUTES - 1
+    drop = make_campaign(twitch, minutes={"progress": 11, "reset": 0}.get(case, 10))
+    reloaded = drop.timed_drops["drop"]
     if case == "claimed":
         reloaded.is_claimed = True
-        reloaded.real_current_minutes = reloaded.required_minutes
-    elif case == "not_capped":
-        previous.extra_current_minutes = 0
-    elif case == "below_cap":
-        previous.extra_current_minutes = MAX_EXTRA_MINUTES - 1
-    elif case == "expired":
-        previous._uncredited_until = datetime.now(UTC) - timedelta(seconds=1)
-    reloaded.retain_uncredited_hold(previous)
-    assert reloaded.extra_current_minutes == 0
+    elif case == "other_campaign":
+        reloaded.campaign.id = "other"
+    elif case == "ends_soon":
+        # 50 minutes left plus one cutoff of slack no longer fit before the end
+        reloaded.ends_at = datetime.now(UTC) + timedelta(minutes=60)
+    if case not in ("below_cap", "expired"):
+        first.extra_current_minutes = MAX_EXTRA_MINUTES
+    reloaded.retain_uncredited_hold(first)
     assert reloaded._uncredited_until is None
     assert reloaded.can_earn() is (case != "claimed")

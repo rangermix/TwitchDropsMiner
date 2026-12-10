@@ -313,8 +313,10 @@ async def test_reload_keeps_an_uncredited_cutoff_until_twitch_credits_minutes(tw
 
     twitch.gql_request = AsyncMock(side_effect=request)
     await twitch.fetch_inventory()
-    twitch._drops["source"].extra_current_minutes = MAX_EXTRA_MINUTES
-    await twitch.fetch_inventory()  # Twitch credited nothing: the cutoff stays
+    for _ in range(2):  # Twitch credited nothing in two cutoffs
+        assert twitch._drops["source"].can_earn()
+        twitch._drops["source"].extra_current_minutes = MAX_EXTRA_MINUTES
+        await twitch.fetch_inventory()
     assert not twitch._drops["source"].can_earn()
     minutes[0] = 11
     await twitch.fetch_inventory()

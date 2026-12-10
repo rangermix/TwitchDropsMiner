@@ -176,7 +176,8 @@ earlier badge is equipped in the Drops panel below chat; TDM cannot see or chang
 goal Twitch does not credit in two attempts of 15 minutes is paused for up to 6 hours and
 then tried again. Watching Twitch yourself on the same account while TDM mines can pause a
 goal the same way. After equipping a badge, use **Clear All Cache** or restart TDM to try
-it at once.
+it at once. A regular drop that Twitch does not credit in two such attempts is paused the
+same way, and picking one of its channels by hand is refused until then.
 Daily goals wait in Inventory until Twitch opens the next window. Once Twitch lists a
 campaign as completed, after its last grant, TDM stops mining it and leaves it out of
 Inventory, unless Twitch still reports progress on it that can be earned now. A goal that

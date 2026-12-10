@@ -316,7 +316,8 @@ class TimedDrop(BaseDrop):
         self.extra_current_minutes: int = 0
         self._claim_completion_observed = self.real_current_minutes >= self.required_minutes
         self._deferred_claim_at: float | None = None
-        # Set while a reload keeps the extra-minute cutoff (retain_uncredited_hold).
+        # Carried across reloads by retain_uncredited_hold.
+        self._uncredited_cutoffs = 0
         self._uncredited_until: datetime | None = None
         if self.is_claimed:
             # claimed drops may report inconsistent current minutes, so we need to overwrite them
@@ -438,6 +439,7 @@ class TimedDrop(BaseDrop):
             # NOTE: This may be a bad idea, as it invalidates the can_earn status
             # and provides no way to recover from this state until the next reload.
             and self.extra_current_minutes < MAX_EXTRA_MINUTES
+            and (self._uncredited_until is None or datetime.now(UTC) >= self._uncredited_until)
         )
 
     def _on_state_changed(self) -> None:
@@ -484,26 +486,39 @@ class TimedDrop(BaseDrop):
         self.extra_current_minutes = 0
 
     def retain_uncredited_hold(self, previous: TimedDrop) -> None:
-        """Keep a drop off after a reload when Twitch credited nothing through the cutoff."""
+        """Hold a drop that Twitch did not credit through two extra-minute cutoffs."""
         if (
-            previous.extra_current_minutes < MAX_EXTRA_MINUTES
-            or self.is_claimed
+            self.is_claimed
+            or self.campaign.id != previous.campaign.id
             or self.real_current_minutes != previous.real_current_minutes
         ):
             return
         now = datetime.now(UTC)
         until = previous._uncredited_until
-        if until is None:
-            until = now + UNCREDITED_RETRY
-            logger.info(
-                'Twitch did not credit "%s" (%s) through the %d-minute cutoff; retrying after %s',
-                self.name, self.campaign.game.name, MAX_EXTRA_MINUTES,
-                until.astimezone().strftime("%Y-%m-%d %H:%M"),
-            )
-        if now < until:
-            # The cutoff carried over keeps the drop unearnable (_base_earn_conditions).
-            self.extra_current_minutes = previous.extra_current_minutes
+        if until is not None and now < until:
             self._uncredited_until = until
+            return
+        # Cutoffs at these same minutes; an expired hold counts from zero again.
+        cutoffs = (previous._uncredited_cutoffs if until is None else 0) + (
+            previous.extra_current_minutes >= MAX_EXTRA_MINUTES
+        )
+        if cutoffs < 2:
+            self._uncredited_cutoffs = cutoffs
+            return
+        # Never skip the last attempt that can still finish before the drop ends (one
+        # cutoff of slack), like the reward campaign hold.
+        until = min(
+            now + UNCREDITED_RETRY,
+            self.ends_at - timedelta(minutes=self.remaining_minutes + MAX_EXTRA_MINUTES),
+        )
+        if until <= now:
+            return
+        self._uncredited_until = until
+        logger.info(
+            'Twitch did not credit "%s" (%s) in two attempts of %d minutes; retrying after %s',
+            self.name, self.campaign.game.name, MAX_EXTRA_MINUTES,
+            until.astimezone().strftime("%Y-%m-%d %H:%M"),
+        )
 
     def _bump_minutes(self, channel: Channel | None) -> bool:
         if self.can_earn(channel):
