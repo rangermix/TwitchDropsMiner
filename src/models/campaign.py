@@ -120,6 +120,7 @@ class DropsCampaign:
             chain(
                 (self.starts_at, self.ends_at),
                 *((d.starts_at, d.ends_at) for d in self.timed_drops.values()),
+                (d._uncredited_until for d in self.timed_drops.values() if d._uncredited_until),
             )
         )
 

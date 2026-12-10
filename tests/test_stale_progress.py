@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from src.config.constants import MAX_EXTRA_MINUTES
+from src.config.constants import MAX_EXTRA_MINUTES, UNCREDITED_RETRY
 from src.exceptions import GQLException
 from src.models.campaign import DropsCampaign
 from src.services.watch_service import WatchService
@@ -343,3 +343,26 @@ def test_uncredited_hold_is_not_set_or_kept(mining_state, case):
     reloaded.retain_uncredited_hold(first)
     assert reloaded._uncredited_until is None
     assert reloaded.can_earn() is (case != "claimed")
+
+
+def test_a_first_cutoff_older_than_the_retry_period_does_not_count(mining_state):
+    twitch, _, campaign = mining_state
+    first = _reload(twitch, campaign.timed_drops["drop"])
+    first._uncredited_since -= UNCREDITED_RETRY
+    idle = _reload(twitch, first, capped=False)  # not mined meanwhile: the old cutoff expires
+    assert idle._uncredited_since is None
+    second = _reload(twitch, idle)
+    assert second.can_earn() and second._uncredited_since is not None
+    assert not _reload(twitch, second).can_earn()
+
+
+@pytest.mark.parametrize(("left", "wanted"), [(timedelta(minutes=30), True), (timedelta(hours=2), False)])
+def test_a_hold_ends_like_a_later_start(mining_state, left, wanted):
+    twitch, _, campaign = mining_state
+    held = _reload(twitch, _reload(twitch, campaign.timed_drops["drop"]))
+    for drop in held.campaign.drops:  # drops of one campaign reach the cutoff together
+        drop._uncredited_until = datetime.now(UTC) + left
+    next_hour = datetime.now(UTC) + timedelta(hours=1)
+    assert not held.can_earn() and not held.campaign.can_earn()
+    assert held.campaign.can_earn_within(next_hour) is wanted
+    assert held._uncredited_until in held.campaign.time_triggers

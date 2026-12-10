@@ -317,7 +317,7 @@ class TimedDrop(BaseDrop):
         self._claim_completion_observed = self.real_current_minutes >= self.required_minutes
         self._deferred_claim_at: float | None = None
         # Carried across reloads by retain_uncredited_hold.
-        self._uncredited_cutoffs = 0
+        self._uncredited_since: datetime | None = None
         self._uncredited_until: datetime | None = None
         if self.is_claimed:
             # claimed drops may report inconsistent current minutes, so we need to overwrite them
@@ -437,10 +437,20 @@ class TimedDrop(BaseDrop):
             and not self.awaiting_account_link
             and not self.claim_held
             # NOTE: This may be a bad idea, as it invalidates the can_earn status
-            # and provides no way to recover from this state until the next reload.
+            # and provides no way to recover from this state until the next reload
+            # (which may then hold the drop, see retain_uncredited_hold).
             and self.extra_current_minutes < MAX_EXTRA_MINUTES
-            and (self._uncredited_until is None or datetime.now(UTC) >= self._uncredited_until)
         )
+
+    def _base_can_earn(self) -> bool:
+        return super()._base_can_earn() and not self._held_at(datetime.now(UTC))
+
+    def _can_earn_within(self, stamp: datetime) -> bool:
+        # A hold ends like a later start, so a drop released before the stamp stays wanted.
+        return super()._can_earn_within(stamp) and not self._held_at(stamp)
+
+    def _held_at(self, stamp: datetime) -> bool:
+        return self._uncredited_until is not None and stamp < self._uncredited_until
 
     def _on_state_changed(self) -> None:
         self._twitch.gui.inv.update_drop(self)
@@ -498,12 +508,16 @@ class TimedDrop(BaseDrop):
         if until is not None and now < until:
             self._uncredited_until = until
             return
-        # Cutoffs at these same minutes; an expired hold counts from zero again.
-        cutoffs = (previous._uncredited_cutoffs if until is None else 0) + (
-            previous.extra_current_minutes >= MAX_EXTRA_MINUTES
-        )
-        if cutoffs < 2:
-            self._uncredited_cutoffs = cutoffs
+        # A first cutoff at these minutes counts for one retry period, like a pending reward
+        # hold. A held drop has none, so the count starts over once its hold ends.
+        since = previous._uncredited_since
+        if since is not None and now - since >= UNCREDITED_RETRY:
+            since = None
+        if previous.extra_current_minutes < MAX_EXTRA_MINUTES:
+            self._uncredited_since = since
+            return
+        if since is None:
+            self._uncredited_since = now
             return
         # Never skip the last attempt that can still finish before the drop ends (one
         # cutoff of slack), like the reward campaign hold.
