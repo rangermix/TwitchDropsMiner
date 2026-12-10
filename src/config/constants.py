@@ -44,6 +44,9 @@ GQLRequest: TypeAlias = "GQLOperation | GQLQuery | GQLRawQuery"
 # Core constants
 MAX_INT = sys.maxsize
 MAX_EXTRA_MINUTES = 15
+# A hold on a drop or reward goal Twitch did not credit through two extra-minute cutoffs
+# ends after this, so a short crediting outage never locks it out for good.
+UNCREDITED_RETRY = timedelta(hours=6)
 BASE_TOPICS = 2
 MAX_WEBSOCKETS = 8
 WS_TOPICS_LIMIT = 50

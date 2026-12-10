@@ -1276,6 +1276,33 @@ async def test_fetch_inventory_reload_announces_a_grant_rise_once():
     assert twitch.print.call_count == 1
     await twitch._mnt_task
 
+@pytest.mark.asyncio
+async def test_fetch_inventory_leaves_reward_groups_to_their_own_uncredited_hold():
+    from collections import deque
+
+    twitch = _twitch()
+    twitch._drops, twitch.inventory, twitch._mnt_triggers, twitch._mnt_task = {}, [], deque(), None
+    twitch._state = State.IDLE
+    twitch.gui.inv.add_campaign = AsyncMock()
+    twitch._maintenance_service = SimpleNamespace(run_maintenance_task=AsyncMock())
+    twitch.gql_request = AsyncMock(side_effect=lambda op: (
+        {"data": {"currentUser": {"inventory": {"dropCampaignsInProgress": [], "gameEventDrops": []}}}}
+        if op is GQL_OPERATIONS["Inventory"] else {"data": {"currentUser": {"dropCampaigns": []}}}
+    ))
+    service = InventoryService(twitch)
+    ledger = service._reward_ledger
+    service.fetch_reward_campaigns = AsyncMock(
+        side_effect=lambda: [_uncredited_build(twitch, ledger, BELOW)]
+    )
+    await service.fetch_inventory()
+    for _ in range(2):
+        # A cutoff the ledger never saw: only the regular-drop hold could act on it.
+        twitch._drops[GROUP_ID].extra_current_minutes = MAX_EXTRA_MINUTES
+        await service.fetch_inventory()
+    assert twitch._drops[GROUP_ID]._uncredited_until is None
+    assert twitch._drops[GROUP_ID].can_earn()
+    await twitch._mnt_task
+
 
 # Review round: grant bookkeeping is per group and survives reloads
 @pytest.mark.asyncio

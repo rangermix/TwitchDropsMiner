@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, cast
 
 from dateutil.parser import isoparse
 
-from src.config.constants import MAX_EXTRA_MINUTES
+from src.config.constants import MAX_EXTRA_MINUTES, UNCREDITED_RETRY
 from src.config.operations import GQL_OPERATIONS
 from src.config.settings import AutoClaimPolicy
 from src.exceptions import GQLException, RequestInvalid
@@ -316,6 +316,9 @@ class TimedDrop(BaseDrop):
         self.extra_current_minutes: int = 0
         self._claim_completion_observed = self.real_current_minutes >= self.required_minutes
         self._deferred_claim_at: float | None = None
+        # Carried across reloads by retain_uncredited_hold.
+        self._uncredited_since: datetime | None = None
+        self._uncredited_until: datetime | None = None
         if self.is_claimed:
             # claimed drops may report inconsistent current minutes, so we need to overwrite them
             self.real_current_minutes = self.required_minutes
@@ -434,9 +437,20 @@ class TimedDrop(BaseDrop):
             and not self.awaiting_account_link
             and not self.claim_held
             # NOTE: This may be a bad idea, as it invalidates the can_earn status
-            # and provides no way to recover from this state until the next reload.
+            # and provides no way to recover from this state until the next reload
+            # (which may then hold the drop, see retain_uncredited_hold).
             and self.extra_current_minutes < MAX_EXTRA_MINUTES
         )
+
+    def _base_can_earn(self) -> bool:
+        return super()._base_can_earn() and not self._held_at(datetime.now(UTC))
+
+    def _can_earn_within(self, stamp: datetime) -> bool:
+        # A hold ends like a later start, so a drop released before the stamp stays wanted.
+        return super()._can_earn_within(stamp) and not self._held_at(stamp)
+
+    def _held_at(self, stamp: datetime) -> bool:
+        return self._uncredited_until is not None and stamp < self._uncredited_until
 
     def _on_state_changed(self) -> None:
         self._twitch.gui.inv.update_drop(self)
@@ -480,6 +494,45 @@ class TimedDrop(BaseDrop):
         self._claim_completion_observed = True
         self.real_current_minutes = self.required_minutes
         self.extra_current_minutes = 0
+
+    def retain_uncredited_hold(self, previous: TimedDrop) -> None:
+        """Hold a drop that Twitch did not credit through two extra-minute cutoffs."""
+        if (
+            self.is_claimed
+            or self.campaign.id != previous.campaign.id
+            or self.real_current_minutes != previous.real_current_minutes
+        ):
+            return
+        now = datetime.now(UTC)
+        until = previous._uncredited_until
+        if until is not None and now < until:
+            self._uncredited_until = until
+            return
+        # A first cutoff at these minutes counts for one retry period, like a pending reward
+        # hold. A held drop has none, so the count starts over once its hold ends.
+        since = previous._uncredited_since
+        if since is not None and now - since >= UNCREDITED_RETRY:
+            since = None
+        if previous.extra_current_minutes < MAX_EXTRA_MINUTES:
+            self._uncredited_since = since
+            return
+        if since is None:
+            self._uncredited_since = now
+            return
+        # Never skip the last attempt that can still finish before the drop ends (one
+        # cutoff of slack), like the reward campaign hold.
+        until = min(
+            now + UNCREDITED_RETRY,
+            self.ends_at - timedelta(minutes=self.remaining_minutes + MAX_EXTRA_MINUTES),
+        )
+        if until <= now:
+            return
+        self._uncredited_until = until
+        logger.info(
+            'Twitch did not credit "%s" (%s) in two attempts of %d minutes; retrying after %s',
+            self.name, self.campaign.game.name, MAX_EXTRA_MINUTES,
+            until.astimezone().strftime("%Y-%m-%d %H:%M"),
+        )
 
     def _bump_minutes(self, channel: Channel | None) -> bool:
         if self.can_earn(channel):

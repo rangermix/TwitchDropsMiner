@@ -227,6 +227,12 @@ lang/                # Translation JSON files (20 languages)
 - `TimedDrop`: Drops with minute requirements and progress
 - `BaseDrop`: Base class with claim logic
 - Precondition chains for sequential drops
+- A regular drop that Twitch does not credit through two extra-minute cutoffs at the same
+  watched minutes, the first at most `UNCREDITED_RETRY` (6 hours) old, is held after the
+  reload (`retain_uncredited_hold`) for up to 6 hours, never past the last start that can
+  still finish before the drop ends. New minutes, a claim or the end of the hold release
+  it. The hold ends like a later start: `_can_earn_within` and `time_triggers` count its
+  end. Reward groups keep their own hold (`RewardLedger.uncredited`).
 
 **src/web/gui_manager.py** - Web GUI:
 
