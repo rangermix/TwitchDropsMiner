@@ -395,6 +395,10 @@ lang/                # Translation JSON files (20 languages)
   strings (`select_linked`, `game_linked`, `game_not_linked`, `game_linked_title`,
   `game_not_linked_title`) in every locale and in `GUISettings`. Coverage lives in
   `tests/test_account_link_frontend.py` and `tests/test_game_priority.py`.
+- Keep the one-hour mining lookahead shared by selection and maintenance. Known
+  campaign/drop windows queue games updates, not direct cleanup state changes.
+  Coalesce elapsed boundaries and preserve the configured inventory deadline.
+  Coverage: `tests/test_known_campaign_windows.py`.
 - Connection quality multiplier (1–6) and minimum inventory refresh interval (1–1440
   minutes) share backend bounds between the settings API and startup normalization.
   The API rejects invalid non-null values. Load clamps saved out-of-range integers
