@@ -12,6 +12,7 @@ from src.config import GQL_OPERATIONS, State
 from src.services.maintenance import MaintenanceService
 from tests.test_auto_claim import _campaign_payload, settings_path, twitch_client  # noqa: F401
 from tests.test_session_lifecycle import miner
+from tests.test_special_game_watch import _channel
 from tests.test_watch_drop_filtering import _drop
 
 
@@ -38,12 +39,7 @@ def clock(monkeypatch):
     return Clock
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("upcoming", [False, True])
-async def test_inventory_wakes_for_future_drop_or_campaign_without_another_fetch(
-    clock, twitch_client, upcoming,  # noqa: F811 - imported pytest fixture
-):
-    client = twitch_client
+def configure_window(client, upcoming, *, fallback=False):
     client.settings.minimum_refresh_interval_minutes = 120
     client.settings.games_to_watch = ["Test Game"]
     client.settings.priority_list_only = True
@@ -52,12 +48,28 @@ async def test_inventory_wakes_for_future_drop_or_campaign_without_another_fetch
     payload = _campaign_payload([_drop("short", "Short", 10, starts_at=start.isoformat(), ends_at=end.isoformat())])
     if upcoming:
         payload.update(status="UPCOMING", startAt=start.isoformat(), endAt=end.isoformat())
+    campaigns = {payload["id"]: payload}
+    if fallback:
+        other = _campaign_payload([_drop("long", "Long", 180)])
+        other.update(id="backup", game={"id": "2", "name": "Backup"})
+        campaigns[other["id"]] = other
+        client.settings.games_to_watch.append("Backup")
     client.gql_request = AsyncMock(side_effect=[
         {"data": {"currentUser": {"inventory": {"dropCampaignsInProgress": [], "gameEventDrops": []}}}},
-        {"data": {"currentUser": {"dropCampaigns": [payload]}}},
+        {"data": {"currentUser": {"dropCampaigns": list(campaigns.values())}}},
     ])
-    client._inventory_service.fetch_campaigns = AsyncMock(return_value={"campaign": payload})
+    client._inventory_service.fetch_campaigns = AsyncMock(return_value=campaigns)
     client._inventory_service.fetch_reward_campaigns = AsyncMock(return_value=[])
+    return start, end
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("upcoming", [False, True])
+async def test_inventory_wakes_for_future_drop_or_campaign_without_another_fetch(
+    clock, twitch_client, upcoming,  # noqa: F811 - imported pytest fixture
+):
+    client = twitch_client
+    start, end = configure_window(client, upcoming)
     updates = []
     reloads = []
 
@@ -77,6 +89,72 @@ async def test_inventory_wakes_for_future_drop_or_campaign_without_another_fetch
         (end, []),
     ]
     assert reloads == [START + timedelta(hours=2)]
+    assert client.gql_request.await_count == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["idle", "automatic", "manual"])
+async def test_known_window_reselects_channels_without_changing_priorities(
+    clock, twitch_client, monkeypatch, mode,  # noqa: F811 - imported pytest fixture
+):
+    client = twitch_client
+    start, end = configure_window(client, upcoming=True, fallback=mode != "idle")
+    priorities = list(client.settings.games_to_watch)
+    monkeypatch.setattr("src.core.client.datetime", clock)
+    client.is_mining_time = lambda: True
+    client._ensure_api_clients = MagicMock()
+    client.get_auth = AsyncMock(return_value=SimpleNamespace(user_id=42))
+    client.websocket = MagicMock(start=AsyncMock())
+    client._watch_service.watch_loop = AsyncMock()
+    client._mining_schedule_loop = AsyncMock()
+    client.gui.channels.get_selection.return_value = None
+    channel = _channel(client, {"id": "1", "name": "Test Game"})
+    backup = _channel(client, {"id": "2", "name": "Backup"}, id=999) if mode != "idle" else None
+    if mode == "manual":
+        client.enter_manual_mode(backup)
+    client.get_live_streams = AsyncMock(
+        side_effect=lambda game, **kwargs: [channel] if game == channel.game else [backup]
+    )
+    client._channel_service.refresh_watched_channel = AsyncMock()
+    client._channel_service.filter_banned_channels = AsyncMock(
+        side_effect=lambda channels, retained_channels: list(channels)
+    )
+
+    # Advance maintenance only after the state machine has finished each transition.
+    settled = asyncio.Event()
+    wait = client._state_change.wait
+    observations = []
+
+    async def wait_for_work():
+        if not client._state_change.is_set():
+            observations.append((clock.instant, client.watching_channel.get_with_default(None)))
+            settled.set()
+        await wait()
+
+    async def advance(seconds):
+        await settled.wait()
+        settled.clear()
+        if clock.instant + timedelta(seconds=seconds) > end:
+            client.close()
+            raise asyncio.CancelledError
+        await clock.sleep(seconds)
+
+    monkeypatch.setattr(client._state_change, "wait", wait_for_work)
+    monkeypatch.setattr("src.services.maintenance.asyncio.sleep", advance)
+    try:
+        await asyncio.wait_for(client._run(), 2)
+    finally:
+        tasks = [task for task in (client._mnt_task, client._watching_task, client._schedule_task) if task]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+    assert observations == [
+        (START, backup), (start - timedelta(hours=1) + timedelta.resolution, backup),
+        (start, backup if mode == "manual" else channel), (end, backup),
+    ]
+    assert client.settings.games_to_watch == priorities
+    assert client.is_manual_mode() is (mode == "manual")
+    assert client.get_live_streams.await_count == (2 if mode == "idle" else 6)
     assert client.gql_request.await_count == 2
 
 
