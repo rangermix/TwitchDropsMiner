@@ -605,7 +605,9 @@ lang/                # Translation JSON files (20 languages)
   and text-only fallback. Never download artwork on the miner or forward arbitrary
   hosts, signed URLs or user data. Keep all bundle reward names and image fields intact
   through embed text escaping. `tests/test_discord_reward_images.py` covers this path.
-  `DiscordNotifier` accepts only `https://discord.com/api/webhooks/ID/TOKEN`, refuses
+  `DiscordNotifier` accepts only `https://discord.com/api/webhooks/ID/TOKEN` with an
+  optional single `?thread_id=` followed by a canonical positive uint64 decimal ID.
+  Keep the entire destination masked and reject all other modifiers. It refuses
   redirects, disables mentions, bounds transport to ten seconds, and never logs URLs,
   response bodies or exception text. Diagnostics retain only status/outcome metadata.
   Settings expose a mask/configured flag, reuse a blank URL, and use the explicit

@@ -34,6 +34,30 @@ assert.equal(result.className, 'verify-result success');
 """)
 
 
+def test_delayed_masked_update_cannot_resubmit_an_older_thread():
+    run_ui(r"""
+const masked = { discord_configured: true, discord_webhook_url: '••••••••' };
+const destination = 'https://discord.com/api/webhooks/111/dummy-secret?thread_id=18446744073709551615';
+global.fetch = async (url, options) => {
+    calls.push({url, body: JSON.parse(options.body)});
+    return response(masked);
+};
+updateSettingsUI(masked);
+webhook(destination);
+await updateDiscordSettings('test');
+assert.deepEqual(calls, [
+    {url: '/api/settings/test-discord', body: {discord_webhook_url: destination}},
+    {url: '/api/settings', body: {discord_webhook_url: destination, discord_remove_webhook: false}},
+]);
+assert.equal(document.getElementById('discord-webhook-url').value, '');
+// The old destination's broadcast only contains a mask, never its thread ID.
+updateSettingsUI({...masked});
+await updateDiscordSettings('save');
+assert.deepEqual(calls[2].body, {discord_webhook_url: '', discord_remove_webhook: false});
+assert.ok(!JSON.stringify(state.settings).includes('18446744073709551615'));
+""")
+
+
 def test_explicit_remove_deletes_webhook_and_clears_mask():
     run_ui(r"""
 updateSettingsUI({ discord_configured: true });

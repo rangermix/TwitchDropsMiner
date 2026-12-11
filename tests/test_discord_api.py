@@ -17,7 +17,13 @@ from tests.test_web_auth import client  # noqa: F401 -- shared isolated producti
 
 web = importlib.import_module("src.web.app")
 URL = "https://discord.com/api/webhooks/111/dummy-secret"
+THREAD_URL = URL + "?thread_id=18446744073709551615"
 INVALID = [
+    *(URL + "?thread_id=" + value for value in (
+        "", "0", "01", "-1", "+1", "1.0", "1 2", "%31", "\u0661", "1#fragment",
+        "18446744073709551616", "100000000000000000000", "1&wait=true", "1&thread_id=2",
+    )),
+    URL + "?thread_name=test", URL + "?wait=true&thread_id=1",
     "http://discord.com/api/webhooks/111/secret",
     "https://discord.com.evil.test/api/webhooks/111/secret",
     "https://discord.com@127.0.0.1/api/webhooks/111/secret",
@@ -62,7 +68,9 @@ async def test_remove_disables_and_masks_settings_broadcast(manager):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("update", [{"discord_remove_webhook": True}, {"discord_webhook_url": URL + "2"}])
+@pytest.mark.parametrize("update", [
+    {"discord_remove_webhook": True}, {"discord_webhook_url": URL + "2"}, {"discord_webhook_url": THREAD_URL},
+])
 async def test_failed_save_restores_previous_webhook_without_broadcast(manager, update):
     manager._settings.save.side_effect = OSError("cannot save " + URL)
     with pytest.raises(OSError):
@@ -93,16 +101,50 @@ async def test_invalid_destinations_never_send_or_mutate_settings(manager, value
 
 
 @pytest.mark.asyncio
-async def test_saved_webhook_round_trip_and_removal(tmp_path, monkeypatch):
+@pytest.mark.parametrize("destination", [URL, THREAD_URL])
+async def test_saved_webhook_round_trip_and_removal(tmp_path, monkeypatch, destination):
     monkeypatch.setattr("src.config.settings.SETTINGS_PATH", tmp_path / "settings.json")
     settings = Settings()
     assert settings.discord_webhook_url == ""
     manager = SettingsManager(AsyncMock(), settings, MagicMock())
-    manager.update_settings({"discord_webhook_url": URL})
-    assert Settings().discord_webhook_url == URL
+    result = manager.update_settings({"discord_webhook_url": destination})
+    assert Settings().discord_webhook_url == destination
+    assert result["discord_webhook_url"] == DISCORD_WEBHOOK_MASK
+    await asyncio.sleep(0)
+    manager._broadcaster.emit.assert_awaited_once_with("settings_updated", result)
+    exposed = str(result) + str(manager._console.print.call_args_list)
+    assert "dummy-secret" not in exposed and "18446744073709551615" not in exposed
+    manager.update_settings({"discord_webhook_url": ""})
+    assert Settings().discord_webhook_url == destination
     manager.update_settings({"discord_remove_webhook": True})
     assert Settings().discord_webhook_url == ""
     await asyncio.sleep(0)
+
+
+@pytest.mark.asyncio
+async def test_forum_thread_routes_test_claim_and_release_without_creating_threads(manager, monkeypatch):
+    monkeypatch.setattr(web, "gui_manager", SimpleNamespace(settings=manager))
+    drop = SimpleNamespace(name="Drop", benefits=[], campaign=SimpleNamespace(
+        name="Campaign", game=SimpleNamespace(name="Game"),
+    ))
+    with patch("src.services.discord_service.aiohttp.ClientSession") as cls:
+        session = MagicMock()
+        cls.return_value.__aenter__.return_value = session
+        session.post.return_value.__aenter__.return_value.status = 204
+        assert await web.test_discord(web.DiscordTestRequest(discord_webhook_url=THREAD_URL)) == {"success": True}
+        assert manager._settings.discord_webhook_url == URL
+        manager.update_settings({"discord_webhook_url": THREAD_URL})
+        assert await web.test_discord(web.DiscordTestRequest()) == {"success": True}
+        notifier = DiscordNotifier(manager._settings.discord_webhook_url)
+        assert await notifier.notify_drop_claimed(drop)
+        assert await notifier.notify_new_release("1.0", "https://example.test/")
+    assert session.post.call_count == 4
+    for call in session.post.call_args_list:
+        assert call.args == (THREAD_URL,)
+        assert call.kwargs["allow_redirects"] is False
+        assert call.kwargs["timeout"].total == 10
+        assert call.kwargs["json"]["allowed_mentions"] == {"parse": []}
+        assert "thread_name" not in call.kwargs["json"]
 
 
 @pytest.mark.parametrize("path,payload", [
