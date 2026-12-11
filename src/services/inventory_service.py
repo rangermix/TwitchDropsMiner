@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from functools import partial
 from time import monotonic
 from typing import TYPE_CHECKING, Any, TypeVar
@@ -20,7 +20,7 @@ from dateutil.parser import isoparse
 from src.api import GQLClient
 from src.api.gql_client import private_gql_discovery
 from src.config import GQL_OPERATIONS
-from src.config.constants import MINING_LOOKAHEAD, GQLRawQuery
+from src.config.constants import GQLRawQuery
 from src.config.operations import (
     REWARD_CAMPAIGNS_QUERY,
     REWARD_COMPLETED_QUERY,
@@ -447,7 +447,6 @@ class InventoryService:
 
         self._clear_inventory_state()
         switch_triggers: set[datetime] = set()
-        horizon = datetime.now(UTC) + MINING_LOOKAHEAD
 
         # add the campaigns to the internal inventory
         for campaign in campaigns:
@@ -455,15 +454,8 @@ class InventoryService:
             self._twitch._drops.update(drops)
             self._twitch.inventory.append(campaign)
             self._twitch._campaigns[campaign.id] = campaign
-            if not drops:
-                continue
-            # A future window can open before the next inventory refresh, even
-            # when the campaign is not selectable under the current settings.
-            switch_triggers.update(campaign.time_triggers)
-            for start in (campaign.starts_at, *(drop.starts_at for drop in drops.values())):
-                if start >= horizon:
-                    # can_earn_within uses a strict start < horizon comparison.
-                    switch_triggers.add(start - MINING_LOOKAHEAD + timedelta.resolution)
+            if drops:
+                switch_triggers.update(campaign.time_triggers)
 
         # concurrently add the campaigns into the GUI
         # NOTE: this fetches pictures from the CDN, so might be slow without a cache

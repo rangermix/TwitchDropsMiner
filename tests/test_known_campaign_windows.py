@@ -54,13 +54,64 @@ def configure_window(client, upcoming, *, fallback=False):
         other.update(id="backup", game={"id": "2", "name": "Backup"})
         campaigns[other["id"]] = other
         client.settings.games_to_watch.append("Backup")
+    mock_inventory(client, campaigns)
+    return start, end
+
+
+def mock_inventory(client, campaigns):
     client.gql_request = AsyncMock(side_effect=[
         {"data": {"currentUser": {"inventory": {"dropCampaignsInProgress": [], "gameEventDrops": []}}}},
         {"data": {"currentUser": {"dropCampaigns": list(campaigns.values())}}},
     ])
     client._inventory_service.fetch_campaigns = AsyncMock(return_value=campaigns)
     client._inventory_service.fetch_reward_campaigns = AsyncMock(return_value=[])
-    return start, end
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reason", ["claimed", "nonwatch", "expired", "outside"])
+async def test_inactive_windows_do_not_schedule_game_searches(
+    clock, twitch_client, reason,  # noqa: F811 - imported pytest fixture
+):
+    client = twitch_client
+    client.settings.minimum_refresh_interval_minutes = 120
+    start = START + timedelta(minutes=90)
+    end = start + timedelta(minutes=20)
+    drop = _drop("short", "Short", 10, starts_at=start.isoformat(), ends_at=end.isoformat())
+    payload = _campaign_payload([drop])
+    if reason == "claimed":
+        drop["self"] = {"isClaimed": True, "dropInstanceID": None, "currentMinutesWatched": 10}
+    elif reason == "nonwatch":
+        drop["requiredMinutesWatched"] = 0
+    elif reason == "expired":
+        # A stale catalog status must not override a past campaign deadline.
+        payload["endAt"] = (START - timedelta(minutes=1)).isoformat()
+    else:
+        payload["endAt"] = start.isoformat()
+    mock_inventory(client, {"campaign": payload})
+    client.request_games_update = MagicMock()
+    client.request_inventory_refresh = MagicMock()
+    await client.fetch_inventory()
+    await client._mnt_task
+    assert "short" in client._drops
+    client.request_games_update.assert_not_called()
+    client.request_inventory_refresh.assert_called_once_with()
+
+
+@pytest.mark.asyncio
+async def test_unselected_game_can_be_enabled_before_window(
+    clock, twitch_client,  # noqa: F811 - imported pytest fixture
+):
+    client = twitch_client
+    start, _ = configure_window(client, upcoming=True)
+    client.settings.games_to_watch = []
+    client._maintenance_service.run_maintenance_task = AsyncMock()
+    await client.fetch_inventory()
+    await client._mnt_task
+    assert client._mnt_triggers[0] == start - timedelta(hours=1) + timedelta.resolution
+    clock.instant = client._mnt_triggers[0]
+    assert not client._stream_selector.get_wanted_games(client.settings, client.inventory)
+    client.settings.games_to_watch = ["Test Game"]
+    assert client._stream_selector.get_wanted_games(client.settings, client.inventory) == [client.inventory[0].game]
 
 
 @pytest.mark.asyncio
