@@ -490,15 +490,19 @@ class TimedDrop(BaseDrop):
         return False
 
     async def claim(self) -> bool:
-        was_claimed = self.is_claimed
         result = await super().claim()
         if result:
             self.real_current_minutes = self.required_minutes
             self.extra_current_minutes = 0
-            if not was_claimed and not self.quiet_claim:
-                self._twitch.drop_history.record(self, self.campaign)
         self._on_state_changed()
         return result
+
+    async def _announce_claim(self, progress: str | None = None) -> None:
+        # The regular claim is already confirmed. Save before dashboard or
+        # notification awaits, which shutdown/account replacement can cancel.
+        if not self.quiet_claim:
+            self._twitch.drop_history.record(self, self.campaign)
+        await super()._announce_claim(progress)
 
     def record_grant(self, number: int) -> bool:
         # A daily goal repeats under one drop ID, so each grant gets its own history entry.
