@@ -974,7 +974,18 @@ class Twitch:
         return self.is_mining_time() and self._watch_service.can_watch(channel)
 
     def should_switch(self, channel: Channel) -> bool:
-        """Delegate to WatchService."""
+        """Keep live updates within manual targeting before automatic ranking."""
+        if self.is_manual_mode():
+            if channel.game != self._manual_target_game:
+                return False
+            watching = self.watching_channel.get_with_default(None)
+            # Match CHANNEL_SWITCH: retain a valid manual stream, or fail over
+            # within its game. The state machine owns exiting manual mode.
+            return (
+                watching is None
+                or watching.game != self._manual_target_game
+                or not self.can_watch(watching)
+            )
         return self._watch_service.should_switch(channel)
 
     def watch(self, channel: Channel, *, update_status: bool = True) -> None:
