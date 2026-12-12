@@ -232,8 +232,8 @@ lang/                # Translation JSON files (20 languages)
   reload (`retain_uncredited_hold`) for up to 6 hours, never past the last start that can
   still finish before the drop or its campaign ends; each reload applies that bound again
   and never extends a hold. New minutes, a claim or the end of the hold release it, and new
-  minutes also forget a first cutoff. The hold ends like a later start: `_can_earn_within` and `time_triggers` count its
-  end. Reward groups keep their own hold (`RewardLedger.uncredited`).
+  minutes also forget a first cutoff. The hold ends like a later start: `_can_earn_within`
+  and `time_triggers` count its end. Reward groups keep their own hold (`RewardLedger.uncredited`).
 
 **src/web/gui_manager.py** - Web GUI:
 
