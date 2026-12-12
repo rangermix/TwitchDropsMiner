@@ -319,6 +319,7 @@ def test_second_uncredited_cutoff_holds_the_drop_for_the_retry_period(mining_sta
 
 @pytest.mark.parametrize("case", [
     "progress", "reset", "claimed", "other_campaign", "below_cap", "expired", "ends_soon",
+    "campaign_ends_soon",
 ])
 def test_uncredited_hold_is_not_set_or_kept(mining_state, case):
     twitch, _, campaign = mining_state
@@ -338,6 +339,8 @@ def test_uncredited_hold_is_not_set_or_kept(mining_state, case):
     elif case == "ends_soon":
         # 50 minutes left plus one cutoff of slack no longer fit before the end
         reloaded.ends_at = datetime.now(UTC) + timedelta(minutes=60)
+    elif case == "campaign_ends_soon":
+        reloaded.campaign.ends_at = datetime.now(UTC) + timedelta(minutes=60)
     if case not in ("below_cap", "expired"):
         first.extra_current_minutes = MAX_EXTRA_MINUTES
     reloaded.retain_uncredited_hold(first)
@@ -374,3 +377,75 @@ def test_a_first_cutoff_survives_a_reload_without_mining(mining_state):
     idle = _reload(twitch, first, capped=False)  # another game was mined meanwhile
     assert idle._uncredited_since == first._uncredited_since
     assert not _reload(twitch, idle).can_earn()
+
+
+@pytest.mark.parametrize("end", ["drop", "campaign"])
+@pytest.mark.parametrize(("ends_in", "held_for"), [
+    (timedelta(minutes=60), None),  # 50 minutes left plus one cutoff no longer fit
+    (timedelta(minutes=64), None),
+    (timedelta(minutes=66), timedelta(minutes=1)),
+    (timedelta(minutes=90), timedelta(minutes=25)),
+    (timedelta(days=1), UNCREDITED_RETRY),
+])
+def test_a_kept_hold_never_covers_the_last_attempt(mining_state, end, ends_in, held_for):
+    twitch, _, campaign = mining_state
+    held = _reload(twitch, _reload(twitch, campaign.timed_drops["drop"]))
+    drop = make_campaign(twitch).timed_drops["drop"]
+    (drop if end == "drop" else drop.campaign).ends_at = datetime.now(UTC) + ends_in
+    drop.retain_uncredited_hold(held)
+    if held_for is None:
+        assert drop._uncredited_until is None and drop.can_earn()
+        return
+    left = drop._uncredited_until - datetime.now(UTC)
+    assert held_for - timedelta(minutes=1) < left <= held_for and not drop.can_earn()
+    later = make_campaign(twitch).timed_drops["drop"]  # the deadline moves back out
+    later.retain_uncredited_hold(drop)
+    assert later._uncredited_until == drop._uncredited_until
+
+
+@pytest.mark.parametrize("end", ["drop", "campaign"])
+def test_a_new_hold_never_covers_the_last_attempt(mining_state, end):
+    twitch, _, campaign = mining_state
+    first = _reload(twitch, campaign.timed_drops["drop"])
+    first.extra_current_minutes = MAX_EXTRA_MINUTES
+    drop = make_campaign(twitch).timed_drops["drop"]
+    (drop if end == "drop" else drop.campaign).ends_at = datetime.now(UTC) + timedelta(minutes=90)
+    drop.retain_uncredited_hold(first)
+    left = drop._uncredited_until - datetime.now(UTC)
+    assert timedelta(minutes=24) < left <= timedelta(minutes=25)
+    assert drop._uncredited_until in drop.campaign.time_triggers
+
+
+def test_a_kept_hold_is_never_extended(mining_state):
+    twitch, _, campaign = mining_state
+    held = _reload(twitch, _reload(twitch, campaign.timed_drops["drop"]))
+    held._uncredited_until = until = datetime.now(UTC) + timedelta(hours=2)
+    assert _reload(twitch, held)._uncredited_until == until  # another cutoff, same minutes
+
+
+def test_a_released_hold_counts_cutoffs_again(mining_state):
+    twitch, _, campaign = mining_state
+    held = _reload(twitch, _reload(twitch, campaign.timed_drops["drop"]))
+    ends_at = datetime.now(UTC) + timedelta(minutes=60)
+
+    def reload(previous):
+        drop = make_campaign(twitch).timed_drops["drop"]
+        drop.ends_at = ends_at
+        previous.extra_current_minutes = MAX_EXTRA_MINUTES
+        drop.retain_uncredited_hold(previous)
+        return drop
+
+    released = reload(held)
+    assert released._uncredited_until is None and released._uncredited_since is None
+    first = reload(released)
+    assert first._uncredited_since is not None and first.can_earn()
+    assert reload(first).can_earn()  # the last attempt leaves no room for a hold
+
+
+def test_new_minutes_forget_a_first_cutoff(mining_state):
+    twitch, _, campaign = mining_state
+    first = _reload(twitch, campaign.timed_drops["drop"])
+    first._update_real_minutes(1)
+    assert first._uncredited_since is None
+    once = _reload(twitch, first, minutes=11)  # one cutoff at the new minutes
+    assert once.can_earn() and once._uncredited_since is not None

@@ -463,6 +463,8 @@ class TimedDrop(BaseDrop):
         else:
             self.real_current_minutes = self.required_minutes
         self.extra_current_minutes = 0
+        # A cutoff counts only at the minutes it was seen at.
+        self._uncredited_since = None
         self._on_state_changed()
 
     def defer_claim(self, claim_id: str) -> None:
@@ -504,9 +506,15 @@ class TimedDrop(BaseDrop):
         ):
             return
         now = datetime.now(UTC)
+        # Never skip the last attempt that can still finish before the drop or its campaign
+        # ends (one cutoff of slack). Each reload applies this again to a kept hold.
+        last_start = min(self.ends_at, self.campaign.ends_at) - timedelta(
+            minutes=self.remaining_minutes + MAX_EXTRA_MINUTES
+        )
         until = previous._uncredited_until
         if until is not None and now < until:
-            self._uncredited_until = until
+            if now < last_start:
+                self._uncredited_until = min(until, last_start)
             return
         # A first cutoff at these minutes counts for one retry period, like a pending reward
         # hold. A held drop has none, so the count starts over once its hold ends.
@@ -519,12 +527,7 @@ class TimedDrop(BaseDrop):
         if since is None:
             self._uncredited_since = now
             return
-        # Never skip the last attempt that can still finish before the drop ends (one
-        # cutoff of slack), like the reward campaign hold.
-        until = min(
-            now + UNCREDITED_RETRY,
-            self.ends_at - timedelta(minutes=self.remaining_minutes + MAX_EXTRA_MINUTES),
-        )
+        until = min(now + UNCREDITED_RETRY, last_start)
         if until <= now:
             return
         self._uncredited_until = until
