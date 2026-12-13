@@ -93,10 +93,9 @@ see [diagnosis data](docs/troubleshooting.md#save-diagnosis-data).
 
 TDM checks active Drop progress about once a minute while successfully watching,
 including when a reward still has substantial watch time remaining.
-In Docker images built from current source, automatic selection tries another eligible
-channel if Twitch reports [unchanged progress](docs/troubleshooting.md#unchanged-drop-progress)
-for ten minutes. TDM can return if the new channel fails. It never makes this
-switch for a channel you picked.
+Starting in v2.9.0, TDM can try another eligible channel after ten minutes of
+[unchanged progress](docs/troubleshooting.md#unchanged-drop-progress) reported by
+Twitch. It can return if the new channel fails. This does not override a manual pick.
 When a stream ends, TDM looks for another eligible channel. In
 [Manual Mode](docs/usage.md#channels-and-manual-selection), it tries the selected game first.
 
@@ -114,13 +113,13 @@ images.
 Pull and start the published image:
 
 ```bash
-docker pull rangermix/twitch-drops-miner:2.8.0
+docker pull rangermix/twitch-drops-miner:2.9.0
 docker run -d \
   --name twitch-drops-miner --init --stop-timeout 30 --shm-size 256m \
   -p 8080:8080 -e TZ=Australia/Sydney \
   -v "${PWD}/data:/app/data" \
   --restart unless-stopped \
-  rangermix/twitch-drops-miner:2.8.0
+  rangermix/twitch-drops-miner:2.9.0
 ```
 
 ### Docker Compose
@@ -131,7 +130,7 @@ inside it. Set `TZ` to your home internet connection's timezone:
 ```yaml
 services:
   twitch-drops-miner:
-    image: rangermix/twitch-drops-miner:2.8.0
+    image: rangermix/twitch-drops-miner:2.9.0
     container_name: twitch-drops-miner
     init: true
     stop_grace_period: 30s
@@ -175,13 +174,13 @@ keeps running until the attempt finishes or times out.
 
 Set Docker’s `TZ` to match your home internet connection’s timezone; change
 `Australia/Sydney` in the example as needed. Browsers and the temporary display are
-included in the image. The v2.8.0 image prefers Firefox for sign-in and uses Chromium
+included in the image. TDM prefers Firefox for sign-in and uses Chromium
 for renewal. Your everyday browser profile is separate.
 TDM renews the session automatically using a private verification browser, separate
 from the sign-in viewer.
 See [session renewal](docs/authentication.md).
-In Docker images built from current source, the saved proxy also applies to server verification and
-renewal. See [proxy routing](docs/authentication.md#proxy-routing).
+The saved proxy also applies to verification and renewal. See
+[proxy routing](docs/authentication.md#proxy-routing) for SOCKS5 support in v2.9.0.
 **Settings → Account & Maintenance → Log out of Twitch** clears this miner’s session
 and opens sign in again for account replacement.
 See [authentication](docs/authentication.md) and [troubleshooting](docs/troubleshooting.md).
