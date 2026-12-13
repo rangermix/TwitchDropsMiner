@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 
 import aiohttp
 
-from src.models.benefit import Benefit
 from src.version import __version__
 
 
@@ -82,6 +81,9 @@ class DiscordNotifier:
     @staticmethod
     def reward_image(drop: BaseDrop) -> str | None:
         """Select public Twitch artwork; never forward credentials or signed URLs."""
+        # Importing models at module load would re-enter this notifier through BaseDrop.
+        from src.models.benefit import Benefit
+
         for benefit in drop.benefits:
             if image := Benefit.public_image_url(getattr(benefit, "image_url", None)):
                 return image

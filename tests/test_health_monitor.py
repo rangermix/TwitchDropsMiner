@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -16,6 +18,16 @@ from src.utils.async_helpers import AwaitableValue
 
 WEBHOOK = "https://discord.com/api/webhooks/123/token"
 LOGIN, STALL = HealthMonitor.LOGIN_DELAY, HealthMonitor.STALL_DELAY
+
+
+def test_health_notifications_can_load_before_drop_models():
+    # The full suite often imports models first and can hide a notifier import cycle.
+    subprocess.run(
+        [sys.executable, "-c", "from src.services.health_monitor import HealthMonitor"],
+        cwd=Path(__file__).resolve().parents[1],
+        check=True,
+        timeout=15,
+    )
 
 
 def _twitch(*, logged_in=True, mining=True, enabled=True):

@@ -561,7 +561,9 @@ lang/                # Translation JSON files (20 languages)
   providers: `drop_claimed` (default true), `new_release`, `campaign_ending` and
   `mining_problems` (default false). `NotificationTargets.enabled()`
   (`src/services/notification_targets.py`) returns the enabled Telegram/Discord notifiers
-  for an event. `CampaignEndingAlerts` (`src/services/campaign_alert_service.py`) schedules
+  for an event. Keep notification modules importable before the drop models;
+  importing the models eagerly in DiscordNotifier creates a cycle through BaseDrop.
+  `CampaignEndingAlerts` (`src/services/campaign_alert_service.py`) schedules
   non-blocking delivery after GAMES_UPDATE builds wanted games. Drain it before
   discarding account state or shutting down. It alerts once per account and wanted,
   active campaign ending within 24 hours that still offers wanted rewards. Use the same
