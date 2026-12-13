@@ -1212,9 +1212,11 @@ protocol rejection; preserve rejection and target-cleanup assertions.
 - `.github/workflows/contributors.yml` credits the human author of each pull request
   merged into `main`, including linked pull request numbers in the alphabetically sorted
   Contributors table in `README.md`.
-- The contributor workflow runs with write access through `pull_request_target`. It must
-  only check out and execute trusted code from the default branch; never fetch or run
-  pull request head code in that workflow.
+- The contributor workflow runs after pushes to canonical `main` and can be run
+  manually on `main`. Only its guarded job can write contents; it checks out trusted
+  `main` and queries GitHub's paginated merge metadata for the author, never fetching
+  or executing pull request heads. Reconcile missing entries idempotently; preserve
+  credits from before the replay cutoff. Push normally; never force-push.
 - Keep the contributor table header and the `<!-- contributors:start -->` and
   `<!-- contributors:end -->` markers in `README.md`; the updater fails closed if the
   table header or either marker is missing, duplicated, or malformed.

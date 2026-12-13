@@ -375,6 +375,8 @@ Before requesting merge, confirm:
 Respond to review feedback respectfully and support technical disagreements with
 reproducible evidence. Maintainers decide when to merge and release. Contributor credit
 is updated automatically after merge; preserve the README contributor table and markers.
+If credit is missing, a maintainer can rerun **Credit merged PR contributors** on
+`main` to rescan GitHub's PR records since November 30, 2026 (UTC).
 Release automation updates `src/version.py`, `pyproject.toml`, and `uv.lock` together.
 Do not publish releases, change workflow trust boundaries, or bypass required checks as
 part of an ordinary contribution.
