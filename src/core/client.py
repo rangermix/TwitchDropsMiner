@@ -978,6 +978,17 @@ class Twitch:
             return watching is None or not self.can_keep_watching(watching)
         return self._watch_service.should_switch(channel)
 
+    def should_switch_on_channel_update(self, channel: Channel) -> bool:
+        """Let an already-queued automatic pick rank fresh tracked-channel updates."""
+        if (
+            self._state is State.CHANNEL_SWITCH and self._state_change.is_set()
+            and not self.is_manual_mode()
+            and getattr(self.settings, "prefer_small_streamers", False) is True
+            and self.channels.get(channel.id) is channel
+        ):
+            return False
+        return self.should_switch(channel)
+
     def watch(self, channel: Channel, *, update_status: bool = True) -> None:
         """Delegate to WatchService."""
         if self.is_mining_time():

@@ -130,8 +130,7 @@ the channels it found (up to 20 per Twitch directory lookup, plus campaign
 allowlists) instead. Priorities, campaign allowlists, followed channels and a manually
 chosen channel still take precedence; offline channels are never preferred. The
 setting applies when TDM next ranks tracked channels for an automatic pick.
-Viewer counts alone do not interrupt the current stream or change how individual
-stream-status events are handled.
+Viewer counts alone do not interrupt the current stream.
 
 ### Special Events and IRL campaigns
 

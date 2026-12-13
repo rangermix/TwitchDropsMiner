@@ -68,6 +68,37 @@ def test_small_stream_preference_does_not_interrupt_eligible_watch(tmp_path, mon
     assert not client.should_switch(smaller)
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("comes_online", [True, False])
+@pytest.mark.parametrize("prefer_small,pending", [(False, True), (True, False), (True, True)])
+async def test_live_event_during_failover_uses_ranked_choice(
+    tmp_path, monkeypatch, comes_online, prefer_small, pending,
+):
+    client, watched = _reloading_miner(
+        tmp_path, monkeypatch, discovered=[2, 3], stream_status=[],
+    )
+    client.settings.prefer_small_streamers = prefer_small
+    larger, smaller = client.get_live_streams.return_value
+    larger.viewers, smaller.viewers = 200, 2
+    client.channels.update({larger.id: larger, smaller.id: smaller})
+    original = watched._stream
+    watched._stream = None
+    client.on_channel_update(watched, original, None)
+    assert client._state is State.CHANNEL_SWITCH
+    if not pending:
+        # A completed CHANNEL_SWITCH can retain the state while awaiting work.
+        client._state_change.clear()
+
+    client.on_channel_update(larger, None if comes_online else larger._stream, larger._stream)
+
+    if prefer_small and pending:
+        assert client.watching_channel.get_with_default(None) is watched
+        await _run(client)
+        assert client.watching_channel.get_with_default(None) is smaller
+    else:
+        assert client.watching_channel.get_with_default(None) is larger
+
+
 def test_default_is_off_and_round_trips(tmp_path):
     path = tmp_path / "settings.json"
     with patch("src.config.settings.SETTINGS_PATH", path):

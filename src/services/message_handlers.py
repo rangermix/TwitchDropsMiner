@@ -144,7 +144,7 @@ class MessageHandlerService:
         if stream_before is None and stream_after is not None:
             if is_watching_this and self._twitch.is_manual_mode() and not self._twitch.can_keep_watching(channel):
                 self._twitch.change_state(State.CHANNEL_SWITCH)
-            elif self._twitch.can_watch(channel) and self._twitch.should_switch(channel):
+            elif self._twitch.can_watch(channel) and self._twitch.should_switch_on_channel_update(channel):
                 self._twitch.print(_.t["status"]["goes_online"].format(channel=channel.name))
                 self._twitch.watch(channel)
             else:
@@ -172,7 +172,7 @@ class MessageHandlerService:
             elif not is_watching_this:
                 # Not watching this channel
                 logger.info(f"{channel.name} status updated {drops_status}")
-                if self._twitch.can_watch(channel) and self._twitch.should_switch(channel):
+                if self._twitch.can_watch(channel) and self._twitch.should_switch_on_channel_update(channel):
                     self._twitch.watch(channel)
 
         # Channel was OFFLINE and stays OFFLINE
