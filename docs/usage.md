@@ -126,11 +126,12 @@ is protected from the follow tie-break while it stays selected. TDM checks up to
 **Settings → Mining → Prefer small streamers** is off by default and is not yet in a
 released version. Normally TDM watches the live channel with the most viewers among
 channels of equal priority. When on, it picks the one with the fewest viewers among
-the channels it found (up to 20 per game from Twitch's directory, plus campaign
+the channels it found (up to 20 per Twitch directory lookup, plus campaign
 allowlists) instead. Priorities, campaign allowlists, followed channels and a manually
 chosen channel still take precedence; offline channels are never preferred. The
 setting applies when TDM next ranks tracked channels for an automatic pick.
-Viewer counts alone do not interrupt the current stream.
+Viewer counts alone do not interrupt the current stream or change how individual
+stream-status events are handled.
 
 ### Special Events and IRL campaigns
 

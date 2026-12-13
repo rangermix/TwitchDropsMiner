@@ -1016,7 +1016,8 @@ each with its own 5 s timeout. They have no persisted hashes.
 `prefer_small_streamers` (default false, StrictBool) flips only the viewer tie-break,
 using current counts at discovery and automatic replacement. Keep offline channels
 last among equally ranked channels. Preserve the followed-channel tie-break and do not
-switch away from an eligible channel based only on viewer counts. Coverage:
+switch away from an eligible channel based only on viewer counts. Reserve one tracking
+slot for the eligible watched stream without promoting it in selection order. Coverage:
 `tests/test_prefer_small_streamers.py`.
 
 ### Maintenance Task
