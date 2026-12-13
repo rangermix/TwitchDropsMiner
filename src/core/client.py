@@ -810,18 +810,10 @@ class Twitch:
                 self._remove_channel_topics(set(banned_channels))
                 for channel in banned_channels:
                     channel.remove()
-                # sort them by viewers (descending, or ascending with prefer_small_streamers),
-                # then by priority and by game priority
-                # NOTE: Viewers sort also ensures ONLINE channels are sorted to the top
-                # NOTE: We can drop using the set now, because there's no more channels being added
-                ordered_channels: list[Channel] = self._channel_service.sort_by_viewers(
-                    unbanned_channels
-                )
-                ordered_channels.sort(key=self._channel_service.get_selection_priority)
-                self._channel_service.prioritize_followed(ordered_channels)
+                ordered_channels = self._channel_service.order_for_selection(unbanned_channels)
                 # ensure that we won't end up with more channels than we can handle
                 # NOTE: we trim from the end because that's where the non-priority,
-                # offline (or online but low viewers) channels end up
+                # offline (or online but lower-ranked) channels end up
                 to_remove_channels = ordered_channels[MAX_CHANNELS:]
                 ordered_channels = ordered_channels[:MAX_CHANNELS]
                 if to_remove_channels:
@@ -923,8 +915,7 @@ class Twitch:
                             self.exit_manual_mode("No channels available for manual game")
                 # Auto-select best channel based on priority, also right after manual mode ends
                 if new_watching is None and not self.is_manual_mode():
-                    ordered = sorted(channels.values(), key=self._channel_service.get_selection_priority)
-                    self._channel_service.prioritize_followed(ordered)
+                    ordered = self._channel_service.order_for_selection(channels.values())
                     for channel in ordered:
                         if self.can_watch(channel) and self.should_switch(channel):
                             new_watching = channel

@@ -129,8 +129,8 @@ channels of equal priority. When on, it picks the one with the fewest viewers am
 the channels it found (up to 20 per game from Twitch's directory, plus campaign
 allowlists) instead. Priorities, campaign allowlists, followed channels and a manually
 chosen channel still take precedence; offline channels are never preferred. The
-setting applies the next time TDM picks a channel: it does not leave a channel it is
-already watching.
+setting applies when TDM next ranks tracked channels for an automatic pick.
+Viewer counts alone do not interrupt the current stream.
 
 ### Special Events and IRL campaigns
 

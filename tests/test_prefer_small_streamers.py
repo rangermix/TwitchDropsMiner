@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from src.config import State
 from src.config.settings import Settings, default_settings
 from src.services.channel_service import ChannelService
 from src.web.app import SettingsUpdate
@@ -14,6 +15,7 @@ from src.web.managers.settings import SettingsManager
 from tests.javascript_helpers import NODE
 from tests.test_account_link_frontend import SETUP
 from tests.test_telegram_frontend import run_javascript
+from tests.test_watched_channel_recovery import _reloading_miner, _run
 
 
 def _channels(*viewers):
@@ -28,6 +30,42 @@ def test_viewer_order_follows_the_setting_and_keeps_offline_last(prefer_small, e
     twitch = SimpleNamespace(settings=SimpleNamespace(prefer_small_streamers=prefer_small))
     ordered = ChannelService(twitch).sort_by_viewers(_channels(50, 900, None, 5))
     assert [channel.name for channel in ordered] == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("prefer_small", [False, True])
+async def test_next_pick_uses_current_viewers_after_stream_ends(tmp_path, monkeypatch, prefer_small):
+    client, watched = _reloading_miner(
+        tmp_path, monkeypatch, discovered=[2, 3], stream_status=[],
+    )
+    first, second = client.get_live_streams.return_value
+    client.settings.prefer_small_streamers = prefer_small
+    # The tracked insertion order was valid at discovery. Counts have since
+    # changed and the old stream ended, so pick using the latest counts.
+    first.viewers = 20 if prefer_small else 2
+    second.viewers = 2 if prefer_small else 20
+    watched._stream = None
+    client.channels.update({first.id: first, second.id: second})
+    client._state = State.CHANNEL_SWITCH
+
+    await _run(client)
+
+    assert client.watching_channel.get_with_default(None) is second
+
+
+def test_small_stream_preference_does_not_interrupt_eligible_watch(tmp_path, monkeypatch):
+    client, watched = _reloading_miner(
+        tmp_path, monkeypatch, discovered=[2], stream_status=[],
+    )
+    client.settings.prefer_small_streamers = True
+    smaller, = client.get_live_streams.return_value
+    watched.viewers = 200
+    smaller.viewers = 5
+    assert client._channel_service.order_for_selection([watched, smaller]) == [smaller, watched]
+    assert client.can_watch(watched)
+    assert client.can_watch(smaller)
+
+    assert not client.should_switch(smaller)
 
 
 def test_default_is_off_and_round_trips(tmp_path):

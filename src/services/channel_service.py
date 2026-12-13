@@ -312,9 +312,19 @@ class ChannelService:
         settings = getattr(self._twitch, "settings", None)
         if getattr(settings, "prefer_small_streamers", False) is not True:
             return sorted(channels, key=self.get_viewers_key, reverse=True)
-        return sorted(
-            channels, key=lambda channel: (self.get_viewers_key(channel) < 0, self.get_viewers_key(channel))
-        )
+        return sorted(channels, key=self._fewest_viewers_key)
+
+    def order_for_selection(self, channels: abc.Iterable[Channel]) -> list[Channel]:
+        """Rank discovered or tracked channels without replacing a watchable pick."""
+        ordered = self.sort_by_viewers(channels)
+        ordered.sort(key=self.get_selection_priority)
+        self.prioritize_followed(ordered)
+        return ordered
+
+    @classmethod
+    def _fewest_viewers_key(cls, channel: Channel) -> tuple[bool, int]:
+        viewers = cls.get_viewers_key(channel)
+        return (viewers < 0, viewers)
 
     @staticmethod
     def get_viewers_key(channel: Channel) -> int:
