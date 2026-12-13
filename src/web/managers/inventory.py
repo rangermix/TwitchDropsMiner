@@ -64,6 +64,8 @@ class InventoryManager:
             "progress": drop.progress,
             "is_claimed": drop.is_claimed,
             "can_claim": drop.can_claim,
+            "claim_held": drop.claim_held,
+            "waiting_for_claim": drop.waiting_for_claim,
             "is_ignored": is_ignored,
             "is_mineable": is_mineable,
             "is_skipped": not drop.is_claimed and not is_ignored and not is_mineable,
@@ -98,6 +100,7 @@ class InventoryManager:
         return {
             "id": campaign.id,
             "name": campaign.name,
+            "game_id": str(campaign.game.id),
             "game_name": campaign.game.name,
             "game_box_art_url": campaign.game.box_art_url,
             "campaign_url": campaign.campaign_url,

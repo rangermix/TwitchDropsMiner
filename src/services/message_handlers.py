@@ -142,7 +142,9 @@ class MessageHandlerService:
 
         # Channel going from OFFLINE to ONLINE
         if stream_before is None and stream_after is not None:
-            if self._twitch.can_watch(channel) and self._twitch.should_switch(channel):
+            if is_watching_this and self._twitch.is_manual_mode() and not self._twitch.can_keep_watching(channel):
+                self._twitch.change_state(State.CHANNEL_SWITCH)
+            elif self._twitch.can_watch(channel) and self._twitch.should_switch(channel):
                 self._twitch.print(_.t["status"]["goes_online"].format(channel=channel.name))
                 self._twitch.watch(channel)
             else:
@@ -163,7 +165,7 @@ class MessageHandlerService:
                 f"{stream_after.drops_enabled and '✔' or '❌'})"
             )
 
-            if is_watching_this and not self._twitch.can_watch(channel):
+            if is_watching_this and not self._twitch.can_keep_watching(channel):
                 # Watching this channel but can't watch it anymore
                 logger.info(f"{channel.name} status updated, switching... {drops_status}")
                 self._twitch.change_state(State.CHANNEL_SWITCH)
@@ -206,12 +208,22 @@ class MessageHandlerService:
                 )
                 return
 
-            drop.update_claim(message["data"]["drop_instance_id"])
-            if not drop.is_claimed and drop.claim_requires_account_link:
-                drop.defer_claim_until_account_link()
+            claim_id = message["data"]["drop_instance_id"]
+            if not drop.is_claimed and (drop.claim_requires_account_link or not drop.auto_claim_enabled):
+                drop.defer_claim(claim_id)
                 return
+            drop.update_claim(claim_id)
             campaign = drop.campaign
-            await drop.claim()
+            claimed = await drop.claim()
+            if not claimed and not drop.auto_claim_enabled:
+                # An inventory refresh may have replaced the model while the claim waited.
+                current = self._twitch._drops.get(drop_id)
+                if (
+                    current is not None and current.campaign.id == campaign.id
+                    and not current.is_claimed and current.claim_id in (None, claim_id)
+                ):
+                    current.defer_claim(claim_id)
+                return
             drop.display()
 
             # About 4-20s after claiming the drop, next drop can be started

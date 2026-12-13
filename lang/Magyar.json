@@ -34,6 +34,18 @@
         "no_connection": "Nem lehet csatlakozni a Twitch-hez, újrapróbálkozás {seconds} másodperc múlva..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Jutalmak automatikus átvétele",
+            "global_help": "Kikapcsolva a megszerzett jutalmak kézzel vehetők át a Twitchen. A játékok és kampányok egyedi beállításai továbbra is érvényesek.",
+            "game": "A játék átvételi módja",
+            "campaign": "A kampány átvételi módja",
+            "inherit": "Öröklés ({mode})",
+            "automatic": "Automatikus átvétel",
+            "manual": "Kézi átvétel",
+            "held": "Átvehető a Twitchen",
+            "waiting": "Egy szükséges jutalom átvételére vár",
+            "save_error": "Nem sikerült menteni az átvételi beállításokat. Próbáld újra."
+        },
         "auth": {
             "title": "Vezérlőpult jelszava",
             "help": "Védd a vezérlőpultot egy jelszóval. A módosítás kijelentkezteti a többi munkamenetet. A védelem kikapcsolása törli a jelszót.",

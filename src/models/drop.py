@@ -2,14 +2,16 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import datetime, timedelta, timezone
-from typing import TYPE_CHECKING
+from datetime import UTC, datetime, timedelta
+from time import monotonic
+from typing import TYPE_CHECKING, cast
 
 from dateutil.parser import isoparse
 
-from src.config.constants import MAX_EXTRA_MINUTES
+from src.config.constants import MAX_EXTRA_MINUTES, UNCREDITED_RETRY
 from src.config.operations import GQL_OPERATIONS
-from src.exceptions import GQLException
+from src.config.settings import AutoClaimPolicy
+from src.exceptions import GQLException, RequestInvalid
 from src.i18n import _
 from src.models.benefit import Benefit
 from src.services.discord_service import DiscordNotifier
@@ -19,6 +21,7 @@ from src.utils import DropIgnoreReason
 
 if TYPE_CHECKING:
     from src.config.constants import JsonType
+    from src.config.settings import AutoClaimSettings
     from src.core.client import Twitch
     from src.models.campaign import DropsCampaign
     from src.models.channel import Channel
@@ -127,14 +130,14 @@ class BaseDrop:
         return (
             self._base_earn_conditions()
             # is within the timeframe
-            and self.starts_at <= datetime.now(timezone.utc) < self.ends_at
+            and self.starts_at <= datetime.now(UTC) < self.ends_at
         )
 
     def _can_earn_within(self, stamp: datetime) -> bool:
         # NOTE: This does not check the campaign's eligibility or active status
         return (
             self._base_earn_conditions()
-            and self.ends_at > datetime.now(timezone.utc)
+            and self.ends_at > datetime.now(UTC)
             and self.starts_at < stamp
         )
 
@@ -159,9 +162,20 @@ class BaseDrop:
         return (
             self.claim_id is not None
             and not self.is_claimed
-            and datetime.now(timezone.utc) < self.campaign.ends_at + timedelta(hours=24)
+            and datetime.now(UTC) < self.campaign.ends_at + timedelta(hours=24)
             and not self.claim_requires_account_link
         )
+
+    @property
+    def auto_claim_enabled(self) -> bool:
+        policy = getattr(self._twitch.settings, "auto_claim", None)
+        return not isinstance(policy, dict) or AutoClaimPolicy.enabled_for(
+            cast("AutoClaimSettings", policy), self.campaign.game.id, self.campaign.id
+        )
+
+    @property
+    def can_auto_claim(self) -> bool:
+        return self.can_claim and self.auto_claim_enabled
 
     def update_claim(self, claim_id: str) -> None:
         """Update the claim ID for this drop."""
@@ -191,7 +205,12 @@ class BaseDrop:
     single_attempt_claim: bool = False
 
     async def claim(self) -> bool:
-        result = await self._claim()
+        if not self.auto_claim_enabled:
+            return self.is_claimed
+        try:
+            result = await self._claim()
+        except RequestInvalid:
+            return self.is_claimed
         if result and not self.is_claimed:
             self.is_claimed = True
             self.campaign.progress_revision += 1
@@ -262,6 +281,7 @@ class BaseDrop:
                 {"input": {"dropInstanceID": self.claim_id}}
             )
             operation.single_attempt = self.single_attempt_claim
+            operation.dispatch_allowed = lambda: self.can_auto_claim
             response = await self._twitch.gql_request(operation)
         except GQLException:
             # regardless of the error, we have to assume
@@ -295,6 +315,12 @@ class TimedDrop(BaseDrop):
         self.required_minutes: int = data["requiredMinutesWatched"]
         self.extra_current_minutes: int = 0
         self._claim_completion_observed = self.real_current_minutes >= self.required_minutes
+        self._deferred_claim_at: float | None = None
+        # This attempt can reach the limit long before the next inventory read.
+        self._cutoff_at: datetime | None = None
+        # Carried across reloads by retain_uncredited_hold.
+        self._uncredited_since: datetime | None = None
+        self._uncredited_until: datetime | None = None
         if self.is_claimed:
             # claimed drops may report inconsistent current minutes, so we need to overwrite them
             self.real_current_minutes = self.required_minutes
@@ -330,6 +356,33 @@ class TimedDrop(BaseDrop):
             and self._claim_completion_observed
             and self.claim_requires_account_link
         )
+
+    @property
+    def claim_held(self) -> bool:
+        """An earned reward is available in Twitch inventory for manual claiming."""
+        return self._claim_completion_observed and self.can_claim and not self.auto_claim_enabled
+
+    @property
+    def waiting_for_claim(self) -> bool:
+        """Check for a held claim anywhere in the unclaimed prerequisite chain."""
+        if (
+            not self.precondition_drops or self.auto_claim_enabled
+            or not self.is_mineable or self.ends_at <= datetime.now(UTC)
+        ):
+            return False
+        pending = list(self.precondition_drops)
+        seen = {self.id}
+        while pending:
+            prerequisite_id = pending.pop()
+            if prerequisite_id in seen:
+                continue
+            seen.add(prerequisite_id)
+            prerequisite = self.campaign.timed_drops.get(prerequisite_id)
+            if prerequisite is not None and not prerequisite.is_claimed:
+                if prerequisite.claim_held:
+                    return True
+                pending.extend(prerequisite.precondition_drops)
+        return False
 
     @property
     def remaining_minutes(self) -> int:
@@ -374,7 +427,7 @@ class TimedDrop(BaseDrop):
     def availability(self) -> float:
         import math
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         if self.is_watch_drop and self.total_remaining_minutes > 0 and now < self.ends_at:
             return ((self.ends_at - now).total_seconds() / 60) / self.total_remaining_minutes
         return math.inf
@@ -384,10 +437,22 @@ class TimedDrop(BaseDrop):
             super()._base_earn_conditions()
             and self.is_watch_drop
             and not self.awaiting_account_link
+            and not self.claim_held
             # NOTE: This may be a bad idea, as it invalidates the can_earn status
-            # and provides no way to recover from this state until the next reload.
+            # and provides no way to recover from this state until the next reload
+            # (which may then hold the drop, see retain_uncredited_hold).
             and self.extra_current_minutes < MAX_EXTRA_MINUTES
         )
+
+    def _base_can_earn(self) -> bool:
+        return super()._base_can_earn() and not self._held_at(datetime.now(UTC))
+
+    def _can_earn_within(self, stamp: datetime) -> bool:
+        # A hold ends like a later start, so a drop released before the stamp stays wanted.
+        return super()._can_earn_within(stamp) and not self._held_at(stamp)
+
+    def _held_at(self, stamp: datetime) -> bool:
+        return self._uncredited_until is not None and stamp < self._uncredited_until
 
     def _on_state_changed(self) -> None:
         self._twitch.gui.inv.update_drop(self)
@@ -400,39 +465,106 @@ class TimedDrop(BaseDrop):
         else:
             self.real_current_minutes = self.required_minutes
         self.extra_current_minutes = 0
+        # A cutoff counts only at the minutes it was seen at.
+        self._uncredited_since = None
+        self._cutoff_at = None
         self._on_state_changed()
 
-    def defer_claim_until_account_link(self) -> None:
-        """Keep a claim-ready event as completion while waiting for the game account."""
-        if self.awaiting_account_link or not self.is_watch_drop:
+    def defer_claim(self, claim_id: str) -> None:
+        """Retain an authoritative completion without sending a claim mutation."""
+        if self._claim_completion_observed and self.claim_id == claim_id:
             return
         # The claim event can arrive before the final minute update. Ordinary minute
         # updates can apply sibling deltas and cannot establish claim readiness.
-        self._claim_completion_observed = True
+        self._remember_deferred_claim(claim_id, monotonic())
         self.campaign.progress_revision += 1
-        self.real_current_minutes = self.required_minutes
-        self.extra_current_minutes = 0
         self._twitch.request_games_update()
         self._on_state_changed()
+
+    def retain_deferred_claim(self, previous: TimedDrop, fetch_started_at: float) -> None:
+        """Carry a websocket completion received while the inventory was being fetched."""
+        observed_at = previous._deferred_claim_at
+        claim_id = previous.claim_id
+        if (
+            observed_at is not None and observed_at >= fetch_started_at
+            and claim_id is not None and self.claim_id in (None, claim_id)
+            and self.campaign.id == previous.campaign.id
+            and not self.is_claimed and not previous.is_claimed
+        ):
+            self._remember_deferred_claim(claim_id, observed_at)
+
+    def _remember_deferred_claim(self, claim_id: str, observed_at: float) -> None:
+        self.update_claim(claim_id)
+        self._deferred_claim_at = observed_at
+        self._claim_completion_observed = True
+        self.real_current_minutes = self.required_minutes
+        self.extra_current_minutes = 0
+
+    def retain_uncredited_hold(self, previous: TimedDrop) -> None:
+        """Hold a drop that Twitch did not credit through two extra-minute cutoffs."""
+        if (
+            self.is_claimed
+            or previous.is_claimed
+            or self.campaign.id != previous.campaign.id
+            or self.real_current_minutes != previous.real_current_minutes
+        ):
+            return
+        now = datetime.now(UTC)
+        # Never skip the last attempt that can still finish before the drop or its campaign
+        # ends (one cutoff of slack). Each reload applies this again to a kept hold.
+        last_start = min(self.ends_at, self.campaign.ends_at) - timedelta(
+            minutes=self.remaining_minutes + MAX_EXTRA_MINUTES
+        )
+        until = previous._uncredited_until
+        if until is not None and now < until:
+            if now < last_start:
+                self._uncredited_until = min(until, last_start)
+            return
+        # Compare the attempts, not the times at which inventory happened to refresh.
+        since = previous._uncredited_since
+        cutoff = previous._cutoff_at
+        if cutoff is None:
+            if since is not None and now - since < UNCREDITED_RETRY:
+                self._uncredited_since = since
+            return
+        if now - cutoff >= UNCREDITED_RETRY:
+            return
+        if since is None or cutoff - since >= UNCREDITED_RETRY:
+            self._uncredited_since = cutoff
+            return
+        until = min(now + UNCREDITED_RETRY, last_start)
+        if until <= now:
+            return
+        self._uncredited_until = until
+        logger.info(
+            'Twitch did not credit "%s" (%s) in two attempts of %d minutes; retrying after %s',
+            self.name, self.campaign.game.name, MAX_EXTRA_MINUTES,
+            until.astimezone().strftime("%Y-%m-%d %H:%M"),
+        )
 
     def _bump_minutes(self, channel: Channel | None) -> bool:
         if self.can_earn(channel):
             self.extra_current_minutes += 1
             self._on_state_changed()
             if self.extra_current_minutes >= MAX_EXTRA_MINUTES:
+                self._cutoff_at = datetime.now(UTC)
                 return True
         return False
 
     async def claim(self) -> bool:
-        was_claimed = self.is_claimed
         result = await super().claim()
         if result:
             self.real_current_minutes = self.required_minutes
             self.extra_current_minutes = 0
-            if not was_claimed and not self.quiet_claim:
-                self._twitch.drop_history.record(self, self.campaign)
         self._on_state_changed()
         return result
+
+    async def _announce_claim(self, progress: str | None = None) -> None:
+        # The regular claim is already confirmed. Save before dashboard or
+        # notification awaits, which shutdown/account replacement can cancel.
+        if not self.quiet_claim:
+            self._twitch.drop_history.record(self, self.campaign)
+        await super()._announce_claim(progress)
 
     def record_grant(self, number: int) -> bool:
         # A daily goal repeats under one drop ID, so each grant gets its own history entry.
