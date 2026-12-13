@@ -48,7 +48,8 @@ services operated for other users are outside its support scope.
   Reconnecting to the same running miner keeps its latest pause state.
 
 Rejected settings requests and failed saves keep your previous settings.
-See [connection and refresh limits](docs/usage.md#connection-and-refresh-settings).
+TDM rechecks known drop windows between [inventory refreshes](docs/usage.md#connection-and-refresh-settings).
+New campaigns still need a refresh.
 
 In v2.4.0, Settings groups controls into **General**, **Mining**, **Games**,
 **Notifications**, and **Account & Maintenance**. The **Pause** menu stops watching
