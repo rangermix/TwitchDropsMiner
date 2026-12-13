@@ -53,7 +53,9 @@ It is the repository's contribution policy, not optional background reading.
   request to unresolved gaps, avoid duplicating unanswered requests, and distinguish
   feature requests, retired version-specific paths, and confirmed recoveries from
   current defects. Never request credentials, authentication files, whole data
-  directories, or unredacted network captures. Preserve the home-hosting support scope.
+  directories, or unredacted network captures. For deployment bugs, ask for a
+  reproduction in the supported Docker setup if the report only covers a direct
+  Python run. Preserve the home-hosting support scope.
 
 1. **Testing**:
    - Always add unit tests for backend changes.
@@ -99,7 +101,7 @@ Twitch Drops Miner is a Python application that automatically mines timed Twitch
 - Async/await architecture with asyncio
 - Session persistence via cookies
 - No stream video/audio download (bandwidth-efficient)
-- Docker-ready for easy deployment
+- Docker is the only supported miner deployment
 
 ## Architecture
 
@@ -1102,7 +1104,7 @@ source env/bin/activate
 ### Running the Application
 
 ```bash
-# Run from source (remember to activate venv first!)
+# Run locally for development only (activate venv first!)
 source env/bin/activate && python main.py
 
 # With verbose logging (stackable: -vv, -vvv)
@@ -1358,11 +1360,12 @@ The application uses a web-based interface accessible via browser:
 ## Project Scope
 
 This is a hobby project for personal use on the user's own hardware and home network.
-Support is limited to that setup and is provided on a best-effort basis. VPS, cloud,
-other third-party hosting environments, and services operated for other users are
-outside the support scope. Remote dashboard access and Docker support do not expand
-that deployment scope. Keep the README disclaimer and contribution guidance consistent
-with this policy when reviewing proposals or documenting deployment options.
+Best-effort support is limited to Docker deployments, whether using the published
+image or a locally built Docker image. Running the miner directly with Python is for
+development and testing only. VPS, cloud, other third-party hosting environments,
+and services operated for other users are outside the support scope. Remote dashboard
+access and the separate desktop sign-in helper do not expand that deployment scope.
+Keep the README, public guides, and contribution guidance consistent with this policy.
 
 **Supported:**
 
@@ -1373,6 +1376,7 @@ with this policy when reviewing proposals or documenting deployment options.
 
 **NOT supported:**
 
+- Direct Python deployment of the miner
 - Multi-account support
 - Channel points mining
 - Desktop GUI

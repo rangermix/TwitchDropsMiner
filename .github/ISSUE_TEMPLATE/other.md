@@ -7,8 +7,9 @@ assignees: ''
 ---
 
 <!-- For a bug or application failure, choose the Bug report form instead.
-     Search existing issues first. Support is best-effort for personal use on
-     your own hardware and home network. Never include credentials or auth files. -->
+     Search existing issues first. Best-effort support covers Docker deployments
+     for personal use on your own hardware and home network. Never include
+     credentials or auth files. -->
 
 ### Request or question
 

@@ -8,13 +8,13 @@ Mining reads playlist metadata and checks segment response headers to keep bandw
   <a href="https://github.com/rangermix/TwitchDropsMiner/releases"><img src="https://img.shields.io/github/v/release/rangermix/TwitchDropsMiner?style=for-the-badge&color=brightgreen" alt="Latest release"></a>
   <a href="https://hub.docker.com/r/rangermix/twitch-drops-miner"><img src="https://img.shields.io/docker/pulls/rangermix/twitch-drops-miner?style=for-the-badge&color=blue" alt="Docker pulls"></a>
   <a href="https://github.com/rangermix/TwitchDropsMiner/blob/main/LICENSE"><img src="https://img.shields.io/github/license/rangermix/TwitchDropsMiner?style=for-the-badge&color=orange" alt="License"></a>
-  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/Python-3.12+-blue?style=for-the-badge&logo=python" alt="Python 3.12 or newer"></a>
 </p>
 
 TDM discovers eligible campaigns, selects live channels, and tracks and claims rewards
-from a web dashboard. Run it on your own computer or home server. This hobby project
-supports personal use on your own hardware and home network; third-party hosting and
-services operated for other users are outside its support scope.
+from a web dashboard. Docker is the only supported way to deploy the miner: use the
+published image or build one from the repository. This hobby project supports
+personal use on your own hardware and home network. Running the miner directly
+with Python, third-party hosting, and services operated for other users are not supported.
 
 ![Twitch Drops Miner web dashboard in light and dark mode](./screenshot.png)
 
@@ -27,7 +27,7 @@ services operated for other users are outside its support scope.
   reward artwork and live drop progress.
   Starting in v2.6.0, the queue's information button explains which ordering rules apply.
 - Track campaigns and rewards, and ignore drops you do not want.
-- In source builds with this feature, keep the default automatic claiming or
+- In images with this feature, keep the default automatic claiming or
   [choose when to claim drops yourself](docs/usage.md#choose-when-to-claim-drops).
 - Starting in v2.7.0, track [watch-based Open Reward Campaigns](docs/troubleshooting.md#no-campaigns-or-no-progress)
   and see how many times you have earned a repeat reward.
@@ -108,13 +108,13 @@ images.
 Pull and start the published image:
 
 ```bash
-docker pull rangermix/twitch-drops-miner:2.7.0
+docker pull rangermix/twitch-drops-miner:2.8.0
 docker run -d \
   --name twitch-drops-miner --init --stop-timeout 30 --shm-size 256m \
   -p 8080:8080 -e TZ=Australia/Sydney \
   -v "${PWD}/data:/app/data" \
   --restart unless-stopped \
-  rangermix/twitch-drops-miner:2.7.0
+  rangermix/twitch-drops-miner:2.8.0
 ```
 
 ### Docker Compose
@@ -125,7 +125,7 @@ inside it. Set `TZ` to your home internet connection's timezone:
 ```yaml
 services:
   twitch-drops-miner:
-    image: rangermix/twitch-drops-miner:2.7.0
+    image: rangermix/twitch-drops-miner:2.8.0
     container_name: twitch-drops-miner
     init: true
     stop_grace_period: 30s
@@ -151,10 +151,8 @@ another device on your home network. Host names not covered by the
 [allowed host names](docs/dashboard-access.md#allowed-host-names) need `ALLOWED_HOSTS`.
 The `PUBLIC_BASE_URL` host needs no extra entry, even if it ends in a dot.
 Keep the `data` directory when updating.
-For Compose management, source builds, and switching an existing installation to
-Compose, see the [installation guide](docs/installation.md#docker-compose).
-For source security rebuilds with refreshed base images and packages, see the
-[build instructions](docs/installation.md#docker).
+See the [installation guide](docs/installation.md) for Compose management, local
+Docker builds, and [moving from a direct Python run to Docker](docs/installation.md#move-a-direct-python-installation-to-docker).
 
 ## Sign in
 
@@ -171,13 +169,12 @@ keeps running until the attempt finishes or times out.
 
 Set Docker’s `TZ` to match your home internet connection’s timezone; change
 `Australia/Sydney` in the example as needed. Browsers and the temporary display are
-included in the image. Current source builds prefer Firefox for sign-in and use Chromium for
-renewal. The published v2.7.0 image uses Chromium for both. Your everyday browser profile is separate.
+included in the image. The v2.8.0 image prefers Firefox for sign-in and uses Chromium
+for renewal. Your everyday browser profile is separate.
 TDM renews the session automatically using a private verification browser, separate
-from the sign-in viewer. Linux/macOS use a private pipe for this browser's control
-connection; v2.5.0 preserves it through display wrappers. Windows uses loopback.
+from the sign-in viewer.
 See [session renewal](docs/authentication.md).
-In current source builds, the saved proxy also applies to server verification and
+In Docker images built from current source, the saved proxy also applies to server verification and
 renewal. See [proxy routing](docs/authentication.md#proxy-routing).
 **Settings → Account & Maintenance → Log out of Twitch** clears this miner’s session
 and opens sign in again for account replacement.
