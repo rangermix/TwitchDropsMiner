@@ -898,8 +898,10 @@ class Twitch:
 
                 # Handle user selection
                 if selected_channel is not None and self.can_watch(selected_channel):
-                    # Check if this is a game change -> enter manual mode
-                    if self.is_manual_mode() or (watching_channel and selected_channel.game != watching_channel.game):
+                    # An explicit categoryless event pick must not keep the old game's lock.
+                    if selected_channel.game is None:
+                        self.clear_manual_mode("Selected channel has no category")
+                    elif self.is_manual_mode() or (watching_channel and selected_channel.game != watching_channel.game):
                         self.enter_manual_mode(selected_channel)
                     self._channel_service.record_watch(selected_channel, picked=True)
                     new_watching = selected_channel

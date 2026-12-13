@@ -221,6 +221,9 @@ lang/                # Translation JSON files (20 languages)
 - `WatchService.should_switch()` allows replacement of an unwatchable current channel
   before comparing priorities. Healthy streams keep the existing priority rules; tied
   `MAX_INT` participants must still take over after an offline or ineligible stream.
+- In Manual Mode, live callbacks must retain a watchable target and fail over only
+  within its game. An explicit pick can retarget it; a categoryless event pick
+  clears the old game lock. A discovery relink must not override an explicit pick.
 
 **src/models/drop.py** - Drop types:
 

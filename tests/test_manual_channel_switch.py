@@ -9,7 +9,7 @@ import pytest
 from src.config import State
 from src.models.game import Game
 from tests.test_session_lifecycle import miner
-from tests.test_special_game_watch import OTHER_GAME, TEST_GAME, _campaign, _channel
+from tests.test_special_game_watch import OTHER_GAME, SPECIAL_EVENTS, TEST_GAME, _campaign, _channel
 
 
 @pytest.fixture
@@ -109,7 +109,7 @@ def test_live_failover_updates_manual_target_and_broadcast(manual_client):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("choice", ["fallback", "automatic", "explicit"])
+@pytest.mark.parametrize("choice", ["fallback", "automatic", "explicit", "categoryless"])
 async def test_selection_after_manual_stream_changes_game(manual_client, choice):
     client, current = manual_client
     current._stream.game = Game(TEST_GAME)
@@ -117,7 +117,14 @@ async def test_selection_after_manual_stream_changes_game(manual_client, choice)
     client.channels[current.id] = current
     if choice != "automatic":
         client.channels[replacement.id] = replacement
-    client.gui.channels.get_selection.return_value = current if choice == "explicit" else None
+    selected = current if choice == "explicit" else None
+    if choice == "categoryless":
+        # A participating Special Events stream needs no streamed category.
+        _campaign(client, SPECIAL_EVENTS)
+        selected = _channel(client, None, drops_enabled=False)
+        client.channels[selected.id] = selected
+        assert client.can_watch(selected)
+    client.gui.channels.get_selection.return_value = selected
     client._state = State.CHANNEL_SWITCH
     client._ensure_api_clients = MagicMock()
     client.request_inventory_refresh = MagicMock()
@@ -129,9 +136,9 @@ async def test_selection_after_manual_stream_changes_game(manual_client, choice)
     client.gui.broadcast_manual_mode_change.reset_mock()
     await asyncio.wait_for(client._run(), 1)
     client.gui.channels.get_selection.assert_called_once()
-    expected = replacement if choice == "fallback" else current
+    expected = replacement if choice == "fallback" else selected or current
     assert client.watching_channel.get_with_default(None) is expected
-    assert client.is_manual_mode() is (choice != "automatic")
+    assert client.is_manual_mode() is (choice in ("fallback", "explicit"))
     if client.is_manual_mode():
         assert client.get_manual_mode_info()["game_name"] == expected.game.name
     client.gui.broadcast_manual_mode_change.assert_called_once_with(client.get_manual_mode_info())
