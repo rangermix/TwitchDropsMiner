@@ -275,6 +275,8 @@ or [buying the maintainer a coffee](https://buymeacoffee.com/rangermix).
 
 ## Contributors
 
+GitHub credits pull request authors here after their changes are merged.
+
 <details>
 <summary>People who contributed merged pull requests</summary>
 
