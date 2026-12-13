@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 from urllib.parse import quote
@@ -14,11 +14,16 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, StrictBool, field_validator
+from pydantic import BaseModel, Field, StrictBool, StrictInt, field_validator
 
 from src.config.paths import DATA_DIR
 from src.config.reward_priority import RewardPriority
-from src.config.settings import InventoryFilterSettings, MiningHoursSettings
+from src.config.settings import (
+    CONNECTION_QUALITY_RANGE,
+    REFRESH_INTERVAL_MINUTES_RANGE,
+    InventoryFilterSettings,
+    MiningHoursSettings,
+)
 from src.services.game_order import TemporaryGameOrder
 from src.version import __version__
 from src.web.auth import AuthAPI, AuthMiddleware, AuthSocketServer, WebAuth
@@ -82,6 +87,7 @@ class ChannelSelectRequest(BaseModel):
 
 class SettingsUpdate(BaseModel):
     allow_unlinked_campaigns: StrictBool | None = None
+    auto_claim: dict | None = None
     games_to_watch: list[str] | None = None
     drop_name_blacklist: list[str] | None = None
     dark_mode: bool | None = None
@@ -91,8 +97,12 @@ class SettingsUpdate(BaseModel):
     prefer_small_streamers: StrictBool | None = None
     reward_priority: list[str] | None = None
     proxy: str | None = None
-    connection_quality: int | None = None
-    minimum_refresh_interval_minutes: int | None = None
+    connection_quality: StrictInt | None = Field(
+        default=None, ge=CONNECTION_QUALITY_RANGE[0], le=CONNECTION_QUALITY_RANGE[1]
+    )
+    minimum_refresh_interval_minutes: StrictInt | None = Field(
+        default=None, ge=REFRESH_INTERVAL_MINUTES_RANGE[0], le=REFRESH_INTERVAL_MINUTES_RANGE[1]
+    )
     discord_webhook_url: str | None = None
     discord_remove_webhook: StrictBool | None = None
     telegram_bot_token: str | None = None
@@ -295,13 +305,29 @@ async def verify_proxy(request: ProxyVerifyRequest):
             return {"success": False, "message": "Re-enter the proxy password"}
     if not proxy_url:
         return {"success": False, "message": "Proxy URL is empty"}
+    # Report a URL that server renewal rejects (e.g. SOCKS with a password) instead of testing it.
+    from src.auth.server_renewal import BrowserProxy
+    from src.auth.session_bundle import SessionError
+    from src.utils import proxy_connector, request_proxy
+
+    try:
+        BrowserProxy.from_setting(proxy_url)
+    except SessionError:
+        return {
+            "success": False,
+            "message": "Use one http:// or https:// proxy URL (host and optional port, no path), "
+            "or socks5:// or socks5h:// with a port and no user name or password; "
+            "percent-encode special characters in the user name and password",
+        }
 
     try:
         start_time = time.time()
         # Test connection to Twitch
         async with (
-            aiohttp.ClientSession() as session,
-            session.get("https://www.twitch.tv", proxy=proxy_url, timeout=10) as response,
+            aiohttp.ClientSession(connector=proxy_connector(proxy_url)) as session,
+            session.get(
+                "https://www.twitch.tv", proxy=request_proxy(proxy_url), timeout=aiohttp.ClientTimeout(total=10)
+            ) as response,
         ):
             if twitch_client is not None:
                 twitch_client.diagnostics.record_http("GET", "https://www.twitch.tv", response.status)
@@ -486,7 +512,8 @@ async def clear_history():
     if not twitch_client:
         raise HTTPException(status_code=503, detail="Twitch client not initialized")
 
-    twitch_client.drop_history.clear()
+    if not twitch_client.drop_history.clear():
+        raise HTTPException(status_code=500, detail="history_not_saved")
     return {"success": True}
 
 
@@ -498,8 +525,8 @@ def _parse_history_since(since: str | None) -> datetime | None:
         # Accept both a bare date (YYYY-MM-DD) and a full ISO timestamp
         parsed = datetime.fromisoformat(since)
         if parsed.tzinfo is None:
-            return parsed.replace(tzinfo=timezone.utc)
-        return parsed.astimezone(timezone.utc)
+            return parsed.replace(tzinfo=UTC)
+        return parsed.astimezone(UTC)
     except (ValueError, TypeError):
         return None
 

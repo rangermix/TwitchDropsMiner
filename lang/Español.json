@@ -34,6 +34,18 @@
         "no_connection": "No se ha podido conectar a Twitch. \nIntente de nuevo en {seconds} segundos..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Reclamar recompensas automáticamente",
+            "global_help": "Si desactivas esta opción, puedes reclamar manualmente en Twitch las recompensas obtenidas. Se siguen aplicando los ajustes por juego y campaña.",
+            "game": "Modo de reclamación del juego",
+            "campaign": "Modo de reclamación de la campaña",
+            "inherit": "Heredar ({mode})",
+            "automatic": "Reclamar automáticamente",
+            "manual": "Reclamar manualmente",
+            "held": "Lista para reclamar en Twitch",
+            "waiting": "A la espera de que se reclame una recompensa previa",
+            "save_error": "No se pudieron guardar los ajustes de reclamación. Inténtalo de nuevo."
+        },
         "auth": {
             "title": "Contraseña del panel",
             "help": "Protege el panel con una contraseña. Cambiarla cierra las demás sesiones. Desactivar la protección borra la contraseña.",

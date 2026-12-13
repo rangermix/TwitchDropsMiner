@@ -4,7 +4,7 @@ import asyncio
 import logging
 from collections import OrderedDict, abc, deque
 from contextlib import asynccontextmanager, suppress
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from time import monotonic, time
 from typing import TYPE_CHECKING, Any, Final, Literal, overload
@@ -26,6 +26,7 @@ from src.config import (
     State,
     WebsocketTopic,
 )
+from src.config.constants import MINING_LOOKAHEAD
 from src.config.paths import DATA_DIR
 from src.diagnostics import Diagnostics
 from src.drop_history import DropHistory
@@ -400,13 +401,13 @@ class Twitch:
         if self._pause_deadline is not None:
             return self._pause_deadline - monotonic()
         if self._resume_at is not None:
-            return (self._resume_at - datetime.now(timezone.utc)).total_seconds()
+            return (self._resume_at - datetime.now(UTC)).total_seconds()
         return None
 
     def _pause_resume_time(self) -> datetime | None:
         if self._pause_deadline is not None:
             remaining = self._pause_seconds_remaining()
-            return datetime.now(timezone.utc) + timedelta(seconds=max(0.0, remaining or 0.0))
+            return datetime.now(UTC) + timedelta(seconds=max(0.0, remaining or 0.0))
         return self._resume_at
 
     def set_paused(self, paused: bool, duration: str | None = None) -> None:
@@ -418,10 +419,10 @@ class Twitch:
         deadline: float | None = None
         if paused and duration == "tomorrow":
             midnight = datetime.combine(datetime.now().date() + timedelta(days=1), datetime.min.time())
-            resume_at = midnight.astimezone(timezone.utc)
+            resume_at = midnight.astimezone(UTC)
         elif paused and duration is not None:
             interval = self.PAUSE_DURATIONS[duration]
-            resume_at = datetime.now(timezone.utc) + interval
+            resume_at = datetime.now(UTC) + interval
             deadline = monotonic() + interval.total_seconds()
         if paused == self._paused and resume_at == self._resume_at and deadline == self._pause_deadline:
             return
@@ -643,12 +644,12 @@ class Twitch:
                 for campaign in self.inventory:
                     if not campaign.upcoming:
                         for drop in campaign.drops:
-                            if drop.can_claim:
+                            if drop.can_auto_claim:
                                 await drop.claim()
                 # figure out which games we want based on selected priorities
                 self.wanted_games.clear()
                 games_to_watch: list[str] = self.settings.games_to_watch
-                next_hour: datetime = datetime.now(timezone.utc) + timedelta(hours=1)
+                next_hour: datetime = datetime.now(UTC) + MINING_LOOKAHEAD
                 logger.info("games_to_watch: %s", games_to_watch)
                 logger.info("priority_list_only: %s", self.settings.priority_list_only)
                 logger.info(
@@ -754,7 +755,7 @@ class Twitch:
                 no_acl: set[Game] = set()
                 flagless: set[Game] = set()
                 acl_channels: set[Channel] = set()
-                next_hour = datetime.now(timezone.utc) + timedelta(hours=1)
+                next_hour = datetime.now(UTC) + MINING_LOOKAHEAD
                 for campaign in self.inventory:
                     if campaign.game in self.wanted_games and campaign.can_earn_within(next_hour):
                         if campaign.allowed_channels:
@@ -773,7 +774,7 @@ class Twitch:
                 for game in no_acl:
                     # for every campaign without an ACL, for it's game,
                     # add a list of live channels with drops enabled
-                    found = await self.get_live_streams(game, drops_enabled=True)
+                    found = await self._discover_game_channels(game, drops_enabled=True)
                     # A channel kept from a fetch without the drops filter has the same
                     # broadcast: record that drops are enabled, keeping the old object.
                     kept = {channel: channel for channel in new_channels}
@@ -789,16 +790,7 @@ class Twitch:
                     # Reward campaigns progress on any live channel in the category. Added
                     # after the lookup above, so a drops-enabled Channel is kept (set.update
                     # leaves an equal existing element in place).
-                    try:
-                        found = await asyncio.wait_for(
-                            self.get_live_streams(game, drops_enabled=False), timeout=REWARD_DIRECTORY_TIMEOUT
-                        )
-                    except ExitRequest:
-                        raise
-                    except REWARD_ERRORS:
-                        logger.warning("Open Reward Campaign channel directory is unavailable")
-                        continue
-                    new_channels.update(found)
+                    new_channels.update(await self._discover_game_channels(game, drops_enabled=False))
                 # Optional: followed channels outside each game's top directory results.
                 known_ids = {channel.id for channel in new_channels}
                 if (watched := self.watching_channel.get_with_default(None)) is not None:
@@ -873,7 +865,7 @@ class Twitch:
                 watching_channel = self.watching_channel.get_with_default(None)
                 if watching_channel is not None:
                     new_watching: Channel | None = channels.get(watching_channel.id)
-                    if new_watching is not None and self.can_watch(new_watching):
+                    if new_watching is not None and self.can_keep_watching(new_watching):
                         self.watch(new_watching, update_status=False)
                     # If channel not found, CHANNEL_SWITCH will handle selecting a new one
                     del new_watching
@@ -908,30 +900,23 @@ class Twitch:
 
                 # Handle user selection
                 if selected_channel is not None and self.can_watch(selected_channel):
-                    # Check if this is a game change -> enter manual mode
-                    if watching_channel and selected_channel.game != watching_channel.game:
+                    # An explicit categoryless event pick must not keep the old game's lock.
+                    if selected_channel.game is None:
+                        self.clear_manual_mode("Selected channel has no category")
+                    elif self.is_manual_mode() or (watching_channel and selected_channel.game != watching_channel.game):
                         self.enter_manual_mode(selected_channel)
                     self._channel_service.record_watch(selected_channel, picked=True)
                     new_watching = selected_channel
                 # Handle manual mode
                 elif self.is_manual_mode():
                     # Try to stay on manual target channel
-                    if self._manual_target_channel and self.can_watch(self._manual_target_channel):
+                    if self._manual_target_channel and self.can_keep_watching(self._manual_target_channel):
                         new_watching = self._manual_target_channel
                     else:
-                        # Manual channel offline, find another channel for same game
+                        # The streamer may have gone offline or changed games.
                         for channel in channels.values():
-                            if channel.game == self._manual_target_game and self.can_watch(channel):
+                            if self.can_keep_watching(channel):
                                 new_watching = channel
-                                self._manual_target_channel = channel
-                                game_name = (
-                                    self._manual_target_game.name
-                                    if self._manual_target_game
-                                    else "Unknown"
-                                )
-                                logger.info(
-                                    f"Manual mode: switching to {channel.name} (same game: {game_name})"
-                                )
                                 break
                         # No channels available for manual game -> exit manual mode
                         if new_watching is None:
@@ -954,7 +939,7 @@ class Twitch:
                     ) is not None:
                         active_drop.display(countdown=False, subone=True)
                     self._state_change.clear()
-                elif watching_channel is not None and self.can_watch(watching_channel):
+                elif watching_channel is not None and self.can_keep_watching(watching_channel):
                     # Continue watching current channel
                     if self.is_manual_mode() and self._manual_target_game:
                         status_text = f"🎯 Manual Mode: Watching {watching_channel.name} for {self._manual_target_game.name}"
@@ -983,13 +968,30 @@ class Twitch:
         """Delegate to WatchService."""
         return self.is_mining_time() and self._watch_service.can_watch(channel)
 
+    def can_keep_watching(self, channel: Channel) -> bool:
+        """Automatic retention must honor the selected game, unlike an explicit pick."""
+        return (not self.is_manual_mode() or channel.game == self._manual_target_game) and self.can_watch(channel)
+
     def should_switch(self, channel: Channel) -> bool:
-        """Delegate to WatchService."""
+        """Keep live updates within manual targeting before automatic ranking."""
+        if self.is_manual_mode():
+            if channel.game != self._manual_target_game:
+                return False
+            watching = self.watching_channel.get_with_default(None)
+            # Match CHANNEL_SWITCH: retain a valid manual stream, or fail over
+            # within its game. The state machine owns exiting manual mode.
+            return watching is None or not self.can_keep_watching(watching)
         return self._watch_service.should_switch(channel)
 
     def watch(self, channel: Channel, *, update_status: bool = True) -> None:
         """Delegate to WatchService."""
         if self.is_mining_time():
+            # A silent relink during discovery is not a new selection.
+            if (
+                update_status and self.is_manual_mode()
+                and channel != self._manual_target_channel and channel.game == self._manual_target_game
+            ):
+                self.enter_manual_mode(channel)
             self._watch_service.watch(channel, update_status=update_status)
 
     def stop_watching(self) -> None:
@@ -1120,6 +1122,19 @@ class Twitch:
         return await self._channel_service.get_live_streams(
             game, limit=limit, drops_enabled=drops_enabled
         )
+
+    async def _discover_game_channels(self, game: Game, *, drops_enabled: bool) -> list[Channel]:
+        """Isolate one failed game directory lookup from the rest of discovery."""
+        try:
+            lookup = self.get_live_streams(game, drops_enabled=drops_enabled)
+            if drops_enabled:
+                return await lookup
+            return await asyncio.wait_for(lookup, timeout=REWARD_DIRECTORY_TIMEOUT)
+        except ExitRequest:
+            raise
+        except REWARD_ERRORS as exc:
+            logger.warning("Channel directory for %r is unavailable (%s)", game.name, type(exc).__name__)
+            return []
 
     async def bulk_check_online(self, channels: abc.Iterable[Channel]):
         """Delegate to ChannelService."""

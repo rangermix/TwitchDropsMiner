@@ -34,6 +34,18 @@
         "no_connection": "Twitch'e bağlanılamıyor. {seconds} saniye içinde tekrar deneniyor..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Ödülleri otomatik olarak al",
+            "global_help": "Bu seçenek kapalıyken kazanılan ödülleri Twitch'te elle alabilirsin. Oyuna ve kampanyaya özel ayarlar geçerli kalır.",
+            "game": "Oyun için ödül alma modu",
+            "campaign": "Kampanya için ödül alma modu",
+            "inherit": "Üst ayarı kullan ({mode})",
+            "automatic": "Otomatik al",
+            "manual": "Elle al",
+            "held": "Twitch'te alınmaya hazır",
+            "waiting": "Ön koşul olan ödülün alınması bekleniyor",
+            "save_error": "Ödül alma ayarları kaydedilemedi. Tekrar dene."
+        },
         "auth": {
             "title": "Panel parolası",
             "help": "Paneli tek bir parolayla koruyun. Parolayı değiştirmek diğer oturumları kapatır. Korumayı devre dışı bırakmak parolayı siler.",

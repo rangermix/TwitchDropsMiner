@@ -34,6 +34,18 @@
         "no_connection": "无法连接到Twitch,{seconds} 秒后重试,请确保已经开启VPN添加了代理并查阅教程..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "自动领取奖励",
+            "global_help": "关闭后，可在 Twitch 手动领取已获得的奖励。游戏和活动的单独设置仍然优先。",
+            "game": "游戏的领取方式",
+            "campaign": "活动的领取方式",
+            "inherit": "继承上级设置（{mode}）",
+            "automatic": "自动领取",
+            "manual": "手动领取",
+            "held": "可在 Twitch 领取",
+            "waiting": "等待领取前置奖励",
+            "save_error": "无法保存领取设置，请重试。"
+        },
         "auth": {
             "title": "控制面板密码",
             "help": "使用一个密码保护控制面板。修改密码会使其他会话退出登录。关闭保护会清除密码。",

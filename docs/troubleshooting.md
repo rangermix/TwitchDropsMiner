@@ -71,7 +71,7 @@ not update the helper executable on your computer.
 | --- | --- |
 | `code` | Fixed failure code, without the displayed `SESSION_` prefix |
 | `stage` | The step that failed; see below |
-| `reason` | A fixed failure classification such as `integrity`, `headless_fallback`, `timeout`, `tls`, `connection`, or `catalog_shape`; `unknown` means the available response does not establish a specific classification |
+| `reason` | A fixed failure classification such as `integrity`, `headless_fallback`, `proxy`, `timeout`, `tls`, `connection`, or `catalog_shape`; `unknown` means the available response does not establish a specific classification |
 | `operation` | `identity`, `Inventory`, `Campaigns`, or `catalog` when known |
 | `http_status` | The dashboard/helper protocol HTTP response status, when received |
 | `upstream_status` | Twitch's HTTP response status, when known; this is separate from the dashboard status |
@@ -85,7 +85,16 @@ Twitch rejected a proof issued by the headless renewal browser. This identifies 
 browser mode and rejection together; it does not establish why Twitch rejected the
 proof. On a Linux source installation, install `xvfb` and
 `xauth` (Debian/Ubuntu: `sudo apt install xvfb xauth`), or use Docker. Renewal retries
-pick up the change; after a failed sign-in, sign in again. Other useful stages are:
+pick up the change; after a failed sign-in, sign in again.
+
+`code=CONFIG` with `reason=proxy` at `server_issuance` or `renewal_issuance` means the
+saved proxy URL is not a single `http://` or `https://` proxy address (optional
+user:password, host and optional port, no path, query or list) or `socks5://` or
+`socks5h://` address (host and port, no user:password), for example a `socks4://`
+URL or a SOCKS URL with a password. Change it under **Settings → General**; see
+[proxy routing](authentication.md#proxy-routing). Renewal retries pick up the change.
+
+Other useful stages are:
 
 | Stage | What to check |
 | --- | --- |
@@ -168,6 +177,14 @@ goal Twitch does not credit in two attempts of 15 minutes is paused for up to 6 
 then tried again. Watching Twitch yourself on the same account while TDM mines can pause a
 goal the same way. After equipping a badge, use **Clear All Cache** or restart TDM to try
 it at once.
+
+For regular drops, TDM pauses a drop if local estimates reach the 15-minute limit
+twice less than six hours apart and the inventory still shows the same progress.
+The pause lasts up to six hours, leaving time for a final attempt when possible.
+An inventory refresh showing changed minutes ends it early. Manually selecting a
+channel does not override the pause. A steady stream of unchanged Twitch readings
+does not by itself trigger this estimate limit.
+
 Daily goals wait in Inventory until Twitch opens the next window. Once Twitch lists a
 campaign as completed, after its last grant, TDM stops mining it and leaves it out of
 Inventory, unless Twitch still reports progress on it that can be earned now. A goal that

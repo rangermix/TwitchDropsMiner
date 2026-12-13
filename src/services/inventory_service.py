@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime
 from functools import partial
+from time import monotonic
 from typing import TYPE_CHECKING, Any, TypeVar
 
 import aiohttp
@@ -385,6 +386,7 @@ class InventoryService:
         status_update(_.t["gui"]["status"]["fetching_inventory"])
 
         # fetch in-progress campaigns (inventory)
+        inventory_fetch_started_at = monotonic()
         response = await self._twitch.gql_request(GQL_OPERATIONS["Inventory"])
         inventory: JsonType = response["data"]["currentUser"]["inventory"]
         ongoing_campaigns: list[JsonType] = inventory["dropCampaignsInProgress"] or []
@@ -435,21 +437,28 @@ class InventoryService:
             for campaign_data in inventory_data.values()
         ]
         campaigns.extend(await self.fetch_reward_campaigns())
+        for campaign in campaigns:
+            for drop in campaign.drops:
+                if (previous := self._twitch._drops.get(drop.id)) is not None:
+                    drop.retain_deferred_claim(previous, inventory_fetch_started_at)
+                    # Reward groups keep their own hold (RewardLedger.uncredited).
+                    if not isinstance(campaign, RewardCampaign):
+                        drop.retain_uncredited_hold(previous)
         campaigns.sort(key=lambda c: c.active, reverse=True)
         campaigns.sort(key=lambda c: c.upcoming and c.starts_at or c.ends_at)
         campaigns.sort(key=lambda c: c.eligible, reverse=True)
 
         self._clear_inventory_state()
         switch_triggers: set[datetime] = set()
-        next_hour = datetime.now(timezone.utc) + timedelta(hours=1)
 
         # add the campaigns to the internal inventory
         for campaign in campaigns:
-            self._twitch._drops.update({drop.id: drop for drop in campaign.drops})
-            if campaign.can_earn_within(next_hour):
-                switch_triggers.update(campaign.time_triggers)
+            drops = {drop.id: drop for drop in campaign.drops}
+            self._twitch._drops.update(drops)
             self._twitch.inventory.append(campaign)
             self._twitch._campaigns[campaign.id] = campaign
+            if drops:
+                switch_triggers.update(campaign.time_triggers)
 
         # concurrently add the campaigns into the GUI
         # NOTE: this fetches pictures from the CDN, so might be slow without a cache
@@ -482,7 +491,7 @@ class InventoryService:
         self._twitch._mnt_triggers.extend(sorted(switch_triggers))
 
         # trim out all triggers that we're already past
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         while self._twitch._mnt_triggers and self._twitch._mnt_triggers[0] <= now:
             self._twitch._mnt_triggers.popleft()
 
