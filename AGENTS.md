@@ -616,7 +616,7 @@ progress to an ignored drop while the miner intentionally targets another reward
 
 ### Authentication and integrated browser login
 
-- Current source builds prefer `LoginFirefox` when Firefox 143 or newer is available.
+- Since v2.7.1, Docker builds prefer `LoginFirefox` when Firefox 143 or newer is available.
   Check the version under the browser UID before opening the sign-in window. Alpine
   Chromium can reject fresh Twitch login as unsupported. The image includes both:
   Firefox handles manual sign-in, Chromium retains SDK issuance and renewal over a

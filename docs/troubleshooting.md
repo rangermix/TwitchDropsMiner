@@ -65,8 +65,8 @@ files, cookies, tokens and passwords private.
 TDM also prints a `SESSION_DIAGNOSTIC` JSON line
 after the translated helper explanation. A matching diagnostic is available as
 `helper.diagnostic`, `browser.diagnostic` or `renewal_diagnostic` in `/api/session`.
-Published helpers need a release containing this update; updating only the miner does
-not update the helper executable on your computer.
+Download the [matching helper](authentication.md#desktop-helper-fallback) after an
+upgrade. Updating the miner does not update the helper on your computer.
 
 | Field | Meaning |
 | --- | --- |
@@ -228,7 +228,7 @@ will award progress.
 
 ### Unchanged drop progress
 
-In Docker images built from current source, TDM can try another channel when Twitch
+Starting in v2.9.0, TDM can try another channel when Twitch
 keeps reporting the same watched minutes for a regular drop. The ten minutes start
 at the first valid reading on that broadcast. A change in minutes, a missing reading
 or a failed watch restarts the timer. Local estimates do not count.

@@ -123,8 +123,8 @@ is protected from the follow tie-break while it stays selected. TDM checks up to
 
 ### Prefer small streamers
 
-**Settings → Mining → Prefer small streamers** is off by default and is not yet in a
-released version. Normally TDM watches the live channel with the most viewers among
+**Settings → Mining → Prefer small streamers** is available from v2.9.0 and is off
+by default. Normally TDM watches the live channel with the most viewers among
 channels of equal priority. When on, it picks the one with the fewest viewers among
 the channels it found (up to 20 per Twitch directory lookup, plus campaign
 allowlists) instead. Priorities, campaign allowlists, followed channels and a manually
@@ -217,7 +217,7 @@ linking.
 
 ## Choose when to claim drops
 
-Source builds with these controls automatically claim eligible drops by default.
+TDM claims eligible drops automatically by default. Since v2.8.0, you can change this:
 
 - **Settings → Mining → Automatically claim rewards** sets the global default.
 - Expand a campaign in **Inventory** and set **Game claim mode** for all of its
