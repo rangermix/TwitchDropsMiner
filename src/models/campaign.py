@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import cached_property
 from itertools import chain
 from typing import TYPE_CHECKING
 
 from dateutil.parser import isoparse
 
-from src.config.constants import State
+from src.config.constants import MINING_LOOKAHEAD, State
 from src.config.reward_priority import RewardPriority
 from src.models.channel import Channel
 from src.models.drop import TimedDrop
@@ -116,12 +116,21 @@ class DropsCampaign:
 
     @property
     def time_triggers(self) -> set[datetime]:
-        return set(
-            chain(
-                (self.starts_at, self.ends_at),
-                *((d.starts_at, d.ends_at) for d in self.timed_drops.values()),
-            )
-        )
+        """Known watch windows, independent of preferences that may change later."""
+        triggers: set[datetime] = set()
+        if self.expired:
+            return triggers
+        now = datetime.now(UTC)
+        for drop in self.watch_drops:
+            start = max(self.starts_at, drop.starts_at)
+            end = min(self.ends_at, drop.ends_at)
+            if drop.is_claimed or end <= max(now, start):
+                continue
+            triggers.update((start, end))
+            if start >= now + MINING_LOOKAHEAD:
+                # can_earn_within uses a strict start < horizon comparison.
+                triggers.add(start - MINING_LOOKAHEAD + timedelta.resolution)
+        return triggers
 
     @property
     def active(self) -> bool:

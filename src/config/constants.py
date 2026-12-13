@@ -44,6 +44,7 @@ GQLRequest: TypeAlias = "GQLOperation | GQLQuery | GQLRawQuery"
 # Core constants
 MAX_INT = sys.maxsize
 MAX_EXTRA_MINUTES = 15
+MINING_LOOKAHEAD = timedelta(hours=1)
 BASE_TOPICS = 2
 MAX_WEBSOCKETS = 8
 WS_TOPICS_LIMIT = 50
