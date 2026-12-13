@@ -1297,7 +1297,8 @@ async def test_fetch_inventory_leaves_reward_groups_to_their_own_uncredited_hold
     await service.fetch_inventory()
     for _ in range(2):
         # A cutoff the ledger never saw: only the regular-drop hold could act on it.
-        twitch._drops[GROUP_ID].extra_current_minutes = MAX_EXTRA_MINUTES
+        twitch._drops[GROUP_ID].extra_current_minutes = MAX_EXTRA_MINUTES - 1
+        assert twitch._drops[GROUP_ID]._bump_minutes(None)
         await service.fetch_inventory()
     assert twitch._drops[GROUP_ID]._uncredited_until is None
     assert twitch._drops[GROUP_ID].can_earn()

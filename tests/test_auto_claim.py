@@ -315,7 +315,8 @@ async def test_reload_keeps_an_uncredited_cutoff_until_twitch_credits_minutes(tw
     await twitch.fetch_inventory()
     for _ in range(2):  # Twitch credited nothing in two cutoffs
         assert twitch._drops["source"].can_earn()
-        twitch._drops["source"].extra_current_minutes = MAX_EXTRA_MINUTES
+        twitch._drops["source"].extra_current_minutes = MAX_EXTRA_MINUTES - 1
+        assert twitch._drops["source"]._bump_minutes(None)
         await twitch.fetch_inventory()
     assert not twitch._drops["source"].can_earn()
     minutes[0] = 11

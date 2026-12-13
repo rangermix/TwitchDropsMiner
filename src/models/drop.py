@@ -316,6 +316,8 @@ class TimedDrop(BaseDrop):
         self.extra_current_minutes: int = 0
         self._claim_completion_observed = self.real_current_minutes >= self.required_minutes
         self._deferred_claim_at: float | None = None
+        # This attempt can reach the limit long before the next inventory read.
+        self._cutoff_at: datetime | None = None
         # Carried across reloads by retain_uncredited_hold.
         self._uncredited_since: datetime | None = None
         self._uncredited_until: datetime | None = None
@@ -465,6 +467,7 @@ class TimedDrop(BaseDrop):
         self.extra_current_minutes = 0
         # A cutoff counts only at the minutes it was seen at.
         self._uncredited_since = None
+        self._cutoff_at = None
         self._on_state_changed()
 
     def defer_claim(self, claim_id: str) -> None:
@@ -501,6 +504,7 @@ class TimedDrop(BaseDrop):
         """Hold a drop that Twitch did not credit through two extra-minute cutoffs."""
         if (
             self.is_claimed
+            or previous.is_claimed
             or self.campaign.id != previous.campaign.id
             or self.real_current_minutes != previous.real_current_minutes
         ):
@@ -516,16 +520,17 @@ class TimedDrop(BaseDrop):
             if now < last_start:
                 self._uncredited_until = min(until, last_start)
             return
-        # A first cutoff at these minutes counts for one retry period, like a pending reward
-        # hold. A held drop has none, so the count starts over once its hold ends.
+        # Compare the attempts, not the times at which inventory happened to refresh.
         since = previous._uncredited_since
-        if since is not None and now - since >= UNCREDITED_RETRY:
-            since = None
-        if previous.extra_current_minutes < MAX_EXTRA_MINUTES:
-            self._uncredited_since = since
+        cutoff = previous._cutoff_at
+        if cutoff is None:
+            if since is not None and now - since < UNCREDITED_RETRY:
+                self._uncredited_since = since
             return
-        if since is None:
-            self._uncredited_since = now
+        if now - cutoff >= UNCREDITED_RETRY:
+            return
+        if since is None or cutoff - since >= UNCREDITED_RETRY:
+            self._uncredited_since = cutoff
             return
         until = min(now + UNCREDITED_RETRY, last_start)
         if until <= now:
@@ -542,6 +547,7 @@ class TimedDrop(BaseDrop):
             self.extra_current_minutes += 1
             self._on_state_changed()
             if self.extra_current_minutes >= MAX_EXTRA_MINUTES:
+                self._cutoff_at = datetime.now(UTC)
                 return True
         return False
 

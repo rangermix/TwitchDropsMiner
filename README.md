@@ -82,6 +82,8 @@ on narrow screens. See
 
 TDM ignores progress-poll responses superseded by newer campaign observations
 or inventory reloads. Fresh Twitch readings can still correct local progress.
+See [progress troubleshooting](docs/troubleshooting.md#no-campaigns-or-no-progress)
+if TDM temporarily skips a drop after repeated estimates.
 
 Use **Settings → Account & Maintenance → Dump diagnosis data** for bug reports. It saves
 deidentified miner state and recent sanitized API responses in your data volume;
