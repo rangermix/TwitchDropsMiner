@@ -59,6 +59,12 @@ def _has_id(entry: object) -> bool:
     return isinstance(entry, dict) and isinstance(entry.get("id"), str) and bool(entry["id"])
 
 
+REWARD_LOAD_TIMEOUT = 15
+REWARD_OPTIONAL_TIMEOUT = 5
+# Leave time for cleanup and campaign construction before the overall deadline.
+ARTWORK_START_LIMIT = REWARD_LOAD_TIMEOUT - REWARD_OPTIONAL_TIMEOUT - 1
+
+
 # Failures a malformed or slow reward reply can raise; none may block regular drops.
 REWARD_ERRORS = (MinerException, aiohttp.ClientError, KeyError, IndexError, TypeError,
                  ValueError, AttributeError, TimeoutError)
@@ -221,7 +227,7 @@ class InventoryService:
         """Run an optional reward query; any failure only loses its result (logged at info)."""
         try:
             response = await asyncio.wait_for(
-                self._twitch.gql_request(GQLRawQuery(query)), timeout=5
+                self._twitch.gql_request(GQLRawQuery(query)), timeout=REWARD_OPTIONAL_TIMEOUT
             )
             return parse(response)
         except ExitRequest:
@@ -259,7 +265,7 @@ class InventoryService:
         try:
             # The GQL client retries some service errors without a cap, so bound the whole call.
             with private_gql_discovery():
-                return await asyncio.wait_for(self._load_reward_campaigns(), timeout=15)
+                return await asyncio.wait_for(self._load_reward_campaigns(), timeout=REWARD_LOAD_TIMEOUT)
         except ExitRequest:
             raise
         except REWARD_ERRORS:
@@ -281,13 +287,14 @@ class InventoryService:
                     if _has_id(reward):
                         yield (campaign["id"], group["id"], reward["id"]), campaign, reward
 
-    async def _load_reward_artwork(self, catalog: object) -> None:
+    async def _load_reward_artwork(self, catalog: object, started: float) -> None:
         missing = {
             key: (campaign, reward)
             for key, campaign, reward in self._reward_entries(catalog)
             if campaign.get("isSitewide") is True and not RewardCampaign.reward_image(reward, campaign)
         }
-        if not missing:
+        # Slow essential reads take precedence over a cosmetic request.
+        if not missing or monotonic() - started >= ARTWORK_START_LIMIT:
             return
         artwork: list[JsonType] = await self._optional_reward_query(
             REWARD_ARTWORK_QUERY, lambda reply: reply["data"]["rewardCampaignsAvailableToUser"],
@@ -300,6 +307,7 @@ class InventoryService:
                 reward["bannerImage"] = item.get("bannerImage")
 
     async def _load_reward_campaigns(self) -> list[RewardCampaign]:
+        started = monotonic()
         progress_response, response = await self._twitch.gql_request(
             [GQLRawQuery(REWARD_PROGRESS_QUERY), GQLRawQuery(REWARD_CAMPAIGNS_QUERY)]
         )
@@ -309,7 +317,7 @@ class InventoryService:
         tasks = (
             asyncio.create_task(self._fetch_reward_hints()),
             asyncio.create_task(self._fetch_completed_reward_campaigns()),
-            asyncio.create_task(self._load_reward_artwork(catalog)),
+            asyncio.create_task(self._load_reward_artwork(catalog, started)),
         )
         try:
             (windows, badges), completed, _artwork = await asyncio.gather(*tasks)

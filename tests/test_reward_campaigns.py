@@ -2171,6 +2171,18 @@ async def test_no_artwork_lookup_when_reward_already_has_a_thumbnail():
 
 
 @pytest.mark.asyncio
+async def test_slow_catalog_does_not_risk_its_remaining_budget_on_artwork(monkeypatch):
+    twitch = _twitch()
+    twitch.gql_request = _gql(_progress_response({"status": "IN_PROGRESS", "currentMinutesWatched": 5}))
+    # At 12 seconds, another five-second lookup could exhaust the 15-second load budget.
+    monkeypatch.setattr("src.services.inventory_service.monotonic", iter([0.0, 12.0]).__next__)
+    campaign, = await InventoryService(twitch).fetch_reward_campaigns()
+    assert _drop(campaign).current_minutes == 5
+    assert twitch.gql_request.await_count == 3
+    assert not any("RewardCampaignArtwork" in str(call) for call in twitch.gql_request.await_args_list)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["banner", "event", "rejected", "timeout", "malformed", "mismatch"])
 async def test_optional_artwork_joins_by_ids_and_cannot_erase_progress(mode):
     twitch = _twitch()
