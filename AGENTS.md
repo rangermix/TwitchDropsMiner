@@ -1061,7 +1061,8 @@ login_text = _.t["login"]["status"]["logged_in"]  # Returns "Logged in"
 - **src/config/settings.py** - Application settings with JSON persistence
 - **src/exceptions.py** - Custom exceptions (MinerException, ExitRequest, RequestException, RequestInvalid, WebsocketClosed, LoginException, CaptchaRequired, GQLException)
 - **src/drop_history.py** - Claimed-drop history store (`DropHistory`) with atomic JSON
-  persistence, filtering, stats, and CSV export; recorded on every successful drop claim
+  persistence, filtering, stats, and CSV export. Record confirmed regular claims before
+  the first dashboard or notification await. Keep numbered reward grants separate.
 - **src/utils/** - Helper utilities (string_utils, json_utils, async_helpers, rate_limiter, backoff)
 - **src/i18n/** - Internationalization package with TypedDict schema and Translator class
   - **translator.py** - Translator class with typed translation schema (Translation TypedDict)
