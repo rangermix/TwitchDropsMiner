@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -30,7 +30,7 @@ class CampaignEndingAlerts:
 
     Only campaigns of wanted games that still have drops TDM would mine are reported. A
     campaign counts as alerted once any provider accepts the alert.
-    Alerted campaign IDs are kept in ``campaign_alerts.json`` (with their end time, so
+    Alerted account/campaign pairs are kept in ``campaign_alerts.json`` (with their end time, so
     entries expire) so a restart does not repeat an alert.
     """
 
@@ -41,20 +41,31 @@ class CampaignEndingAlerts:
         self._twitch = twitch
         self._path = data_dir / self.FILENAME
         self._alerted: dict[str, datetime] = self._load()
+        self._task: asyncio.Task[None] | None = None
 
     def _load(self) -> dict[str, datetime]:
         try:
             with self._path.open(encoding="utf-8") as file:
                 data = json.load(file)
-            return {
-                str(campaign_id): isoparse(ends_at) for campaign_id, ends_at in data.items()
-            }
         except FileNotFoundError:
             return {}
         except (OSError, ValueError, TypeError, AttributeError) as error:
             # Losing this list can only repeat an alert, never lose user data.
             logger.warning("Campaign alert history is unreadable: %s", type(error).__name__)
             return {}
+        if not isinstance(data, dict):
+            return {}
+        valid = {}
+        for key, value in data.items():
+            if not isinstance(value, str):
+                continue
+            try:
+                end = isoparse(value)
+            except (ValueError, OverflowError):
+                continue
+            if end.utcoffset() is not None:
+                valid[key] = end
+        return valid
 
     def _save(self) -> None:
         try:
@@ -65,9 +76,33 @@ class CampaignEndingAlerts:
     def _notifiers(self) -> list[TelegramNotifier | DiscordNotifier]:
         return NotificationTargets.enabled(self._twitch, "campaign_ending")
 
+    def schedule(self) -> None:
+        """Start at most one delivery task without blocking game selection."""
+        if (
+            (self._task is None or self._task.done())
+            and self._twitch.settings.notification_events.get("campaign_ending") is True
+        ):
+            self._task = asyncio.create_task(self._deliver())
+
+    async def stop(self) -> None:
+        """Cancel and drain pending delivery before discarding account state."""
+        task, self._task = self._task, None
+        if task is not None:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def _deliver(self) -> None:
+        try:
+            await self.check()
+        except Exception as error:
+            logger.warning("Campaign ending alert failed: %s", type(error).__name__)
+
+    def _key(self, campaign_id: str) -> str:
+        return f"{self._twitch._auth_state.user_id}:{campaign_id}"
+
     def due(self, now: datetime | None = None) -> list[DropsCampaign]:
         """Return wanted, still-mineable campaigns ending within the window and not yet alerted."""
-        now = now or datetime.now(timezone.utc)
+        now = now or datetime.now(UTC)
         wanted = set(self._twitch.wanted_games)
         benefits = self._twitch.settings.mining_benefits
         return [
@@ -76,7 +111,7 @@ class CampaignEndingAlerts:
             if campaign.game in wanted
             and campaign.active
             and campaign.ends_at <= now + self.WINDOW
-            and campaign.id not in self._alerted
+            and self._key(campaign.id) not in self._alerted
             # The same guards the miner uses: eligible, earnable and with wanted rewards left.
             and campaign.can_earn_within(now)
             and campaign.has_wanted_unclaimed_benefits(benefits)
@@ -85,25 +120,35 @@ class CampaignEndingAlerts:
     async def check(self) -> None:
         """Alert about due campaigns; delivery failures are retried on the next check."""
         notifiers = self._notifiers()
-        if not notifiers:
+        if not notifiers or not self._twitch.is_mining_time() or not self._twitch._auth_state.logged_in:
             return
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         expired = [cid for cid, ends_at in self._alerted.items() if ends_at <= now]
         for campaign_id in expired:
             del self._alerted[campaign_id]
         changed = bool(expired)
         due = self.due(now)
-        # All sends run together, so a slow provider delays mining by one timeout at most.
-        results = await asyncio.gather(*(
-            asyncio.gather(
-                *(notifier.notify_campaign_ending(campaign) for notifier in notifiers),
-                return_exceptions=True,
-            )
-            for campaign in due
-        ))
-        for campaign, sent in zip(due, results, strict=True):
-            if any(result is True for result in sent):
-                self._alerted[campaign.id] = campaign.ends_at
+        async def send(notifier: TelegramNotifier | DiscordNotifier, campaign: DropsCampaign) -> None:
+            nonlocal changed
+            if (
+                not self._twitch.is_mining_time()
+                or self._twitch.settings.notification_events.get("campaign_ending") is not True
+            ):
+                return
+            key = self._key(campaign.id)
+            try:
+                accepted = await notifier.notify_campaign_ending(campaign)
+            except Exception as error:
+                logger.warning("Campaign ending alert delivery failed: %s", type(error).__name__)
+                return
+            if accepted:
+                self._alerted[key] = campaign.ends_at
                 changed = True
-        if changed:
-            self._save()
+
+        try:
+            # Each accepted send is remembered even if account replacement cancels
+            # another provider before it finishes.
+            await asyncio.gather(*(send(notifier, campaign) for campaign in due for notifier in notifiers))
+        finally:
+            if changed:
+                self._save()

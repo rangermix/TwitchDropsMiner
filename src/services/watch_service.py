@@ -51,8 +51,9 @@ class WatchService:
             twitch: The Twitch client instance
         """
         self._twitch = twitch
-        # Monotonic time of the last successful watch request (read by HealthMonitor).
-        self.last_watch_success: float | None = None
+        self.watch_epoch = 0
+        # Channel, broadcast, and monotonic completion time (read by HealthMonitor).
+        self.last_watch_success: tuple[int, int, float] | None = None
 
     def can_watch(self, channel: Channel) -> bool:
         """
@@ -125,6 +126,10 @@ class WatchService:
             channel: The channel to start watching
             update_status: Whether to print status message and update status bar
         """
+        previous = self._twitch.watching_channel.get_with_default(None)
+        if previous is None or previous.id != channel.id:
+            self.watch_epoch += 1
+            self.last_watch_success = None
         self._twitch.gui.channels.set_watching(channel)
         self._twitch.watching_channel.set(channel)
         self._twitch._channel_service.record_watch(channel)
@@ -145,7 +150,10 @@ class WatchService:
         Clears the watching channel and updates GUI elements.
         """
         self._twitch.gui.clear_drop()
+        if self._twitch.watching_channel.get_with_default(None) is not None:
+            self.watch_epoch += 1
         self._twitch.watching_channel.clear()
+        self.last_watch_success = None
         self._twitch.gui.channels.clear_watching()
         self._twitch._channel_service.picked_channel_id = None
 
@@ -195,9 +203,9 @@ class WatchService:
             started = monotonic()
             succeeded: bool = await channel.send_watch()
 
-            if succeeded:
-                self.last_watch_success = monotonic()
-            else:
+            if succeeded and stream is not None and channel._watch_current(stream):
+                self.last_watch_success = (channel.id, stream.broadcast_id, monotonic())
+            elif not succeeded:
                 logger.log(CALL, f"Watch requested failed for channel: {channel.name}")
 
             # A ten-second poll fits inside Twitch's rolling segment window.

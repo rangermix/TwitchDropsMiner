@@ -54,35 +54,34 @@ class HealthMonitor:
     def __init__(self, twitch: Twitch) -> None:
         self._twitch = twitch
         self._problems = {name: _Problem() for name in self.MESSAGES}
-        # Tracked by ID: a channel reload replaces the object for the same channel.
-        self._watched_id: int | None = None
+        # Discovery can replace the object without replacing its current broadcast.
+        self._watched: tuple[int, int, int] | None = None
         self._watched_since = 0.0
 
     def _notifiers(self) -> list[TelegramNotifier | DiscordNotifier]:
         return NotificationTargets.enabled(self._twitch, "mining_problems")
 
-    def _active(self, now: float) -> dict[str, bool]:
-        """Return which problems are currently present."""
+    def _watch_status(self, now: float) -> tuple[bool, bool]:
+        """Return (stalled, resumed) for the same watchable broadcast only."""
         twitch = self._twitch
-        logged_in = twitch._auth_state.logged_in
         watched = twitch.watching_channel.get_with_default(None)
-        watched_id = watched.id if watched is not None else None
-        if watched_id != self._watched_id:
-            self._watched_id, self._watched_since = watched_id, now
-        last_success = max(self._watched_since, twitch._watch_service.last_watch_success or 0.0)
-        return {
-            "login": not logged_in,
-            "stalled": logged_in and watched is not None and now - last_success >= self.STALL_DELAY,
-        }
-
-    def _recovered(self, name: str, problem: _Problem) -> bool:
-        """Whether a cleared problem really recovered (and was not just replaced)."""
-        if name == "login":
-            return True  # Only clears when logged in again.
-        last_success = self._twitch._watch_service.last_watch_success
+        stream = watched._stream if watched is not None and not watched.banned else None
+        watch = twitch._watch_service
+        key = (
+            (watched.id, stream.broadcast_id, watch.watch_epoch)
+            if watched is not None and stream is not None and twitch._auth_state.logged_in else None
+        )
+        if key != self._watched:
+            self._watched, self._watched_since = key, now
+            self._problems["stalled"] = _Problem()
+        success = watch.last_watch_success
+        if key is None:
+            return False, False
+        last_success = success[2] if success is not None and success[:2] == key[:2] else None
+        started = self._problems["stalled"].started
         return (
-            last_success is not None and problem.started is not None
-            and last_success > problem.started
+            now - max(self._watched_since, last_success or 0.0) >= self.STALL_DELAY,
+            last_success is not None and started is not None and last_success > started,
         )
 
     async def _send(self, name: str, resolved: bool) -> bool:
@@ -99,27 +98,37 @@ class HealthMonitor:
     async def check(self, now: float | None = None) -> None:
         """Update every problem and send due alerts."""
         now = monotonic() if now is None else now
+        if not self._notifiers() or self._twitch._changing_auth:
+            self._watched = None
+            self._problems = {name: _Problem() for name in self.MESSAGES}
+            return
         if not self._twitch.is_mining_time():
             # Closed hours or a pause: not a problem, and not a recovery either.
-            self._watched_id = None
-            for problem in self._problems.values():
-                if not problem.alerted:
-                    problem.started = None
+            self._watched = None
+            self._problems["stalled"] = _Problem()
+            if not self._problems["login"].alerted:
+                self._problems["login"].started = None
             return
-        delays = {"login": self.LOGIN_DELAY, "stalled": 0}
-        for name, present in self._active(now).items():
-            problem = self._problems[name]
-            if present:
-                if problem.started is None:
-                    problem.started = now
-                if not problem.alerted and now - problem.started >= delays[name]:
-                    problem.alerted = await self._send(name, resolved=False)
-            else:
-                if problem.alerted and self._recovered(name, problem):
-                    # A failed recovery message is not retried; the problem is gone.
-                    await self._send(name, resolved=True)
-                # Other clears (channel gone, logged out, hours reopened) reset silently.
-                self._problems[name] = _Problem()
+        logged_in = self._twitch._auth_state.logged_in
+        await self._update("login", not logged_in, logged_in, self.LOGIN_DELAY, now)
+        # A login alert can await network I/O while the selected stream changes.
+        if not self._twitch.is_mining_time() or self._twitch._changing_auth:
+            return
+        stalled, resumed = self._watch_status(now)
+        await self._update("stalled", stalled, resumed, 0, now)
+
+    async def _update(self, name: str, present: bool, recovered: bool, delay: float, now: float) -> None:
+        problem = self._problems[name]
+        if present:
+            if problem.started is None:
+                problem.started = now
+            if not problem.alerted and now - problem.started >= delay:
+                problem.alerted = await self._send(name, resolved=False)
+        else:
+            if problem.alerted and recovered:
+                # A failed recovery message is not retried; the problem is gone.
+                await self._send(name, resolved=True)
+            self._problems[name] = _Problem()
 
     async def run(self) -> None:
         """Check every minute until cancelled."""

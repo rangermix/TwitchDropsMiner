@@ -25,7 +25,8 @@ def _twitch(*, logged_in=True, mining=True, enabled=True):
             telegram_bot_token="", telegram_chat_id="", discord_webhook_url=WEBHOOK,
         ),
         is_mining_time=lambda: mining, _auth_state=SimpleNamespace(logged_in=logged_in),
-        watching_channel=watching, _watch_service=SimpleNamespace(last_watch_success=None),
+        _changing_auth=False,
+        watching_channel=watching, _watch_service=SimpleNamespace(last_watch_success=None, watch_epoch=0),
         diagnostics=None,
     )
 
@@ -39,6 +40,12 @@ def sent():
 
 def _calls(send):
     return [(call.args[0], call.kwargs["resolved"]) for call in send.await_args_list]
+
+
+def _channel(channel_id=1, broadcast_id=123):
+    return SimpleNamespace(
+        id=channel_id, banned=False, _stream=SimpleNamespace(broadcast_id=broadcast_id),
+    )
 
 
 @pytest.mark.asyncio
@@ -62,15 +69,15 @@ async def test_login_alert_after_30_minutes_then_one_recovery(sent):
 async def test_stall_counts_from_selection_or_last_success(sent):
     twitch = _twitch()
     monitor = HealthMonitor(twitch)
-    channel = SimpleNamespace(id=1)
+    channel = _channel()
     twitch.watching_channel.set(channel)
     await monitor.check(100)  # selection time
-    twitch._watch_service.last_watch_success = 100 + STALL - 60
+    twitch._watch_service.last_watch_success = (1, 123, 100 + STALL - 60)
     await monitor.check(100 + STALL)
     assert sent.await_count == 0
     await monitor.check(100 + 2 * STALL - 60)
     assert _calls(sent) == [(HealthMonitor.MESSAGES["stalled"][0], False)]
-    twitch._watch_service.last_watch_success = 100 + 2 * STALL
+    twitch._watch_service.last_watch_success = (1, 123, 100 + 2 * STALL)
     await monitor.check(100 + 2 * STALL + 1)
     assert _calls(sent)[-1] == (HealthMonitor.MESSAGES["stalled"][1], True)
 
@@ -79,9 +86,9 @@ async def test_stall_counts_from_selection_or_last_success(sent):
 async def test_switching_channels_restarts_the_stall_timer(sent):
     twitch = _twitch()
     monitor = HealthMonitor(twitch)
-    twitch.watching_channel.set(SimpleNamespace(id=1))
+    twitch.watching_channel.set(_channel())
     await monitor.check(0)
-    twitch.watching_channel.set(SimpleNamespace(id=2))
+    twitch.watching_channel.set(_channel(2))
     await monitor.check(STALL - 1)
     await monitor.check(2 * STALL - 2)
     assert sent.await_count == 0
@@ -91,7 +98,7 @@ async def test_switching_channels_restarts_the_stall_timer(sent):
 @pytest.mark.parametrize("kwargs", [{"mining": False}, {"enabled": False}])
 async def test_closed_hours_or_disabled_event_send_nothing(sent, kwargs):
     twitch = _twitch(logged_in=False, **kwargs)
-    twitch.watching_channel.set(SimpleNamespace(id=1))
+    twitch.watching_channel.set(_channel())
     monitor = HealthMonitor(twitch)
     await monitor.check(0)
     await monitor.check(10 * LOGIN)
@@ -124,23 +131,29 @@ async def test_closing_hours_neither_recovers_nor_counts_toward_an_alert(sent):
 def _stalled():
     twitch = _twitch()
     monitor = HealthMonitor(twitch)
-    twitch.watching_channel.set(SimpleNamespace(id=1))
+    twitch.watching_channel.set(_channel())
     return twitch, monitor
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("change", ["reloaded", "offline", "logged_out", "closed"])
+@pytest.mark.parametrize(
+    "change", ["reloaded", "offline", "logged_out", "closed", "switched", "new_broadcast"],
+)
 async def test_a_stall_never_reports_a_false_recovery(sent, change):
     twitch, monitor = _stalled()
     await monitor.check(0)
     await monitor.check(STALL)
     assert _calls(sent) == [(HealthMonitor.MESSAGES["stalled"][0], False)]
     if change == "reloaded":  # CHANNELS_FETCH re-links a new object for the same channel
-        twitch.watching_channel.set(SimpleNamespace(id=1))
+        twitch.watching_channel.set(_channel())
     elif change == "offline":
         twitch.watching_channel.clear()
     elif change == "logged_out":
         twitch._auth_state.logged_in = False
+    elif change in ("switched", "new_broadcast"):
+        channel = _channel(channel_id=2) if change == "switched" else _channel(broadcast_id=456)
+        twitch.watching_channel.set(channel)
+        twitch._watch_service.last_watch_success = (channel.id, channel._stream.broadcast_id, STALL + 30)
     else:
         twitch.is_mining_time = lambda: False
         await monitor.check(STALL + 30)
@@ -149,6 +162,30 @@ async def test_a_stall_never_reports_a_false_recovery(sent, change):
     assert all(not resolved for _, resolved in _calls(sent)), _calls(sent)
     if change == "reloaded":
         assert sent.await_count == 1, "still the same stall: no repeated alert"
+
+
+@pytest.mark.asyncio
+async def test_disabled_time_does_not_count_toward_login_problem(sent):
+    twitch = _twitch(logged_in=False, enabled=False)
+    monitor = HealthMonitor(twitch)
+    await monitor.check(0)
+    twitch.settings.notification_events["mining_problems"] = True
+    await monitor.check(LOGIN + 60)
+    sent.assert_not_awaited()
+    await monitor.check(2 * LOGIN + 60)
+    sent.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_returning_to_same_broadcast_restarts_timer(sent):
+    twitch, monitor = _stalled()
+    await monitor.check(0)
+    # Stop and resume the same broadcast between two monitor samples.
+    twitch._watch_service.watch_epoch += 2
+    await monitor.check(STALL)
+    sent.assert_not_awaited()
+    await monitor.check(2 * STALL)
+    sent.assert_awaited_once()
 
 
 @pytest.mark.asyncio

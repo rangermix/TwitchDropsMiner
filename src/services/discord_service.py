@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import timezone
+from datetime import UTC
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
@@ -141,7 +141,7 @@ class DiscordNotifier:
         """Send an embed notification that a wanted campaign with unclaimed drops ends soon."""
         if not self.enabled:
             return False
-        ends_at = campaign.ends_at.astimezone(timezone.utc)
+        ends_at = campaign.ends_at.astimezone(UTC)
         embed = {
             "title": "⏰ Campaign ending soon!",
             "color": EMBED_COLOR,

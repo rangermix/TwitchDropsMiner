@@ -1,5 +1,6 @@
 """Optional alert for wanted campaigns that end within 24 hours with unclaimed drops."""
 
+import asyncio
 import json
 import subprocess
 from datetime import datetime, timedelta, timezone
@@ -40,6 +41,8 @@ def _twitch(*campaigns, enabled=True, wanted=(GAME,)):
             mining_benefits={"BADGE": True},
         ),
         inventory=list(campaigns), wanted_games=list(wanted), diagnostics=None,
+        _auth_state=SimpleNamespace(user_id=10, logged_in=True),
+        is_mining_time=lambda: True,
     )
 
 
@@ -63,7 +66,7 @@ async def test_alerts_once_and_survives_a_restart(tmp_path):
         await CampaignEndingAlerts(_twitch(campaign), tmp_path).check()
     send.assert_awaited_once_with(campaign)
     saved = json.loads((tmp_path / CampaignEndingAlerts.FILENAME).read_text(encoding="utf-8"))
-    assert list(saved) == ["c1"]
+    assert list(saved) == ["10:c1"]
 
 
 @pytest.mark.asyncio
@@ -83,8 +86,6 @@ async def test_failed_delivery_is_retried_and_disabled_events_send_nothing(tmp_p
 
 @pytest.mark.asyncio
 async def test_alerts_for_several_campaigns_are_sent_together(tmp_path):
-    import asyncio
-
     started = []
 
     async def slow(_notifier, campaign):
@@ -103,10 +104,71 @@ async def test_expired_entries_are_pruned_and_a_damaged_file_is_ignored(tmp_path
     path = tmp_path / CampaignEndingAlerts.FILENAME
     path.write_text("{broken", encoding="utf-8")
     assert CampaignEndingAlerts(_twitch(), tmp_path).due(NOW) == []
-    path.write_text(json.dumps({"old": (NOW - timedelta(hours=1)).isoformat()}), encoding="utf-8")
+    path.write_text(json.dumps({
+        "old": (NOW - timedelta(hours=1)).isoformat(),
+        "naive": "2037-01-01",
+        "malformed": "invalid",
+    }), encoding="utf-8")
     with patch.object(DiscordNotifier, "notify_campaign_ending", AsyncMock(return_value=True)):
         await CampaignEndingAlerts(_twitch(_campaign()), tmp_path).check()
-    assert list(json.loads(path.read_text(encoding="utf-8"))) == ["c1"]
+    assert list(json.loads(path.read_text(encoding="utf-8"))) == ["10:c1"]
+
+
+@pytest.mark.asyncio
+async def test_another_account_can_be_alerted_about_the_same_campaign(tmp_path):
+    twitch = _twitch(_campaign())
+    alerts = CampaignEndingAlerts(twitch, tmp_path)
+    send = AsyncMock(return_value=True)
+    with patch.object(DiscordNotifier, "notify_campaign_ending", send):
+        await alerts.check()
+        twitch._auth_state.user_id = 20
+        await alerts.check()
+        twitch._auth_state.user_id = 10
+        await alerts.check()
+    assert send.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_scheduled_check_is_non_blocking_and_drains_on_account_change(tmp_path):
+    twitch = _twitch(_campaign())
+    twitch.settings.telegram_bot_token = "synthetic"
+    twitch.settings.telegram_chat_id = "1"
+    alerts = CampaignEndingAlerts(twitch, tmp_path)
+    started = asyncio.Event()
+    stopped = asyncio.Event()
+
+    async def slow(*_args):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    fast = AsyncMock(return_value=True)
+    with (
+        patch.object(DiscordNotifier, "notify_campaign_ending", fast),
+        patch.object(TelegramNotifier, "notify_campaign_ending", slow),
+    ):
+        alerts.schedule()
+        alerts.schedule()
+        await asyncio.wait_for(started.wait(), timeout=1)
+        fast.assert_awaited_once()
+        await alerts.stop()
+    assert stopped.is_set()
+    saved = json.loads((tmp_path / CampaignEndingAlerts.FILENAME).read_text(encoding="utf-8"))
+    assert list(saved) == ["10:c1"]
+
+
+@pytest.mark.asyncio
+async def test_a_pause_before_scheduled_delivery_suppresses_alert(tmp_path):
+    twitch = _twitch(_campaign())
+    alerts = CampaignEndingAlerts(twitch, tmp_path)
+    send = AsyncMock(return_value=True)
+    with patch.object(DiscordNotifier, "notify_campaign_ending", send):
+        alerts.schedule()
+        twitch.is_mining_time = lambda: False
+        await alerts._task
+    send.assert_not_awaited()
 
 
 @pytest.mark.asyncio

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import html
 import logging
-from datetime import timezone
+from datetime import UTC
 from typing import TYPE_CHECKING
 
 import aiohttp
@@ -110,7 +110,7 @@ class TelegramNotifier:
             f"⏰ <b>Campaign ending soon!</b>\n"
             f"<b>Campaign:</b> {html.escape(campaign.name)}\n"
             f"<b>Game:</b> {html.escape(campaign.game.name)}\n"
-            f"<b>Ends:</b> {campaign.ends_at.astimezone(timezone.utc):%Y-%m-%d %H:%M} UTC\n"
+            f"<b>Ends:</b> {campaign.ends_at.astimezone(UTC):%Y-%m-%d %H:%M} UTC\n"
             f"<b>Drops left:</b> {len(campaign.mineable_watch_drops)}"
         )
         return await self._send_message(message)

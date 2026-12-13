@@ -231,6 +231,7 @@ class Twitch:
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+            await self._campaign_alerts.stop()
             self._schedule_task = self._watching_task = self._mnt_task = None
             await self.websocket.stop(clear_topics=True)
             await self._stop_channel_tasks()
@@ -289,6 +290,7 @@ class Twitch:
         await self.helper.stop()
         await self.login_browser.stop()
         await self.session_controller.stop()
+        await self._campaign_alerts.stop()
         self.stop_watching()
         if self._watching_task is not None:
             self._watching_task.cancel()
@@ -564,6 +566,7 @@ class Twitch:
             release_task.cancel()
             health_task.cancel()
             await asyncio.gather(release_task, health_task, return_exceptions=True)
+            await self._campaign_alerts.stop()
             await self._stop_mining_schedule()
             self._channel_service.clear_bans()
             self.diagnostics.stop_logs()
@@ -674,11 +677,7 @@ class Twitch:
                     self.settings, self.inventory, self.game_order
                 )
                 logger.info("Wanted games list built")
-                try:
-                    await self._campaign_alerts.check()
-                except Exception as error:
-                    # An optional alert must never interrupt mining.
-                    logger.warning("Campaign ending alert failed: %s", type(error).__name__)
+                self._campaign_alerts.schedule()
 
                 if self.wanted_games:
                     logger.info(

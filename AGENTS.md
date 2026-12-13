@@ -558,20 +558,21 @@ lang/                # Translation JSON files (20 languages)
   providers: `drop_claimed` (default true), `new_release`, `campaign_ending` and
   `mining_problems` (default false). `NotificationTargets.enabled()`
   (`src/services/notification_targets.py`) returns the enabled Telegram/Discord notifiers
-  for an event. `CampaignEndingAlerts` (`src/services/campaign_alert_service.py`) runs at
-  the end of building wanted games in GAMES_UPDATE; failures are logged by class name and
-  never interrupt mining. It alerts once per wanted, active campaign ending within 24
-  hours that the miner can still earn with wanted rewards (`can_earn_within`,
-  `has_wanted_unclaimed_benefits`), sending all due alerts concurrently and persisting
-  alerted IDs with their end time in `campaign_alerts.json` (expired entries pruned;
-  unreadable files ignored). Coverage: `tests/test_campaign_ending_alerts.py`.
+  for an event. `CampaignEndingAlerts` (`src/services/campaign_alert_service.py`) schedules
+  non-blocking delivery after GAMES_UPDATE builds wanted games. Drain it before
+  discarding account state or shutting down. It alerts once per account and wanted,
+  active campaign ending within 24 hours that still offers wanted rewards, keeping
+  each accepted delivery in `campaign_alerts.json` even if another provider is cancelled.
+  Ignore invalid timestamps, prune expired entries and redact failures to class names.
+  Coverage: `tests/test_campaign_ending_alerts.py`.
   `HealthMonitor` (`src/services/health_monitor.py`) is an account-independent task
   started beside `ReleaseService` in `Twitch.run()`. Once a minute, inside mining hours
   only, it alerts once when `_AuthState.logged_in` has been false for 30 minutes or the
-  selected channel (tracked by ID) has had no successful watch
-  (`WatchService.last_watch_success`, or selection time) for 15 minutes. A stall sends a
-  recovery only after a newer successful watch; a login problem only once logged in.
-  Other clears (channel gone, logout, closed hours/pause) reset silently. Messages are
+  selected broadcast has had no successful watch for 15 minutes. Record successful
+  watch transport only while the original channel and broadcast are still current.
+  A stall reports recovery only after a successful watch on the same broadcast; switching
+  channels, going offline, logging out and pausing reset it quietly. Do not use the
+  transport timer as evidence that Twitch credited progress. Messages are
   fixed English text; failures are logged by class name. Coverage:
   `tests/test_health_monitor.py`. Only an
   explicit `drop_claimed: false` suppresses claim alerts; settings problems never block a
