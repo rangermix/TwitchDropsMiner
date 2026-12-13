@@ -35,10 +35,9 @@ services operated for other users are outside its support scope.
 - Optionally [prefer channels you follow](docs/usage.md#prefer-channels-you-follow)
   when otherwise equally ranked channels offer the same drops.
 - Sign in inside the dashboard; TDM saves and renews your session automatically.
-- Review claimed-drop history, export it to CSV, and set up
+- Review [claims recorded by TDM](docs/usage.md#drop-history), export them to CSV, and set up
   [Telegram or Discord alerts](docs/notifications.md) for claims and new versions.
   Discord claim alerts include reward artwork when available.
-  See [drop history recovery](docs/usage.md#drop-history) if the local file is damaged.
 - Manage everything from a web dashboard with optional password protection.
 - Set daily [mining hours](docs/usage.md#mining-hours) in the miner’s local timezone.
 - [Pause mining](docs/usage.md#pause-mining) for 10 minutes, an hour, until tomorrow,
@@ -90,8 +89,8 @@ see [diagnosis data](docs/troubleshooting.md#save-diagnosis-data).
 
 TDM checks active Drop progress about once a minute while successfully watching,
 including when a reward still has substantial watch time remaining.
-It rechecks the current stream during channel refresh and switches to another
-eligible stream when it detects the broadcast has ended.
+When a stream ends, TDM looks for another eligible channel. In
+[Manual Mode](docs/usage.md#channels-and-manual-selection), it tries the selected game first.
 
 ## Quick start
 

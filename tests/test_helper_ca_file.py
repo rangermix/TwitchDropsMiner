@@ -26,10 +26,10 @@ def openssl(*args: str) -> None:
     subprocess.run(["openssl", *args], check=True, capture_output=True)
 
 
-def extensions(directory: Path, name: str, lines: str) -> list[str]:
+def extensions(directory: Path, name: str, lines: str, *, common_name: str = "TDM test") -> list[str]:
     """Config-file extensions work with both OpenSSL and macOS LibreSSL."""
     config = directory / f"{name}.cnf"
-    config.write_text("[req]\ndistinguished_name=dn\nprompt=no\n[dn]\nCN=TDM test\n[ext]\n" + lines)
+    config.write_text(f"[req]\ndistinguished_name=dn\nprompt=no\n[dn]\nCN={common_name}\n[ext]\n" + lines)
     return ["-config", str(config), "-extensions", "ext"]
 
 
@@ -45,8 +45,10 @@ def self_signed(directory: Path, name: str, *, san: str = "IP:127.0.0.1", ca: bo
 def private_ca_chain(directory: Path) -> tuple[Path, Path, Path]:
     """Return a private root CA certificate plus a server certificate it signed."""
     ca, ca_key = directory / "ca.pem", directory / "ca.key"
+    # Distinguish issuer from subject even when OpenSSL omits key identifiers.
     openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(ca_key), "-out", str(ca), "-days", "2",
-            *extensions(directory, "ca", "basicConstraints=critical,CA:TRUE\nkeyUsage=keyCertSign\n"))
+            *extensions(directory, "ca", "basicConstraints=critical,CA:TRUE\nkeyUsage=keyCertSign\n",
+                        common_name="TDM test root"))
     key, request, cert = directory / "server.key", directory / "server.csr", directory / "server.pem"
     server = extensions(directory, "server", "subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n"
                         "basicConstraints=critical,CA:FALSE\n")
@@ -105,6 +107,9 @@ async def test_self_signed_certificate_requires_ca_file(tmp_path):
 async def test_private_ca_trusts_server_certificate_it_signed(tmp_path):
     ca, cert, key = private_ca_chain(tmp_path)
     async with tls_instance(cert, key) as destination:
+        with pytest.raises(SessionError, match="HELPER_NETWORK") as error:
+            await connect(destination)
+        assert error.value.diagnostic.reason == "tls"
         assert (await connect(destination, ca)).expires_at == 1600
 
 
