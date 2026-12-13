@@ -1,23 +1,25 @@
 # Installation
 
-Run TDM on your own computer or home server with Docker. The v2.7.0 image
-includes the dashboard's Twitch login browser, optional desktop-helper access, and
-automatic session renewal.
-No desktop or display is needed on the server. Older images use their release's
-authentication instructions.
+Docker is the only supported way to deploy TDM on your own computer or home server.
+Use the published image or build one from the repository. Running the miner directly
+with Python is for development and testing only.
+
+The v2.8.0 image includes the dashboard's Twitch login browser, optional desktop-helper
+access, and automatic session renewal. No desktop or display is needed on the server.
+For older images, follow their release's authentication instructions.
 
 ## Docker
 
 Pull and start the published image:
 
 ```bash
-docker pull rangermix/twitch-drops-miner:2.7.0
+docker pull rangermix/twitch-drops-miner:2.8.0
 docker run -d \
   --name twitch-drops-miner --init --stop-timeout 30 --shm-size 256m \
   -p 8080:8080 -e TZ=Australia/Sydney \
   -v "${PWD}/data:/app/data" \
   --restart unless-stopped \
-  rangermix/twitch-drops-miner:2.7.0
+  rangermix/twitch-drops-miner:2.8.0
 ```
 
 Open [http://localhost:8080](http://localhost:8080). From another computer on your home
@@ -73,7 +75,7 @@ timezone of your home internet connection before starting:
 ```yaml
 services:
   twitch-drops-miner:
-    image: rangermix/twitch-drops-miner:2.7.0
+    image: rangermix/twitch-drops-miner:2.8.0
     container_name: twitch-drops-miner
     init: true
     stop_grace_period: 30s
@@ -94,7 +96,7 @@ Start it from that folder:
 docker compose pull && docker compose up -d
 ```
 
-This example pins `2.7.0`, like the Docker quick start. Change the image tag to choose
+This example pins `2.8.0`, like the Docker quick start. Change the image tag to choose
 another release, or use `latest` to select the current stable image whenever you
 pull and recreate. The restart policy does not update images automatically.
 
@@ -177,46 +179,21 @@ run the old and new miners against the same data directory at the same time.
 
 For more Compose options, see the [Docker Compose documentation](https://docs.docker.com/compose/intro/compose-application-model/).
 
-## Run from source
+## Move a direct Python installation to Docker
 
-Install Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). The miner host also
-needs a Chromium executable named `chromium` or `chromium-browser` on its `PATH` for
-automatic renewal. Current source builds prefer Firefox 143+ (`firefox` or `firefox-esr`
-on `PATH`) for embedded sign-in. Chromium handles sign-in when a compatible Firefox is unavailable.
-On Linux, also install `xvfb` and `xauth` (for example
-`sudo apt install xvfb xauth` on Debian or Ubuntu) so `xvfb-run` is available. Without
-it the renewal browser runs headless and the miner logs a warning each time it starts;
-Twitch can reject the session it issues, reported as `reason=headless_fallback`. The
-Docker image already includes these tools.
-
-Docker includes the tools needed for new interactive login. The integrated desktop requires a separate
-unprivileged browser user and private miner data/log permissions; the image configures
-these automatically. The [desktop helper](authentication.md#desktop-helper-fallback)
-can handle interactive sign-in on another home computer; the miner still needs Chromium
-for verification and renewal. Embedded-browser source requirements are listed in the
-[login guide](authentication.md#dashboard-access-and-source-installations).
-From the repository root:
-
-```bash
-uv venv env --python 3.12
-source env/bin/activate
-uv sync --active --locked --python 3.12
-python main.py
-```
-
-Create `env/` only on the first setup. Activate it before later Python commands;
-`--active` keeps dependency installation in that environment. Open
-[http://localhost:8080](http://localhost:8080) after starting the miner. The source
-process must stay running for mining and automatic renewal to continue.
-
-If you plan to modify the application, use the development setup in
-[CONTRIBUTING.md](../CONTRIBUTING.md), which includes the additional development tools.
+1. Stop the Python process and make a private backup of its existing `data/` directory.
+2. Follow the [Docker](#docker) or [Compose](#docker-compose) setup. Replace the
+   example's host data path with the absolute path to your existing data directory.
+   If your filesystem cannot enforce private permissions, restore the backup to a
+   Docker named volume and mount it at `/app/data`. Do not run both miners against
+   the same data.
+3. Open the dashboard and check your settings and History. If Twitch asks you to
+   sign in again, follow the [login guide](authentication.md).
 
 ## Persistent data and upgrades
 
 Keep the same data directory when updating or recreating the miner. Docker uses
-`/app/data` inside the container; the examples above mount it from `./data`. A source
-installation uses `data/` in the repository.
+`/app/data` inside the container; the examples above mount it from `./data`.
 
 The directory contains settings, Twitch credentials, local drop history, and optional
 dashboard password state. Keep it private and back it up privately while the miner is
@@ -274,7 +251,7 @@ docker compose pull && docker compose up -d
 
 Compose pulls the selected image and recreates the service when its image or
 configuration changes, preserving its mounts. There is no need to remove the service
-manually. A version tag such as `2.7.0` stays on that release until you change it.
+manually. A version tag such as `2.8.0` stays on that release until you change it.
 
 For the repository's Compose file, run this from your original Git clone on the
 branch you intend to update:
@@ -290,13 +267,5 @@ chosen source revision first and retain the same data/log paths before rebuildin
 
 Keep the same project, mounts, and environment configuration. Do not use
 `docker compose down -v` during an update; it can delete Compose-managed data volumes.
-
-### Source installation
-
-Stop the miner, update the checkout, activate `env/`, run
-`uv sync --active --locked --python 3.12`, and start it again.
-
-Keep the same private `data` directory. If you need to sign in again, follow the
-[login instructions for source installations](authentication.md#dashboard-access-and-source-installations).
 
 [All guides](README.md) · [Next: Twitch login](authentication.md)
