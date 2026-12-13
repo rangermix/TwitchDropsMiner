@@ -5,10 +5,10 @@ from __future__ import annotations
 import logging
 import re
 from typing import TYPE_CHECKING
-from urllib.parse import urlsplit
 
 import aiohttp
 
+from src.models.benefit import Benefit
 from src.version import __version__
 
 
@@ -81,19 +81,8 @@ class DiscordNotifier:
     def reward_image(drop: BaseDrop) -> str | None:
         """Select public Twitch artwork; never forward credentials or signed URLs."""
         for benefit in drop.benefits:
-            value = getattr(benefit, "image_url", None)
-            if not isinstance(value, str) or len(value) > 2048 or any(
-                ord(char) < 33 or 127 <= ord(char) <= 159 for char in value
-            ):
-                continue
-            try:
-                url = urlsplit(value)
-                if (url.scheme == "https" and url.hostname == "static-cdn.jtvnw.net"
-                        and url.port in (None, 443) and not url.username and not url.password
-                        and not url.query and not url.fragment and url.path.startswith("/")):
-                    return value
-            except ValueError:
-                continue
+            if image := Benefit.public_image_url(getattr(benefit, "image_url", None)):
+                return image
         return None
 
     async def notify_drop_claimed(self, drop: BaseDrop) -> bool:

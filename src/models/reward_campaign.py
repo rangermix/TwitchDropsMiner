@@ -11,6 +11,7 @@ from dateutil.parser import isoparse
 
 from src.config.constants import MAX_EXTRA_MINUTES, UNCREDITED_RETRY
 from src.exceptions import ExitRequest, LoginException, RequestException, RequestInvalid
+from src.models.benefit import Benefit
 from src.models.campaign import DropsCampaign
 from src.models.drop import TimedDrop
 
@@ -229,6 +230,14 @@ class RewardCampaign(DropsCampaign):
         return count if count <= intervals + bool(remainder) else None
 
     @staticmethod
+    def reward_image(reward: JsonType, campaign: JsonType) -> str | None:
+        """Prefer the reward thumbnail, then its banner, then the campaign image."""
+        for image in (reward.get("thumbnailImage"), reward.get("bannerImage"), campaign.get("image")):
+            if isinstance(image, dict) and (url := Benefit.public_image_url(image.get("image1xURL"))):
+                return url
+        return None
+
+    @staticmethod
     def _valid_lists(group: JsonType) -> bool:
         """Whether the group has what Game and the drop build read from it.
 
@@ -378,9 +387,7 @@ class RewardCampaign(DropsCampaign):
                                     "distributionType": (
                                         "BADGE" if reward["id"] in (badge_rewards or ()) else None
                                     ),
-                                    "imageAssetURL": (reward.get("thumbnailImage") or {}).get(
-                                        "image1xURL"
-                                    ),
+                                    "imageAssetURL": cls.reward_image(reward, data),
                                 }
                             }
                             for reward in group["rewards"]
