@@ -64,6 +64,7 @@ class WebGUIManager:
             self._broadcaster, twitch.settings, self.output, on_change=on_settings_change,
             # A changed saved Mining list becomes the new default order.
             on_games_change=lambda: self._twitch.clear_game_order(),
+            on_auto_claim_change=self._refresh_claim_policy_while_paused,
         )
 
         # Selected channel tracking (set by web client)
@@ -72,6 +73,11 @@ class WebGUIManager:
 
         # Start message
         logger.info("Web GUI Manager initialized")
+
+    def _refresh_claim_policy_while_paused(self) -> None:
+        if not self._twitch.is_mining_time():
+            self.inv.refresh_campaigns(self._twitch.inventory)
+            self.broadcast_wanted_items()
 
     def notify_session_change(self) -> None:
         status = {**self._twitch.session_controller.status(),

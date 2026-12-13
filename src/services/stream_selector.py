@@ -1,5 +1,6 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime
 
+from src.config.constants import MINING_LOOKAHEAD
 from src.config.reward_priority import RewardPriority
 from src.config.settings import Settings
 from src.models.campaign import DropsCampaign
@@ -23,6 +24,8 @@ class StreamSelector:
                 or drop.ends_at <= now
                 or not drop.is_mineable
                 or drop.awaiting_account_link
+                or drop.claim_held is True
+                or drop.waiting_for_claim is True
             ):
                 continue
 
@@ -111,8 +114,8 @@ class StreamSelector:
         queued_ids: set[int] = set()
         games_to_watch = settings.games_to_watch
         mining_benefits = settings.mining_benefits
-        now = datetime.now(timezone.utc)
-        next_hour = now + timedelta(hours=1)
+        now = datetime.now(UTC)
+        next_hour = now + MINING_LOOKAHEAD
 
         for game_name in games_to_watch:
             wanted_campaigns = []

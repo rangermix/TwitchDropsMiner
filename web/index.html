@@ -308,11 +308,18 @@
                                 title="Test proxy connection">Verify</button>
                         </label>
                         <small class="help-text-inline" style="margin-top: 5px;">Leave empty to disable. Supports
-                            HTTP/HTTPS/SOCKS.</small>
+                            HTTP, HTTPS and SOCKS5 proxies (SOCKS5 without a user name or password).</small>
                         <div id="proxy-verify-result" class="verify-result" style="display: none;"></div>
                     </section>
                 </div>
                 <div id="settings-panel-mining" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-mining" hidden>
+                    <section class="settings-section">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="auto-claim-global" aria-describedby="auto-claim-global-help" checked disabled />
+                            <span id="auto-claim-global-label">Automatically claim rewards</span>
+                        </label>
+                        <p id="auto-claim-global-help" class="help-text">When off, earned rewards can be claimed manually on Twitch. Game and campaign overrides still apply.</p>
+                    </section>
                     <section class="settings-section" id="reward-priority-section">
                         <h2 id="reward-priority-title"></h2>
                         <p id="reward-priority-help" class="help-text"></p>
