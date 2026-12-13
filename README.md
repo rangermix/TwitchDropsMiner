@@ -30,7 +30,8 @@ services operated for other users are outside its support scope.
 - In source builds with this feature, keep the default automatic claiming or
   [choose when to claim drops yourself](docs/usage.md#choose-when-to-claim-drops).
 - Starting in v2.7.0, track [watch-based Open Reward Campaigns](docs/troubleshooting.md#no-campaigns-or-no-progress)
-  and see how many times you have earned a repeat reward.
+  and see how many times you have earned a repeat reward. Builds with artwork fallback
+  show a reward banner or campaign image when the thumbnail is missing.
 - Skip channels while Twitch reports an active ban, including temporary bans.
 - Optionally [prefer channels you follow](docs/usage.md#prefer-channels-you-follow)
   when otherwise equally ranked channels offer the same drops.

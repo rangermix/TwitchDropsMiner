@@ -11,6 +11,7 @@ from dateutil.parser import isoparse
 
 from src.config.constants import MAX_EXTRA_MINUTES, UNCREDITED_RETRY
 from src.exceptions import ExitRequest, LoginException, RequestException, RequestInvalid
+from src.models.benefit import Benefit
 from src.models.campaign import DropsCampaign
 from src.models.drop import TimedDrop
 
@@ -26,18 +27,6 @@ logger = logging.getLogger("TwitchDrops")
 NO_READING: tuple[object, ...] = (None, None, None, None)
 # GraphQL Int fields (watch goals and grant counts) are signed 32-bit values.
 MAX_GQL_INT = 2**31 - 1
-
-
-def _reward_image(reward: JsonType, campaign: JsonType) -> str | None:
-    """First usable artwork: reward thumbnail, reward banner, then the campaign image.
-
-    Some rewards (GTA DVD Chest) have no thumbnail. Malformed fallbacks are ignored.
-    """
-    for image in (reward.get("thumbnailImage"), reward.get("bannerImage"), campaign.get("image")):
-        url = image.get("image1xURL") if isinstance(image, dict) else None
-        if isinstance(url, str) and url.strip():
-            return url
-    return None
 
 
 def _reward_timestamp(value: object, *, assume_utc: bool = False) -> datetime | None:
@@ -241,6 +230,14 @@ class RewardCampaign(DropsCampaign):
         return count if count <= intervals + bool(remainder) else None
 
     @staticmethod
+    def reward_image(reward: JsonType, campaign: JsonType) -> str | None:
+        """Prefer the reward thumbnail, then its banner, then the campaign image."""
+        for image in (reward.get("thumbnailImage"), reward.get("bannerImage"), campaign.get("image")):
+            if isinstance(image, dict) and (url := Benefit.public_image_url(image.get("image1xURL"))):
+                return url
+        return None
+
+    @staticmethod
     def _valid_lists(group: JsonType) -> bool:
         """Whether the group has what Game and the drop build read from it.
 
@@ -390,7 +387,7 @@ class RewardCampaign(DropsCampaign):
                                     "distributionType": (
                                         "BADGE" if reward["id"] in (badge_rewards or ()) else None
                                     ),
-                                    "imageAssetURL": _reward_image(reward, data),
+                                    "imageAssetURL": cls.reward_image(reward, data),
                                 }
                             }
                             for reward in group["rewards"]

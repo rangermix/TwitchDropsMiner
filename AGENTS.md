@@ -997,10 +997,13 @@ Persisted operations are defined in `src/config/operations.py` as `GQL_OPERATION
 - **AvailableDrops** - Check which campaigns a channel qualifies for (badge validation)
 - **NotificationsDelete** - Delete Twitch notifications
 
-Open Reward Campaigns use four raw `GQLRawQuery` operations, `REWARD_CAMPAIGNS_QUERY`,
-`REWARD_PROGRESS_QUERY`, `REWARD_HINTS_QUERY` (optional window and badge hints) and
-`REWARD_COMPLETED_QUERY` (optional completed list); the two optional ones run concurrently,
-each with its own 5 s timeout. They have no persisted hashes.
+Open Reward Campaigns use five raw `GQLRawQuery` operations, `REWARD_CAMPAIGNS_QUERY`,
+`REWARD_PROGRESS_QUERY`, `REWARD_HINTS_QUERY` (optional window and badge hints),
+`REWARD_COMPLETED_QUERY` (optional completed list) and `REWARD_ARTWORK_QUERY` (only for
+missing artwork). Run the optional queries concurrently with individual 5 s timeouts.
+Keep artwork separate from progress and catalog reads. Match by campaign, group and
+reward ID; prefer public Twitch CDN thumbnails, then banners, then campaign images.
+Artwork failures must not remove campaigns. These operations have no persisted hashes.
 
 ### Channel Selection Priority
 

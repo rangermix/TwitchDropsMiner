@@ -24,17 +24,29 @@ query FollowedLiveChannels {
 }
 """
 
-# Open Reward Campaigns have no persisted hashes; the four queries below are plain inline queries.
+# Open Reward Campaigns have no persisted hashes; the queries below are plain inline queries.
 REWARD_CAMPAIGNS_QUERY = """
 query RewardCampaigns {
     rewardCampaignsAvailableToUser {
         id name status startsAt endsAt isSitewide
-        image { image1xURL }
         rewardGroups {
             id
             unlockRequirements { minuteWatchedGoal subsGoal }
             categories { id displayName slug boxArtURL }
-            rewards { id name thumbnailImage { image1xURL } bannerImage { image1xURL } }
+            rewards { id name thumbnailImage { image1xURL } }
+        }
+    }
+}
+"""
+
+# Keep optional artwork out of the catalog: an unsupported field must not hide rewards.
+REWARD_ARTWORK_QUERY = """
+query RewardCampaignArtwork {
+    rewardCampaignsAvailableToUser {
+        id image { image1xURL }
+        rewardGroups {
+            id
+            rewards { id bannerImage { image1xURL } }
         }
     }
 }
