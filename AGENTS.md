@@ -53,7 +53,9 @@ It is the repository's contribution policy, not optional background reading.
   request to unresolved gaps, avoid duplicating unanswered requests, and distinguish
   feature requests, retired version-specific paths, and confirmed recoveries from
   current defects. Never request credentials, authentication files, whole data
-  directories, or unredacted network captures. Preserve the home-hosting support scope.
+  directories, or unredacted network captures. For deployment bugs, ask for a
+  reproduction in the supported Docker setup if the report only covers a direct
+  Python run. Preserve the home-hosting support scope.
 
 1. **Testing**:
    - Always add unit tests for backend changes.
@@ -99,7 +101,7 @@ Twitch Drops Miner is a Python application that automatically mines timed Twitch
 - Async/await architecture with asyncio
 - Session persistence via cookies
 - No stream video/audio download (bandwidth-efficient)
-- Docker-ready for easy deployment
+- Docker is the only supported miner deployment
 
 ## Architecture
 
@@ -428,7 +430,8 @@ lang/                # Translation JSON files (20 languages)
   Regressions: `test_rejected_update_writes_prints_and_saves_nothing` and
   `test_failed_save_restores_every_field_and_defers_effects`.
 - Persist `mining_opt_ins_revision` atomically with the account-link override and
-  followed-channel option. Return both flags and the revision together. The dashboard
+  followed-channel and small-streamer options. Return all three flags and the revision
+  together. The dashboard
   accepts complete non-stale snapshots so late POST or socket updates cannot revert
   another tab's setting. Regressions live in `test_followed_channels*.py`.
 - `prefer_followed_channels` defaults false and accepts only booleans,
@@ -1017,10 +1020,13 @@ Persisted operations are defined in `src/config/operations.py` as `GQL_OPERATION
 - **AvailableDrops** - Check which campaigns a channel qualifies for (badge validation)
 - **NotificationsDelete** - Delete Twitch notifications
 
-Open Reward Campaigns use four raw `GQLRawQuery` operations, `REWARD_CAMPAIGNS_QUERY`,
-`REWARD_PROGRESS_QUERY`, `REWARD_HINTS_QUERY` (optional window and badge hints) and
-`REWARD_COMPLETED_QUERY` (optional completed list); the two optional ones run concurrently,
-each with its own 5 s timeout. They have no persisted hashes.
+Open Reward Campaigns use five raw `GQLRawQuery` operations, `REWARD_CAMPAIGNS_QUERY`,
+`REWARD_PROGRESS_QUERY`, `REWARD_HINTS_QUERY` (optional window and badge hints),
+`REWARD_COMPLETED_QUERY` (optional completed list) and `REWARD_ARTWORK_QUERY` (only for
+missing artwork). Run the optional queries concurrently with individual 5 s timeouts.
+Keep artwork separate from progress and catalog reads. Match by campaign, group and
+reward ID; prefer public Twitch CDN thumbnails, then banners, then campaign images.
+Artwork failures must not remove campaigns. These operations have no persisted hashes.
 
 ### Channel Selection Priority
 
@@ -1029,8 +1035,16 @@ each with its own 5 s timeout. They have no persisted hashes.
 3. Game priority order (from settings)
 4. More wanted campaigns progressable on the channel, at equal priority and ACL status
    (`ChannelService.get_selection_priority()`, also used by `should_switch()`)
-5. Viewer count (descending)
+5. Viewer count (descending; ascending with `prefer_small_streamers`)
 6. Maximum 199 channels tracked simultaneously
+
+`prefer_small_streamers` (default false, StrictBool) flips only the viewer tie-break,
+using current counts at discovery and automatic replacement. Keep offline channels
+last among equally ranked channels. Preserve the followed-channel tie-break and do not
+switch away from an eligible channel based only on viewer counts. Reserve one tracking
+slot for the eligible watched stream without promoting it in selection order. A tracked
+channel event must not preempt an already-queued opt-in automatic selection. Coverage:
+`tests/test_prefer_small_streamers.py`.
 
 ### Maintenance Task
 
@@ -1122,7 +1136,7 @@ source env/bin/activate
 ### Running the Application
 
 ```bash
-# Run from source (remember to activate venv first!)
+# Run locally for development only (activate venv first!)
 source env/bin/activate && python main.py
 
 # With verbose logging (stackable: -vv, -vvv)
@@ -1230,9 +1244,11 @@ protocol rejection; preserve rejection and target-cleanup assertions.
 - `.github/workflows/contributors.yml` credits the human author of each pull request
   merged into `main`, including linked pull request numbers in the alphabetically sorted
   Contributors table in `README.md`.
-- The contributor workflow runs with write access through `pull_request_target`. It must
-  only check out and execute trusted code from the default branch; never fetch or run
-  pull request head code in that workflow.
+- The contributor workflow runs after pushes to canonical `main` and can be run
+  manually on `main`. Only its guarded job can write contents; it checks out trusted
+  `main` and queries GitHub's paginated merge metadata for the author, never fetching
+  or executing pull request heads. Reconcile missing entries idempotently; preserve
+  credits from before the replay cutoff. Push normally; never force-push.
 - Keep the contributor table header and the `<!-- contributors:start -->` and
   `<!-- contributors:end -->` markers in `README.md`; the updater fails closed if the
   table header or either marker is missing, duplicated, or malformed.
@@ -1376,11 +1392,12 @@ The application uses a web-based interface accessible via browser:
 ## Project Scope
 
 This is a hobby project for personal use on the user's own hardware and home network.
-Support is limited to that setup and is provided on a best-effort basis. VPS, cloud,
-other third-party hosting environments, and services operated for other users are
-outside the support scope. Remote dashboard access and Docker support do not expand
-that deployment scope. Keep the README disclaimer and contribution guidance consistent
-with this policy when reviewing proposals or documenting deployment options.
+Best-effort support is limited to Docker deployments, whether using the published
+image or a locally built Docker image. Running the miner directly with Python is for
+development and testing only. VPS, cloud, other third-party hosting environments,
+and services operated for other users are outside the support scope. Remote dashboard
+access and the separate desktop sign-in helper do not expand that deployment scope.
+Keep the README, public guides, and contribution guidance consistent with this policy.
 
 **Supported:**
 
@@ -1391,6 +1408,7 @@ with this policy when reviewing proposals or documenting deployment options.
 
 **NOT supported:**
 
+- Direct Python deployment of the miner
 - Multi-account support
 - Channel points mining
 - Desktop GUI
