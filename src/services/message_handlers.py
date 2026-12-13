@@ -208,6 +208,8 @@ class MessageHandlerService:
                 )
                 return
 
+            if watching_channel is not None:
+                self._twitch._watch_service.stall.websocket(watching_channel, drop, None)
             claim_id = message["data"]["drop_instance_id"]
             if not drop.is_claimed and (drop.claim_requires_account_link or not drop.auto_claim_enabled):
                 drop.defer_claim(claim_id)
@@ -263,9 +265,11 @@ class MessageHandlerService:
 
         logger.log(CALL, f"Drop update from websocket: {drop_text}")
 
-        if drop is not None and drop.can_earn(self._twitch.watching_channel.get_with_default(None)):
-            # the received payload is for the drop we expected
-            drop.update_minutes(message["data"]["current_progress_min"])
+        if drop is not None and drop.can_earn(watching_channel):
+            minutes = message["data"]["current_progress_min"]
+            if watching_channel is not None:
+                self._twitch._watch_service.stall.websocket(watching_channel, drop, minutes)
+            drop.update_minutes(minutes)
 
     @task_wrapper
     async def process_notifications(self, user_id: int, message: JsonType) -> None:
