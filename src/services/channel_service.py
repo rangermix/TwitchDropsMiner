@@ -160,7 +160,7 @@ class ChannelService:
                 continue
             by_drops: dict[frozenset[tuple[str, str]], list[int]] = defaultdict(list)
             for index in indices:
-                if drops := self._mineable_drops(channels[index]):
+                if drops := self.mineable_drops(channels[index]):
                     by_drops[drops].append(index)
             for matching in by_drops.values():
                 ranked = sorted(
@@ -175,10 +175,11 @@ class ChannelService:
         if (not self._follow_tie_break() or candidate.id not in self._followed_ids
                 or current.id in self._followed_ids):
             return False
-        drops = self._mineable_drops(candidate)
-        return bool(drops) and drops == self._mineable_drops(current)
+        drops = self.mineable_drops(candidate)
+        return bool(drops) and drops == self.mineable_drops(current)
 
-    def _mineable_drops(self, channel: Channel) -> frozenset[tuple[str, str]]:
+    def mineable_drops(self, channel: Channel) -> frozenset[tuple[str, str]]:
+        """Identify the exact drops a channel offers for ranking and stall recovery."""
         return frozenset(
             (campaign.id, drop.id)
             for campaign in self._twitch.inventory

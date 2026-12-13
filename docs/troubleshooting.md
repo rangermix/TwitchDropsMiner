@@ -226,6 +226,25 @@ preserves confirmed bans when a subsequent check fails, until expiry or a confir
 no-ban response. This does not override campaign eligibility or establish that Twitch
 will award progress.
 
+### Unchanged drop progress
+
+In Docker images built from current source, TDM can try another channel when Twitch
+keeps reporting the same watched minutes for a regular drop. The ten minutes start
+at the first valid reading on that broadcast. A change in minutes, a missing reading
+or a failed watch restarts the timer. Local estimates do not count.
+
+TDM only switches automatically if another live channel can progress the same drop
+and the other drops available on the current channel. Otherwise it stays put. It
+does not override a channel you picked or Manual Mode. To avoid switching straight
+back, TDM normally waits 30 minutes before retrying that broadcast for the same drop.
+This does not prevent offline failover or switching back for a newly available drop.
+If three watch attempts in a row fail on the replacement during that time, TDM can
+return early to the original broadcast if it is still eligible.
+
+This is separate from the pause after repeated estimates and the rules for Open
+Reward Campaigns. A flat reading does not prove a channel is at fault, and switching
+cannot guarantee credit.
+
 ## The dashboard shows `invalid_host`
 
 The browser address uses a host name the dashboard does not trust. Use the miner's

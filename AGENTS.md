@@ -914,6 +914,16 @@ progress to an ignored drop while the miner intentionally targets another reward
   covers positive remaining time, exact query cadence, failed watches and stale streams.
 - Twitch reports authoritative progress through User.Drops websocket events and GraphQL
   Inventory/CurrentDrop. Distinguish those readings from dashboard estimates and mocks.
+- `DropStall` uses accepted CurrentDrop polls, not another timer or request. Require ten
+  continuous minutes of unchanged real minutes for the same regular drop and broadcast.
+  Failed watches, missing/stale readings, progress changes (including websocket
+  corrections) and long gaps break the series. Preserve explicit picks, manual mode and
+  pending state changes. Rank eligible alternatives normally and retain every concurrent
+  mineable drop. A 30-minute return delay is local to that drop and broadcast; it must
+  never block offline failover, a new opportunity, or a user selection. Three consecutive
+  failed watches on the trial broadcast release the delay and allow one guarded return
+  to the original broadcast. Keep this out of the estimate limit, reward ledger and
+  watch-health alerts. See `tests/test_stall_switch.py`.
 - `DropsCampaign.progress_revision` advances on every `TimedDrop.update_minutes()`
   observation, including unchanged values, and before awaiting notification work on a
   successful claim transition. Sibling progress shares this revision. CurrentDrop polling
