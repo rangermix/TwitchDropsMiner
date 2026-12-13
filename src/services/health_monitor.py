@@ -58,26 +58,31 @@ class HealthMonitor:
         self._watched: tuple[int, int, int] | None = None
         self._watched_since = 0.0
 
-    def _notifiers(self) -> list[TelegramNotifier | DiscordNotifier]:
+    def _notifiers(self) -> dict[str, TelegramNotifier | DiscordNotifier]:
         return NotificationTargets.enabled(self._twitch, "mining_problems")
 
-    def _watch_status(self, now: float) -> tuple[bool, bool]:
-        """Return (stalled, resumed) for the same watchable broadcast only."""
+    def _watch_key(self) -> tuple[int, int, int] | None:
         twitch = self._twitch
         watched = twitch.watching_channel.get_with_default(None)
         stream = watched._stream if watched is not None and not watched.banned else None
-        watch = twitch._watch_service
-        key = (
-            (watched.id, stream.broadcast_id, watch.watch_epoch)
+        return (
+            (watched.id, stream.broadcast_id, twitch._watch_service.watch_epoch)
             if watched is not None and stream is not None and twitch._auth_state.logged_in else None
         )
+
+    def _last_success(self, key: tuple[int, int, int]) -> float | None:
+        success = self._twitch._watch_service.last_watch_success
+        return success[2] if success is not None and success[:2] == key[:2] else None
+
+    def _watch_status(self, now: float) -> tuple[bool, bool]:
+        """Return (stalled, resumed) for the same watchable broadcast only."""
+        key = self._watch_key()
         if key != self._watched:
             self._watched, self._watched_since = key, now
             self._problems["stalled"] = _Problem()
-        success = watch.last_watch_success
         if key is None:
             return False, False
-        last_success = success[2] if success is not None and success[:2] == key[:2] else None
+        last_success = self._last_success(key)
         started = self._problems["stalled"].started
         return (
             now - max(self._watched_since, last_success or 0.0) >= self.STALL_DELAY,
@@ -85,12 +90,31 @@ class HealthMonitor:
         )
 
     async def _send(self, name: str, resolved: bool) -> bool:
-        notifiers = self._notifiers()
-        if not notifiers:
-            return False
         message = self.MESSAGES[name][resolved]
+
+        async def send(provider: str) -> bool:
+            twitch = self._twitch
+            if twitch._changing_auth or not twitch.is_mining_time():
+                return False
+            if name == "login":
+                if twitch._auth_state.logged_in != resolved:
+                    return False
+            else:
+                key = self._watch_key()
+                if key is None or key != self._watched:
+                    return False
+                started = self._problems[name].started
+                success = self._last_success(key)
+                resumed = started is not None and success is not None and success > started
+                if resumed != resolved:
+                    return False
+            notifier = self._notifiers().get(provider)
+            if notifier is None:
+                return False
+            return await notifier.notify_health(message, resolved=resolved)
+
         results = await asyncio.gather(
-            *(notifier.notify_health(message, resolved=resolved) for notifier in notifiers),
+            *(send(provider) for provider in self._notifiers()),
             return_exceptions=True,
         )
         return any(result is True for result in results)

@@ -137,7 +137,7 @@ class DiscordNotifier:
             logger.warning("Failed to send Discord notification")
             return False
 
-    async def notify_campaign_ending(self, campaign: DropsCampaign) -> bool:
+    async def notify_campaign_ending(self, campaign: DropsCampaign, *, drops_left: int) -> bool:
         """Send an embed notification that a wanted campaign with unclaimed drops ends soon."""
         if not self.enabled:
             return False
@@ -150,7 +150,7 @@ class DiscordNotifier:
                 {"name": "Campaign", "value": campaign.name, "inline": True},
                 {"name": "Game", "value": campaign.game.name, "inline": True},
                 {"name": "Ends", "value": f"{ends_at:%Y-%m-%d %H:%M} UTC", "inline": True},
-                {"name": "Drops left", "value": str(len(campaign.mineable_watch_drops)), "inline": True},
+                {"name": "Drops left", "value": str(drops_left), "inline": True},
             ],
             "footer": {"text": "TwitchDropsMiner Bot"},
         }

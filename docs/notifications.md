@@ -22,8 +22,9 @@ Event choices are available in v2.6.0 and later.
   and is not yet in a released version. When on, TDM checks after it rebuilds the
   wanted games list, including after an inventory refresh, and sends one alert per
   Twitch account and campaign of a game in your
-  mining queue that ends within 24 hours and still has drops TDM would mine. Alerted
-  campaigns are remembered in `data/campaign_alerts.json` so a restart does not repeat
+  mining queue that ends within 24 hours and still has drops TDM would mine. Drop
+  counts match the wanted queue, including sequential drops that are still pending.
+  Alerted campaigns are remembered in `data/campaign_alerts.json` so a restart does not repeat
   them. A campaign counts as alerted once any configured provider accepts the alert; if
   every provider fails, TDM retries the next time it rebuilds the list.
 - **Problems** is off by default and is not yet in a released version. During mining

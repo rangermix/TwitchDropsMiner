@@ -102,7 +102,7 @@ class TelegramNotifier:
             logger.warning(f"Failed to send Telegram progress notification: {type(e).__name__}")
             return False
 
-    async def notify_campaign_ending(self, campaign: DropsCampaign) -> bool:
+    async def notify_campaign_ending(self, campaign: DropsCampaign, *, drops_left: int) -> bool:
         """Send a notification that a wanted campaign with unclaimed drops ends soon."""
         if not self.enabled:
             return False
@@ -111,7 +111,7 @@ class TelegramNotifier:
             f"<b>Campaign:</b> {html.escape(campaign.name)}\n"
             f"<b>Game:</b> {html.escape(campaign.game.name)}\n"
             f"<b>Ends:</b> {campaign.ends_at.astimezone(UTC):%Y-%m-%d %H:%M} UTC\n"
-            f"<b>Drops left:</b> {len(campaign.mineable_watch_drops)}"
+            f"<b>Drops left:</b> {drops_left}"
         )
         return await self._send_message(message)
 
@@ -178,13 +178,10 @@ class TelegramNotifier:
                             self.diagnostics.record_http("POST", url, response.status)
                     logger.debug("Telegram notification sent successfully")
                     return True
-                else:
-                    error_text = await response.text()
-                    if self.diagnostics is not None:
-                        self.diagnostics.record_http("POST", url, response.status,
-                                                     body=error_text[:self.diagnostics.MAX_BODY_BYTES + 1].encode("utf-8"))
-                    logger.warning(f"Telegram API error {response.status}: {error_text}")
-                    return False
+                if self.diagnostics is not None:
+                    self.diagnostics.record_http("POST", url, response.status)
+                logger.warning("Telegram API error %d", response.status)
+                return False
         except TimeoutError:
             if self.diagnostics is not None:
                 self.diagnostics.record("telegram", outcome="timeout")

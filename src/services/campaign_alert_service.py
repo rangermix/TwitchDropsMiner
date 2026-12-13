@@ -11,7 +11,9 @@ from typing import TYPE_CHECKING
 
 from dateutil.parser import isoparse
 
+from src.config.constants import MINING_LOOKAHEAD
 from src.services.notification_targets import NotificationTargets
+from src.services.stream_selector import StreamSelector
 from src.utils import json_save
 
 
@@ -73,7 +75,7 @@ class CampaignEndingAlerts:
         except OSError as error:
             logger.warning("Failed to save campaign alert history: %s", type(error).__name__)
 
-    def _notifiers(self) -> list[TelegramNotifier | DiscordNotifier]:
+    def _notifiers(self) -> dict[str, TelegramNotifier | DiscordNotifier]:
         return NotificationTargets.enabled(self._twitch, "campaign_ending")
 
     def schedule(self) -> None:
@@ -100,27 +102,31 @@ class CampaignEndingAlerts:
     def _key(self, campaign_id: str) -> str:
         return f"{self._twitch._auth_state.user_id}:{campaign_id}"
 
-    def due(self, now: datetime | None = None) -> list[DropsCampaign]:
-        """Return wanted, still-mineable campaigns ending within the window and not yet alerted."""
+    def due(self, now: datetime | None = None) -> list[tuple[DropsCampaign, int]]:
+        """Return unannounced active campaigns and their wanted queue drop counts."""
         now = now or datetime.now(UTC)
         wanted = set(self._twitch.wanted_games)
         benefits = self._twitch.settings.mining_benefits
-        return [
-            campaign
-            for campaign in self._twitch.inventory
-            if campaign.game in wanted
-            and campaign.active
-            and campaign.ends_at <= now + self.WINDOW
-            and self._key(campaign.id) not in self._alerted
-            # The same guards the miner uses: eligible, earnable and with wanted rewards left.
-            and campaign.can_earn_within(now)
-            and campaign.has_wanted_unclaimed_benefits(benefits)
-        ]
+        due: list[tuple[DropsCampaign, int]] = []
+        for campaign in self._twitch.inventory:
+            if (
+                campaign.game not in wanted
+                or not campaign.active
+                or campaign.ends_at > now + self.WINDOW
+                or self._key(campaign.id) in self._alerted
+                or not campaign.can_earn_within(now + MINING_LOOKAHEAD)
+            ):
+                continue
+            count = sum(1 for _ in StreamSelector.iter_wanted_drop_benefits(campaign, benefits, now))
+            if count:
+                due.append((campaign, count))
+        return due
 
     async def check(self) -> None:
         """Alert about due campaigns; delivery failures are retried on the next check."""
         notifiers = self._notifiers()
-        if not notifiers or not self._twitch.is_mining_time() or not self._twitch._auth_state.logged_in:
+        twitch = self._twitch
+        if not notifiers or twitch._changing_auth or not twitch.is_mining_time() or not twitch._auth_state.logged_in:
             return
         now = datetime.now(UTC)
         expired = [cid for cid, ends_at in self._alerted.items() if ends_at <= now]
@@ -128,16 +134,23 @@ class CampaignEndingAlerts:
             del self._alerted[campaign_id]
         changed = bool(expired)
         due = self.due(now)
-        async def send(notifier: TelegramNotifier | DiscordNotifier, campaign: DropsCampaign) -> None:
+        user_id = twitch._auth_state.user_id
+
+        async def send(provider: str, campaign: DropsCampaign, count: int) -> None:
             nonlocal changed
             if (
-                not self._twitch.is_mining_time()
-                or self._twitch.settings.notification_events.get("campaign_ending") is not True
+                twitch._changing_auth
+                or not twitch.is_mining_time()
+                or not twitch._auth_state.logged_in
+                or twitch._auth_state.user_id != user_id
             ):
+                return
+            notifier = self._notifiers().get(provider)
+            if notifier is None:
                 return
             key = self._key(campaign.id)
             try:
-                accepted = await notifier.notify_campaign_ending(campaign)
+                accepted = await notifier.notify_campaign_ending(campaign, drops_left=count)
             except Exception as error:
                 logger.warning("Campaign ending alert delivery failed: %s", type(error).__name__)
                 return
@@ -148,7 +161,7 @@ class CampaignEndingAlerts:
         try:
             # Each accepted send is remembered even if account replacement cancels
             # another provider before it finishes.
-            await asyncio.gather(*(send(notifier, campaign) for campaign in due for notifier in notifiers))
+            await asyncio.gather(*(send(provider, campaign, count) for campaign, count in due for provider in notifiers))
         finally:
             if changed:
                 self._save()

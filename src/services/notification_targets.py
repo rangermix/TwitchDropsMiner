@@ -16,15 +16,15 @@ class NotificationTargets:
     """Build the configured Telegram/Discord notifiers for an event the user turned on."""
 
     @staticmethod
-    def enabled(twitch: Twitch, event: str) -> list[TelegramNotifier | DiscordNotifier]:
+    def enabled(twitch: Twitch, event: str) -> dict[str, TelegramNotifier | DiscordNotifier]:
         settings = twitch.settings
         if settings.notification_events.get(event) is not True:
-            return []
+            return {}
         diagnostics = getattr(twitch, "diagnostics", None)
-        notifiers: list[TelegramNotifier | DiscordNotifier] = [
-            TelegramNotifier(
+        notifiers: dict[str, TelegramNotifier | DiscordNotifier] = {
+            "telegram": TelegramNotifier(
                 settings.telegram_bot_token, settings.telegram_chat_id, diagnostics=diagnostics
             ),
-            DiscordNotifier(settings.discord_webhook_url, diagnostics=diagnostics),
-        ]
-        return [notifier for notifier in notifiers if notifier.enabled]
+            "discord": DiscordNotifier(settings.discord_webhook_url, diagnostics=diagnostics),
+        }
+        return {provider: notifier for provider, notifier in notifiers.items() if notifier.enabled}

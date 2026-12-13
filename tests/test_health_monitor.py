@@ -1,5 +1,6 @@
 """Optional alerts when the miner needs a Twitch login or stops mining."""
 
+import asyncio
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -186,6 +187,24 @@ async def test_returning_to_same_broadcast_restarts_timer(sent):
     sent.assert_not_awaited()
     await monitor.check(2 * STALL)
     sent.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("edit", ["remove_webhook", "login_restored", "pause", "account_change"])
+async def test_queued_login_notice_checks_fresh_settings_and_condition(sent, edit):
+    twitch = _twitch(logged_in=False)
+    monitor = HealthMonitor(twitch)
+    await monitor.check(0)
+    changes = {
+        "remove_webhook": (twitch.settings, "discord_webhook_url", ""),
+        "login_restored": (twitch._auth_state, "logged_in", True),
+        "pause": (twitch, "is_mining_time", lambda: False),
+        "account_change": (twitch, "_changing_auth", True),
+    }
+    pending = asyncio.create_task(monitor.check(LOGIN))
+    asyncio.get_running_loop().call_soon(setattr, *changes[edit])
+    await pending
+    sent.assert_not_awaited()
 
 
 @pytest.mark.asyncio

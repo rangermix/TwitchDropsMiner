@@ -13,8 +13,10 @@ import pytest
 from src.models.game import Game
 from src.services.campaign_alert_service import CampaignEndingAlerts
 from src.services.discord_service import DiscordNotifier, _escape_embed
+from src.services.stream_selector import StreamSelector
 from src.services.telegram_service import TelegramNotifier
 from tests.javascript_helpers import NODE
+from tests.test_priority_fallback import _campaign as real_campaign, _drop, _settings
 from tests.test_release_notifications import notification_javascript
 
 
@@ -25,11 +27,15 @@ GAME = Game({"id": "1", "name": "Game <b>"})
 
 def _campaign(cid="c1", *, ends_in=timedelta(hours=5), game=GAME, earnable=True, wanted=True,
               active=True):
+    drop = SimpleNamespace(
+        is_watch_drop=True, is_claimed=False, is_mineable=True, ends_at=NOW + ends_in,
+        awaiting_account_link=False, claim_held=False, waiting_for_claim=False,
+        get_wanted_unclaimed_benefits=lambda benefits: ["Badge"] if wanted and benefits == {"BADGE": True} else [],
+    )
     return SimpleNamespace(
         id=cid, name="Camp *one*", game=game, ends_at=NOW + ends_in, active=active,
         can_earn_within=lambda stamp: earnable,
-        has_wanted_unclaimed_benefits=lambda benefits: wanted and benefits == {"BADGE": True},
-        mineable_watch_drops=(object(), object()),
+        drops=(drop, drop),
     )
 
 
@@ -42,6 +48,7 @@ def _twitch(*campaigns, enabled=True, wanted=(GAME,)):
         ),
         inventory=list(campaigns), wanted_games=list(wanted), diagnostics=None,
         _auth_state=SimpleNamespace(user_id=10, logged_in=True),
+        _changing_auth=False,
         is_mining_time=lambda: True,
     )
 
@@ -64,7 +71,7 @@ async def test_alerts_once_and_survives_a_restart(tmp_path):
     with patch.object(DiscordNotifier, "notify_campaign_ending", send):
         await CampaignEndingAlerts(_twitch(campaign), tmp_path).check()
         await CampaignEndingAlerts(_twitch(campaign), tmp_path).check()
-    send.assert_awaited_once_with(campaign)
+    send.assert_awaited_once_with(campaign, drops_left=2)
     saved = json.loads((tmp_path / CampaignEndingAlerts.FILENAME).read_text(encoding="utf-8"))
     assert list(saved) == ["10:c1"]
 
@@ -88,7 +95,7 @@ async def test_failed_delivery_is_retried_and_disabled_events_send_nothing(tmp_p
 async def test_alerts_for_several_campaigns_are_sent_together(tmp_path):
     started = []
 
-    async def slow(_notifier, campaign):
+    async def slow(_notifier, campaign, *, drops_left):
         started.append(campaign.id)
         await asyncio.sleep(0.05)
         return True
@@ -137,7 +144,7 @@ async def test_scheduled_check_is_non_blocking_and_drains_on_account_change(tmp_
     started = asyncio.Event()
     stopped = asyncio.Event()
 
-    async def slow(*_args):
+    async def slow(*_args, **_kwargs):
         started.set()
         try:
             await asyncio.Event().wait()
@@ -172,20 +179,65 @@ async def test_a_pause_before_scheduled_delivery_suppresses_alert(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_alert_uses_same_wanted_drops_as_queue_and_keeps_sequential_drops(tmp_path):
+    settings = _settings("Badge Game", mining_benefits={"BADGE": True, "DIRECT_ENTITLEMENT": False})
+    late = NOW + timedelta(hours=3)
+    expired_wanted = real_campaign("expired-wanted", "Badge Game", settings=settings, ends_at=late, drops=[
+        _drop("expired", benefit_type="BADGE", ends_at=(NOW - timedelta(minutes=1)).isoformat()),
+        _drop("excluded-live"),
+    ])
+    mixed = real_campaign("mixed", "Badge Game", settings=settings, ends_at=late, drops=[
+        _drop("badge", benefit_type="BADGE"),
+        _drop("sequential", benefit_type="BADGE", precondition_drop_ids=["badge"]),
+        _drop("excluded-other"),
+    ])
+    selector = StreamSelector()
+    campaigns = [expired_wanted, mixed]
+    wanted = selector.get_wanted_games(settings, campaigns)
+    twitch = _twitch(*campaigns, wanted=wanted)
+    queue = selector.get_wanted_game_tree(settings, campaigns)[0]["campaigns"]
+    assert [(item["id"], [drop["id"] for drop in item["drops"]]) for item in queue] == [
+        (mixed.id, ["badge", "sequential"]),
+    ]
+    send = AsyncMock(return_value=True)
+    with patch.object(DiscordNotifier, "notify_campaign_ending", send):
+        await CampaignEndingAlerts(twitch, tmp_path).check()
+    send.assert_awaited_once_with(mixed, drops_left=2)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("edit", ["remove_webhook", "account_change"])
+async def test_spawned_delivery_rechecks_settings_and_account(tmp_path, edit):
+    twitch = _twitch(_campaign())
+    alerts = CampaignEndingAlerts(twitch, tmp_path)
+    send = AsyncMock(return_value=True)
+    with patch.object(DiscordNotifier, "notify_campaign_ending", send):
+        alerts.schedule()
+        loop = asyncio.get_running_loop()
+        if edit == "remove_webhook":
+            loop.call_soon(setattr, twitch.settings, "discord_webhook_url", "")
+        else:
+            loop.call_soon(setattr, twitch, "_changing_auth", True)
+        await alerts._task
+    send.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_messages_escape_twitch_text():
     campaign = _campaign()
     telegram = TelegramNotifier("token", "chat")
     telegram._send_message = AsyncMock(return_value=True)
-    assert await telegram.notify_campaign_ending(campaign)
+    assert await telegram.notify_campaign_ending(campaign, drops_left=2)
     text = telegram._send_message.await_args.args[0]
     assert "Game &lt;b&gt;" in text and "Drops left:</b> 2" in text
     discord = DiscordNotifier(WEBHOOK)
     discord._send_embed = AsyncMock(return_value=True)
-    assert await discord.notify_campaign_ending(campaign)
+    assert await discord.notify_campaign_ending(campaign, drops_left=2)
     sent = _escape_embed(discord._send_embed.await_args.args[0])  # as _send_embed posts it
     fields = {f["name"]: f["value"] for f in sent["fields"]}
     assert fields["Campaign"] == "Camp \\*one\\*", "escaped exactly once"
     assert fields["Ends"].endswith(" UTC")
+    assert fields["Drops left"] == "2"
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is required for frontend tests")

@@ -561,7 +561,8 @@ lang/                # Translation JSON files (20 languages)
   for an event. `CampaignEndingAlerts` (`src/services/campaign_alert_service.py`) schedules
   non-blocking delivery after GAMES_UPDATE builds wanted games. Drain it before
   discarding account state or shutting down. It alerts once per account and wanted,
-  active campaign ending within 24 hours that still offers wanted rewards, keeping
+  active campaign ending within 24 hours that still offers wanted rewards. Use the same
+  eligible drops as the Wanted Queue to decide whether to alert and count drops, keeping
   each accepted delivery in `campaign_alerts.json` even if another provider is cancelled.
   Ignore invalid timestamps, prune expired entries and redact failures to class names.
   Coverage: `tests/test_campaign_ending_alerts.py`.
