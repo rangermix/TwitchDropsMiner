@@ -35,6 +35,11 @@ uses the defaults of 1 and 30 minutes for values of the wrong type.
 The new refresh interval applies when the next inventory refresh starts its timer.
 Use **Reload Campaigns** to start a new refresh cycle.
 
+Between inventory reads, TDM recalculates the game list when a known campaign or
+drop enters the one-hour lookahead, starts, or ends. This can trigger channel
+searches and normal auto-claim checks without resetting the refresh timer.
+New campaigns missing from the last inventory still need a refresh.
+
 ## Choose games and priorities
 
 In **Settings → Games → Mining list**, put the games you most want first. Drag a game to
@@ -116,6 +121,17 @@ allowlist priority, and currently eligible drops. Your Mining list, temporary
 queue order and reward settings still take precedence. A manually chosen channel
 is protected from the follow tie-break while it stays selected. TDM checks up to
 100 live followed channels each time it reloads channels.
+
+### Prefer small streamers
+
+**Settings → Mining → Prefer small streamers** is available from v2.9.0 and is off
+by default. Normally TDM watches the live channel with the most viewers among
+channels of equal priority. When on, it picks the one with the fewest viewers among
+the channels it found (up to 20 per Twitch directory lookup, plus campaign
+allowlists) instead. Priorities, campaign allowlists, followed channels and a manually
+chosen channel still take precedence; offline channels are never preferred. The
+setting applies when TDM next ranks tracked channels for an automatic pick.
+Viewer counts alone do not interrupt the current stream.
 
 ### Special Events and IRL campaigns
 
@@ -202,7 +218,7 @@ linking.
 
 ## Choose when to claim drops
 
-Source builds with these controls automatically claim eligible drops by default.
+TDM claims eligible drops automatically by default. Since v2.8.0, you can change this:
 
 - **Settings → Mining → Automatically claim rewards** sets the global default.
 - Expand a campaign in **Inventory** and set **Game claim mode** for all of its

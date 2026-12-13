@@ -282,6 +282,9 @@
             "share_watch_streaks": "Partajează seriile de vizionare în timpul vizionării pasive",
             "share_watch_streaks_help": "Partajează o serie de vizionare imediat ce Twitch o permite, doar cât timp programul vizionează pasiv canalele din lista ta. Twitch afișează în chatul streamerului respectiv o notificare vizibilă despre seria de vizionare, sub numele tău.",
             "share_watch_streaks_save_error": "Opțiunea pentru seria de vizionare nu a putut fi salvată. Încearcă din nou.",
+            "prefer_small_streamers": "Preferă streamerii mici",
+            "prefer_small_streamers_help": "Dintre canalele live cu aceeași prioritate, urmărește-l pe cel cu cei mai puțini spectatori în loc de cei mai mulți.",
+            "prefer_small_streamers_save_error": "Opțiunea pentru streamerii mici nu a putut fi salvată. Încearcă din nou.",
             "dump_diagnostics": "Salvează datele de diagnostic",
             "diagnostics_help": "Salvează starea minerului fără date de identificare și răspunsurile API recente, curățate, în data/diagnostics pe volumul de date montat.",
             "diagnostics_saving": "Se salvează datele de diagnostic…",
@@ -301,6 +304,8 @@
                 "help": "Se aplică pentru Discord și Telegram, după ce unul dintre ele este configurat mai jos.",
                 "drop_claimed": "Drop-uri revendicate",
                 "new_release": "Versiuni noi TwitchDropsMiner (verificate la fiecare 6 ore)",
+                "mining_problems": "Probleme: autentificare Twitch necesară de 30 de minute sau nicio vizionare reușită de 15 minute (și când se rezolvă)",
+                "campaign_ending": "Campanii dorite cu drop-uri nerevendicate care se încheie în 24 de ore",
                 "save_error": "Nu s-au putut salva opțiunile de notificare. Încearcă din nou."
             },
             "discord": {

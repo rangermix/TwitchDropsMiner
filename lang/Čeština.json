@@ -282,6 +282,9 @@
             "share_watch_streaks": "Sdílet série sledování při pasivním sledování",
             "share_watch_streaks_help": "Sdílí sérii sledování, jakmile to Twitch dovolí, a jen když program pasivně sleduje kanály ve vašem seznamu. Twitch zveřejní ve chatu daného streamera viditelné oznámení o sérii sledování pod vaším jménem.",
             "share_watch_streaks_save_error": "Možnost série sledování se nepodařilo uložit. Zkuste to znovu.",
+            "prefer_small_streamers": "Upřednostnit malé streamery",
+            "prefer_small_streamers_help": "Mezi živými kanály se stejnou prioritou sledovat ten s nejmenším, nikoli největším počtem diváků.",
+            "prefer_small_streamers_save_error": "Nastavení malých streamerů se nepodařilo uložit. Zkuste to znovu.",
             "dump_diagnostics": "Uložit diagnostická data",
             "diagnostics_help": "Uloží stav mineru bez identifikačních údajů a poslední očištěné odpovědi API do data/diagnostics na připojeném datovém svazku.",
             "diagnostics_saving": "Ukládání diagnostických dat…",
@@ -301,6 +304,8 @@
                 "help": "Platí pro Discord a Telegram, jakmile je jeden z nich níže nastaven.",
                 "drop_claimed": "Vyzvednuté dropy",
                 "new_release": "Nové verze TwitchDropsMiner (kontrola každých 6 hodin)",
+                "mining_problems": "Problémy: 30 minut je potřeba přihlášení k Twitchi nebo 15 minut žádné úspěšné sledování (a když se vyřeší)",
+                "campaign_ending": "Vybrané kampaně s nevyzvednutými dropy, které končí do 24 hodin",
                 "save_error": "Volby upozornění se nepodařilo uložit. Zkuste to znovu."
             },
             "discord": {

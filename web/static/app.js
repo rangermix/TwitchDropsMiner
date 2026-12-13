@@ -1574,12 +1574,16 @@ function renderNotificationEvents() {
     const release = document.getElementById('notify-new_release');
     if (drop && !drop.disabled) drop.checked = events?.drop_claimed !== false;
     if (release && !release.disabled) release.checked = events?.new_release === true;
+    const ending = document.getElementById('notify-campaign_ending');
+    if (ending && !ending.disabled) ending.checked = events?.campaign_ending === true;
+    const problems = document.getElementById('notify-mining_problems');
+    if (problems && !problems.disabled) problems.checked = events?.mining_problems === true;
 }
 
 function reconcileMiningOptIns(settings, authoritative, changedFields) {
     const revision = state.settings.mining_opt_ins_revision ?? -1;
     const incoming = settings.mining_opt_ins_revision;
-    const keys = ['allow_unlinked_campaigns', 'prefer_followed_channels'];
+    const keys = ['allow_unlinked_campaigns', 'prefer_followed_channels', 'prefer_small_streamers'];
     if (Number.isSafeInteger(incoming) && incoming >= 0 && incoming >= revision
         && keys.every(key => typeof settings[key] === 'boolean')) {
         return settings;
@@ -1633,6 +1637,8 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
     if (shareStreaks && !shareStreaks.disabled) shareStreaks.checked = settings.share_watch_streaks === true;
     if (typeof renderIdleChannels === 'function') renderIdleChannels(settings.idle_channels || []);
     if (typeof renderPointsSettings === 'function') renderPointsSettings(settings);
+    const preferSmall = document.getElementById('prefer-small-streamers');
+    if (preferSmall && !preferSmall.disabled) preferSmall.checked = settings.prefer_small_streamers === true;
     renderNotificationEvents();
     document.getElementById('dark-mode').checked = settings.dark_mode || false;
     document.getElementById('priority-list-only').checked = settings.priority_list_only !== false;
@@ -2892,6 +2898,7 @@ async function saveBooleanSetting(key, inputId, errorId, message) {
             allow_unlinked_campaigns: data.settings.allow_unlinked_campaigns,
             prefer_followed_channels: data.settings.prefer_followed_channels,
             [key]: data.settings[key],
+            prefer_small_streamers: data.settings.prefer_small_streamers,
             mining_opt_ins_revision: data.settings.mining_opt_ins_revision,
         }, false, [key]);
     } catch (failure) {
@@ -3197,6 +3204,12 @@ async function addIdleChannel() {
     if (await saveIdleChannels([...current, login])) input.value = '';
 }
 
+function onPreferSmallChange() {
+    return saveBooleanSetting('prefer_small_streamers', 'prefer-small-streamers', 'prefer-small-error',
+        state.translations.gui?.settings?.prefer_small_streamers_save_error ||
+        'Could not save the small streamers option. Please try again.');
+}
+
 async function onNotificationEventChange(event) {
     const input = event.target;
     const requested = input.checked;
@@ -3391,6 +3404,12 @@ function applyTranslations(t) {
         const idleInput = document.getElementById('idle-channel-input');
         if (idleInput) idleInput.setAttribute('aria-label', t.gui.settings.idle_channels);
         if (typeof renderIdleChannels === 'function') renderIdleChannels();
+        const preferSmallLabel = document.getElementById('prefer-small-label');
+        if (preferSmallLabel) preferSmallLabel.textContent = t.gui.settings.prefer_small_streamers;
+        const preferSmallHelp = document.getElementById('prefer-small-help');
+        if (preferSmallHelp) preferSmallHelp.textContent = t.gui.settings.prefer_small_streamers_help;
+        const preferSmallError = document.getElementById('prefer-small-error');
+        if (preferSmallError && !preferSmallError.hidden) preferSmallError.textContent = t.gui.settings.prefer_small_streamers_save_error;
         if (typeof renderRewardPriority === 'function') renderRewardPriority();
 
         const dropBlacklistHeader = document.getElementById('settings-drop-blacklist-header');
@@ -3504,7 +3523,9 @@ function applyTranslations(t) {
         if (eventsTrans) {
             const labels = {
                 'settings-notification-events-header': 'header', 'settings-notification-events-help': 'help',
-                'settings-notify-drop-claimed-label': 'drop_claimed', 'settings-notify-new-release-label': 'new_release'
+                'settings-notify-drop-claimed-label': 'drop_claimed', 'settings-notify-new-release-label': 'new_release',
+                'settings-notify-campaign-ending-label': 'campaign_ending',
+                'settings-notify-mining-problems-label': 'mining_problems'
             };
             for (const [id, key] of Object.entries(labels)) {
                 const element = document.getElementById(id);
@@ -3957,6 +3978,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('idle-channel-input').addEventListener('keydown', event => {
         if (event.key === 'Enter') addIdleChannel();
     });
+    document.getElementById('prefer-small-streamers').addEventListener('change', onPreferSmallChange);
     document.querySelectorAll('.notification-event')
         .forEach(input => input.addEventListener('change', onNotificationEventChange));
     // Proxy uses a manual "Set Proxy" button instead of auto-save

@@ -160,7 +160,7 @@ class ChannelService:
                 continue
             by_drops: dict[frozenset[tuple[str, str]], list[int]] = defaultdict(list)
             for index in indices:
-                if drops := self._mineable_drops(channels[index]):
+                if drops := self.mineable_drops(channels[index]):
                     by_drops[drops].append(index)
             for matching in by_drops.values():
                 ranked = sorted(
@@ -175,10 +175,11 @@ class ChannelService:
         if (not self._follow_tie_break() or candidate.id not in self._followed_ids
                 or current.id in self._followed_ids):
             return False
-        drops = self._mineable_drops(candidate)
-        return bool(drops) and drops == self._mineable_drops(current)
+        drops = self.mineable_drops(candidate)
+        return bool(drops) and drops == self.mineable_drops(current)
 
-    def _mineable_drops(self, channel: Channel) -> frozenset[tuple[str, str]]:
+    def mineable_drops(self, channel: Channel) -> frozenset[tuple[str, str]]:
+        """Identify the exact drops a channel offers for ranking and stall recovery."""
         return frozenset(
             (campaign.id, drop.id)
             for campaign in self._twitch.inventory
@@ -303,6 +304,28 @@ class ChannelService:
         rank, deadline = min((policy.campaign_key(campaign) for campaign in (selected or candidates)),
                              default=(len(policy.TYPES), float("inf")))
         return (tier, rank, deadline, priority)
+
+    def sort_by_viewers(self, channels: abc.Iterable[Channel]) -> list[Channel]:
+        """Order channels by viewers: most first, or fewest first with prefer_small_streamers.
+
+        Offline channels (no viewer count) stay last either way.
+        """
+        settings = getattr(self._twitch, "settings", None)
+        if getattr(settings, "prefer_small_streamers", False) is not True:
+            return sorted(channels, key=self.get_viewers_key, reverse=True)
+        return sorted(channels, key=self._fewest_viewers_key)
+
+    def order_for_selection(self, channels: abc.Iterable[Channel]) -> list[Channel]:
+        """Rank discovered or tracked channels without replacing a watchable pick."""
+        ordered = self.sort_by_viewers(channels)
+        ordered.sort(key=self.get_selection_priority)
+        self.prioritize_followed(ordered)
+        return ordered
+
+    @classmethod
+    def _fewest_viewers_key(cls, channel: Channel) -> tuple[bool, int]:
+        viewers = cls.get_viewers_key(channel)
+        return (viewers < 0, viewers)
 
     @staticmethod
     def get_viewers_key(channel: Channel) -> int:

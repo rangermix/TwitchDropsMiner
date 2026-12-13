@@ -21,6 +21,7 @@ from src.utils import (
     format_traceback,
     json_minify,
     mask_url_password,
+    request_proxy,
     task_wrapper,
 )
 
@@ -164,16 +165,20 @@ class Websocket:
         Yields:
             Connected websocket instances
         """
-        session = await self._twitch.get_session()
         backoff = ExponentialBackoff(**kwargs)
-        proxy = self._twitch.settings.proxy or None
-        ws_logger.info(
-            f"Websocket[{self._idx}] connecting with "
-            f"{'no' if proxy is None else mask_url_password(proxy)} proxy"
-        )
+        logged_proxy: object = object()
         for delay in backoff:
+            # Read both per attempt so a reconnect follows a changed proxy setting.
+            proxy = self._twitch.settings.proxy or None
+            if proxy != logged_proxy:
+                logged_proxy = proxy
+                ws_logger.info(
+                    f"Websocket[{self._idx}] connecting with "
+                    f"{'no' if proxy is None else mask_url_password(proxy)} proxy"
+                )
             try:
-                async with session.ws_connect(ws_url, proxy=proxy) as websocket:
+                session = await self._twitch.get_session()
+                async with session.ws_connect(ws_url, proxy=request_proxy(proxy)) as websocket:
                     yield websocket
                     backoff.reset()
             except (TimeoutError, aiohttp.ClientResponseError, aiohttp.ClientConnectionError):

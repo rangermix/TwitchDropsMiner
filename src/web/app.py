@@ -97,6 +97,7 @@ class SettingsUpdate(BaseModel):
     language: str | None = None
     priority_list_only: bool | None = None
     prefer_followed_channels: StrictBool | None = None
+    prefer_small_streamers: StrictBool | None = None
     reward_priority: list[str] | None = None
     idle_channels: list[str] | None = None
     claim_channel_points: StrictBool | None = None
@@ -335,14 +336,28 @@ async def verify_proxy(request: ProxyVerifyRequest):
             return {"success": False, "message": "Re-enter the proxy password"}
     if not proxy_url:
         return {"success": False, "message": "Proxy URL is empty"}
+    # Report a URL that server renewal rejects (e.g. SOCKS with a password) instead of testing it.
+    from src.auth.server_renewal import BrowserProxy
+    from src.auth.session_bundle import SessionError
+    from src.utils import proxy_connector, request_proxy
+
+    try:
+        BrowserProxy.from_setting(proxy_url)
+    except SessionError:
+        return {
+            "success": False,
+            "message": "Use one http:// or https:// proxy URL (host and optional port, no path), "
+            "or socks5:// or socks5h:// with a port and no user name or password; "
+            "percent-encode special characters in the user name and password",
+        }
 
     try:
         start_time = time.time()
         # Test connection to Twitch
         async with (
-            aiohttp.ClientSession() as session,
+            aiohttp.ClientSession(connector=proxy_connector(proxy_url)) as session,
             session.get(
-                "https://www.twitch.tv", proxy=proxy_url, timeout=aiohttp.ClientTimeout(total=10)
+                "https://www.twitch.tv", proxy=request_proxy(proxy_url), timeout=aiohttp.ClientTimeout(total=10)
             ) as response,
         ):
             if twitch_client is not None:

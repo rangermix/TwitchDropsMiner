@@ -45,6 +45,10 @@ GQLRequest: TypeAlias = "GQLOperation | GQLQuery | GQLRawQuery"
 MAX_INT = sys.maxsize
 MAX_EXTRA_MINUTES = 15
 BASE_TOPICS = 3  # User topics subscribed at login: Drops, CommunityPoints, Notifications
+# A hold on a drop or reward goal Twitch did not credit through two extra-minute cutoffs
+# ends after this, so a short crediting outage never locks it out for good.
+UNCREDITED_RETRY = timedelta(hours=6)
+MINING_LOOKAHEAD = timedelta(hours=1)
 MAX_WEBSOCKETS = 8
 WS_TOPICS_LIMIT = 50
 TOPICS_PER_CHANNEL = 2

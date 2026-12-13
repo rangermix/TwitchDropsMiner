@@ -395,7 +395,10 @@ def handler_twitch(*, active, can_watch=True, should_switch=True, watching=None)
     tw.idle_watch.active = active
     tw.watching_channel.get_with_default.return_value = watching
     tw.can_watch.return_value = can_watch
+    tw.can_keep_watching.return_value = can_watch
+    tw.is_manual_mode.return_value = False
     tw.should_switch.return_value = should_switch
+    tw.should_switch_on_channel_update.return_value = should_switch
     return tw, MessageHandlerService(tw)
 
 

@@ -147,7 +147,9 @@ class MessageHandlerService:
 
         # Channel going from OFFLINE to ONLINE
         if stream_before is None and stream_after is not None:
-            if self._twitch.can_watch(channel) and self._twitch.should_switch(channel):
+            if is_watching_this and self._twitch.is_manual_mode() and not self._twitch.can_keep_watching(channel):
+                self._twitch.change_state(State.CHANNEL_SWITCH)
+            elif self._twitch.can_watch(channel) and self._twitch.should_switch_on_channel_update(channel):
                 self._twitch.print(_.t["status"]["goes_online"].format(channel=channel.name))
                 self._switch_to(channel, idle_watching)
             else:
@@ -178,14 +180,14 @@ class MessageHandlerService:
                 # it to drops if it became mineable) without restarting idle watching.
                 logger.info(f"{channel.name} status updated {drops_status}")
                 self._twitch.idle_watch.poke()
-            elif is_watching_this and not self._twitch.can_watch(channel):
+            elif is_watching_this and not self._twitch.can_keep_watching(channel):
                 # Watching this channel but can't watch it anymore
                 logger.info(f"{channel.name} status updated, switching... {drops_status}")
                 self._twitch.change_state(State.CHANNEL_SWITCH)
             elif not is_watching_this:
                 # Not watching this channel
                 logger.info(f"{channel.name} status updated {drops_status}")
-                if self._twitch.can_watch(channel) and self._twitch.should_switch(channel):
+                if self._twitch.can_watch(channel) and self._twitch.should_switch_on_channel_update(channel):
                     self._switch_to(channel, idle_watching)
 
         # Channel was OFFLINE and stays OFFLINE
@@ -228,6 +230,8 @@ class MessageHandlerService:
                 )
                 return
 
+            if watching_channel is not None:
+                self._twitch._watch_service.stall.websocket(watching_channel, drop, None)
             claim_id = message["data"]["drop_instance_id"]
             if not drop.is_claimed and (drop.claim_requires_account_link or not drop.auto_claim_enabled):
                 drop.defer_claim(claim_id)
@@ -283,9 +287,11 @@ class MessageHandlerService:
 
         logger.log(CALL, f"Drop update from websocket: {drop_text}")
 
-        if drop is not None and drop.can_earn(self._twitch.watching_channel.get_with_default(None)):
-            # the received payload is for the drop we expected
-            drop.update_minutes(message["data"]["current_progress_min"])
+        if drop is not None and drop.can_earn(watching_channel):
+            minutes = message["data"]["current_progress_min"]
+            if watching_channel is not None:
+                self._twitch._watch_service.stall.websocket(watching_channel, drop, minutes)
+            drop.update_minutes(minutes)
 
     @task_wrapper
     async def process_notifications(self, user_id: int, message: JsonType) -> None:
