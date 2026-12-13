@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from src.config import GQL_OPERATIONS, State
+from src.models import DropsCampaign
 from src.services.maintenance import MaintenanceService
 from tests.test_auto_claim import _campaign_payload, settings_path, twitch_client  # noqa: F401
 from tests.test_session_lifecycle import miner
@@ -39,15 +40,23 @@ def clock(monkeypatch):
     return Clock
 
 
-def configure_window(client, upcoming, *, fallback=False):
+def configure_window(client, upcoming, *, fallback=False, held=False):
     client.settings.minimum_refresh_interval_minutes = 120
     client.settings.games_to_watch = ["Test Game"]
     client.settings.priority_list_only = True
     start = START + timedelta(minutes=90)
     end = start + timedelta(minutes=20)
-    payload = _campaign_payload([_drop("short", "Short", 10, starts_at=start.isoformat(), ends_at=end.isoformat())])
-    if upcoming:
-        payload.update(status="UPCOMING", startAt=start.isoformat(), endAt=end.isoformat())
+    if held:
+        # The drop is already active, but a prior hold must be shortened to leave
+        # a final attempt: 110 minutes - 5 required - 15 slack = minute 90.
+        payload = _campaign_payload([_drop("short", "Short", 5, ends_at=end.isoformat())])
+        previous = DropsCampaign(client, payload, {}).timed_drops["short"]
+        previous._uncredited_until = START + timedelta(hours=6)
+        client._drops[previous.id] = previous
+    else:
+        payload = _campaign_payload([_drop("short", "Short", 10, starts_at=start.isoformat(), ends_at=end.isoformat())])
+        if upcoming:
+            payload.update(status="UPCOMING", startAt=start.isoformat(), endAt=end.isoformat())
     campaigns = {payload["id"]: payload}
     if fallback:
         other = _campaign_payload([_drop("long", "Long", 180)])
@@ -145,11 +154,12 @@ async def test_inventory_wakes_for_future_drop_or_campaign_without_another_fetch
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["idle", "automatic", "manual"])
+@pytest.mark.parametrize("held", [False, True], ids=["upcoming", "held"])
 async def test_known_window_reselects_channels_without_changing_priorities(
-    clock, twitch_client, monkeypatch, mode,  # noqa: F811 - imported pytest fixture
+    clock, twitch_client, monkeypatch, mode, held,  # noqa: F811 - imported pytest fixture
 ):
     client = twitch_client
-    start, end = configure_window(client, upcoming=True, fallback=mode != "idle")
+    start, end = configure_window(client, upcoming=True, fallback=mode != "idle", held=held)
     priorities = list(client.settings.games_to_watch)
     monkeypatch.setattr("src.core.client.datetime", clock)
     client.is_mining_time = lambda: True

@@ -123,6 +123,8 @@ class DropsCampaign:
         now = datetime.now(UTC)
         for drop in self.watch_drops:
             start = max(self.starts_at, drop.starts_at)
+            if drop._uncredited_until is not None:
+                start = max(start, drop._uncredited_until)
             end = min(self.ends_at, drop.ends_at)
             if drop.is_claimed or end <= max(now, start):
                 continue

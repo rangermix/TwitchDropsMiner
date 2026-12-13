@@ -230,6 +230,14 @@ lang/                # Translation JSON files (20 languages)
 - `TimedDrop`: Drops with minute requirements and progress
 - `BaseDrop`: Base class with claim logic
 - Precondition chains for sequential drops
+- A regular drop that hits the estimate limit twice at the same confirmed minutes,
+  less than `UNCREDITED_RETRY` (6 hours) apart, is held after the
+  reload (`retain_uncredited_hold`) for up to 6 hours, never past the last start that can
+  still finish before the drop or its campaign ends; each reload applies that bound again
+  and never extends a hold. Compare cutoff times, not reload times. Do not carry a hold
+  across a claim or changed inventory minutes. New progress forgets the first cutoff.
+  The hold ends like a later start: `_can_earn_within`
+  and `time_triggers` count its end. Reward groups keep their own hold (`RewardLedger.uncredited`).
 
 **src/web/gui_manager.py** - Web GUI:
 

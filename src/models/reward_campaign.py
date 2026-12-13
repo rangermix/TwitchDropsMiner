@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from dateutil.parser import isoparse
 
-from src.config.constants import MAX_EXTRA_MINUTES
+from src.config.constants import MAX_EXTRA_MINUTES, UNCREDITED_RETRY
 from src.exceptions import ExitRequest, LoginException, RequestException, RequestInvalid
 from src.models.campaign import DropsCampaign
 from src.models.drop import TimedDrop
@@ -22,9 +22,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("TwitchDrops")
 
-# A hold on a group Twitch never credits ends after this, so it never locks the group out
-# (Twitch's goals are daily).
-UNCREDITED_RETRY = timedelta(hours=6)
 # Signature of a group with no reading yet, so the same comparison works for it.
 NO_READING: tuple[object, ...] = (None, None, None, None)
 # GraphQL Int fields (watch goals and grant counts) are signed 32-bit values.
