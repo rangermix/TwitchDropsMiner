@@ -238,6 +238,8 @@ and the other drops available on the current channel. Otherwise it stays put. It
 does not override a channel you picked or Manual Mode. To avoid switching straight
 back, TDM normally waits 30 minutes before retrying that broadcast for the same drop.
 This does not prevent offline failover or switching back for a newly available drop.
+If three watch attempts in a row fail on the replacement during that time, TDM can
+return early to the original broadcast if it is still eligible.
 
 This is separate from the pause after repeated estimates and the rules for Open
 Reward Campaigns. A flat reading does not prove a channel is at fault, and switching

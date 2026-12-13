@@ -95,7 +95,8 @@ TDM checks active Drop progress about once a minute while successfully watching,
 including when a reward still has substantial watch time remaining.
 In Docker images built from current source, automatic selection tries another eligible
 channel if Twitch reports [unchanged progress](docs/troubleshooting.md#unchanged-drop-progress)
-for ten minutes. This does not override a channel you picked.
+for ten minutes. TDM can return if the new channel fails. It never makes this
+switch for a channel you picked.
 When a stream ends, TDM looks for another eligible channel. In
 [Manual Mode](docs/usage.md#channels-and-manual-selection), it tries the selected game first.
 

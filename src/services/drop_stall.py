@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from src.config import WATCH_INTERVAL, State
@@ -13,12 +14,20 @@ if TYPE_CHECKING:
     from src.models import Channel, TimedDrop
 
 
+@dataclass
+class _Trial:
+    source: tuple[int, int]
+    replacement: tuple[int, int]
+    failures: int = 0
+
+
 class DropStall:
     """Only an accepted CurrentDrop poll can trigger a switch. Never change eligibility."""
 
     STALL_SECONDS = 10 * 60
     MAX_GAP = WATCH_INTERVAL.total_seconds() * 2
     RETRY_AFTER = 30 * 60
+    FAILED_WATCHES = 3
 
     def __init__(self, twitch: Twitch) -> None:
         self._twitch = twitch
@@ -27,15 +36,22 @@ class DropStall:
         # A trial only defers a return to that broadcast for this particular drop.
         self._target: tuple[str, str] | None = None
         self._until: dict[tuple[int, int], float] = {}
+        self._trial: _Trial | None = None
 
     def interrupt(self) -> None:
         """An unsuccessful watch or unreliable reading breaks the continuous interval."""
         self._sample = None
 
+    def channel_changed(self, channel: Channel) -> None:
+        self.interrupt()
+        if self._trial is not None and self._trial.replacement[0] != channel.id:
+            self._trial = None
+
     def clear(self) -> None:
         self.interrupt()
         self._target = None
         self._until.clear()
+        self._trial = None
 
     @staticmethod
     def _eligible(drop: TimedDrop, channel: Channel) -> bool:
@@ -63,13 +79,55 @@ class DropStall:
         stream = channel._stream
         return stream is not None and now < self._until.get((channel.id, stream.broadcast_id), 0)
 
-    def defer_return(self, candidate: Channel, current: Channel, now: float) -> bool:
-        """Do not immediately undo the trial on an ACL/follow update or rediscovery."""
-        if self._target is None or not self._cooling(candidate, now):
-            return False
+    def _active_drop(self) -> TimedDrop | None:
+        if self._target is None:
+            return None
         campaign_id, drop_id = self._target
         drop = self._twitch._drops.get(drop_id)
         if drop is None or drop.campaign.id != campaign_id or not self._wanted(drop):
+            return None
+        return drop
+
+    def _settled(self, channel: Channel) -> bool:
+        twitch = self._twitch
+        return (
+            twitch._state is State.CHANNEL_SWITCH and not twitch._state_change.is_set()
+            and not twitch._changing_auth and not twitch.is_manual_mode()
+            and twitch._channel_service.picked_channel_id != channel.id
+        )
+
+    def watch_result(self, channel: Channel, succeeded: bool, now: float) -> Channel | None:
+        """Undo a trial once if the live replacement cannot deliver watches."""
+        trial = self._trial
+        if trial is None:
+            return None
+        stream = channel._stream
+        if (
+            stream is None or trial.replacement != (channel.id, stream.broadcast_id)
+            or now >= self._until.get(trial.source, 0)
+        ):
+            self._trial = None
+            return None
+        trial.failures = 0 if succeeded else trial.failures + 1
+        if trial.failures < self.FAILED_WATCHES:
+            return None
+
+        self._trial = None
+        del self._until[trial.source]
+        source = self._twitch.channels.get(trial.source[0])
+        drop = self._active_drop()
+        if (
+            source is None or source._stream is None or source._stream.broadcast_id != trial.source[1]
+            or drop is None or not self._eligible(drop, source) or not self._eligible(drop, channel)
+            or not self._settled(channel)
+        ):
+            return None
+        self._until[trial.replacement] = now + self.RETRY_AFTER
+        return source
+
+    def defer_return(self, candidate: Channel, current: Channel, now: float) -> bool:
+        """Do not immediately undo the trial on an ACL/follow update or rediscovery."""
+        if not self._cooling(candidate, now) or self._active_drop() is None:
             return False
         # A newly available drop exclusive to the old channel must still be ranked.
         channels = self._twitch._channel_service
@@ -102,7 +160,7 @@ class DropStall:
 
         # Only act while normal selection is settled. A queued click, settings
         # recalculation, inventory load, or shutdown owns the next decision.
-        if twitch._state is not State.CHANNEL_SWITCH or twitch._state_change.is_set() or twitch._changing_auth:
+        if not self._settled(channel):
             return None
         channels = twitch._channel_service
         candidates = channels.order_for_selection(
@@ -112,9 +170,10 @@ class DropStall:
         # Switching for a flat event must not abandon a parallel reward on this stream.
         active = channels.mineable_drops(channel)
         for other in candidates:
-            if active <= channels.mineable_drops(other):
+            if other._stream is not None and active <= channels.mineable_drops(other):
+                self._trial = _Trial((channel.id, stream.broadcast_id), (other.id, other._stream.broadcast_id))
                 self._until = {key: end for key, end in self._until.items() if end > now}
-                self._until[channel.id, stream.broadcast_id] = now + self.RETRY_AFTER
+                self._until[self._trial.source] = now + self.RETRY_AFTER
                 self.interrupt()
                 return other
         return None

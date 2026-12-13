@@ -920,8 +920,10 @@ progress to an ignored drop while the miner intentionally targets another reward
   corrections) and long gaps break the series. Preserve explicit picks, manual mode and
   pending state changes. Rank eligible alternatives normally and retain every concurrent
   mineable drop. A 30-minute return delay is local to that drop and broadcast; it must
-  never block offline failover, a new opportunity, or a user selection. Keep this out of
-  the estimate limit, reward ledger and watch-health alerts. See `tests/test_stall_switch.py`.
+  never block offline failover, a new opportunity, or a user selection. Three consecutive
+  failed watches on the trial broadcast release the delay and allow one guarded return
+  to the original broadcast. Keep this out of the estimate limit, reward ledger and
+  watch-health alerts. See `tests/test_stall_switch.py`.
 - `DropsCampaign.progress_revision` advances on every `TimedDrop.update_minutes()`
   observation, including unchanged values, and before awaiting notification work on a
   successful claim transition. Sibling progress shares this revision. CurrentDrop polling

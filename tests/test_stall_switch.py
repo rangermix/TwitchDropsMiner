@@ -344,3 +344,56 @@ def test_event_stall_does_not_leave_a_concurrent_open_reward_behind(mining):
     both = _channel(client, 3)
     campaign.allowed_channels.append(both)
     assert client._watch_service.stall.alternative(source, drop, 10, 660) is both
+
+
+@pytest.mark.asyncio
+async def test_unusable_live_replacement_returns_to_source_and_is_not_retried_immediately(mining, monkeypatch):
+    client, source, _ = mining
+    source.acl_based = True
+    target = _channel(client, 2)
+
+    def watch_ok(_):
+        return client.watching_channel.get_with_default(None) is not target
+
+    _, switches = await _run(client, monkeypatch, until=1400, watch_ok=watch_ok)
+    assert switches == [(620, target.id), (650, source.id)]
+    assert client.watching_channel.get_with_default(None) is source
+    assert client._watch_service.last_watch_success[:2] == (source.id, source._stream.broadcast_id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", [
+    "transient", "pending", "picked", "banned", "restarted", "new-selection", "round-trip",
+])
+async def test_failed_trial_respects_recovery_and_selection_guards(mining, monkeypatch, case):
+    client, source, _ = mining
+    source.acl_based = True
+    target = _channel(client, 2)
+
+    async def update(when):
+        if when != 640:
+            return
+        if case == "pending":
+            client.request_inventory_refresh()
+        elif case == "picked":
+            client._channel_service.record_watch(target, picked=True)
+            client.watch(target, update_status=False)
+        elif case == "banned":
+            source._banned = True
+        elif case == "restarted":
+            source._stream = Stream(source, id=99, game=GAME, viewers=100, title="New live stream")
+        elif case in ("new-selection", "round-trip"):
+            client.watch(_channel(client, 3))
+            if case == "round-trip":
+                client.watch(target)
+
+    def watch_ok(when):
+        return when < 620 or case == "transient" and when == 640
+
+    _, switches = await _run(client, monkeypatch, until=680, watch_ok=watch_ok, tick=update)
+    assert switches[0] == (620, target.id)
+    assert not any(channel_id == source.id for _, channel_id in switches)
+    if case == "transient":
+        assert not client.should_switch(source)
+    if case == "pending":
+        assert client.should_switch(source)  # Let normal selection rank it again.

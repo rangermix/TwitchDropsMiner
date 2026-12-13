@@ -135,7 +135,7 @@ class WatchService:
         if self._twitch._channel_service.picked_channel_id == channel.id or self._twitch.is_manual_mode():
             self.stall.clear()
         if previous is None or previous.id != channel.id:
-            self.stall.interrupt()
+            self.stall.channel_changed(channel)
             self.watch_epoch += 1
             self.last_watch_success = None
         self._twitch.gui.channels.set_watching(channel)
@@ -229,6 +229,9 @@ class WatchService:
             if not succeeded:
                 # An ended broadcast fails here even if its stream-down event was lost.
                 channel.check_online()
+            if (previous := self.stall.watch_result(channel, succeeded, monotonic())) is not None:
+                self._twitch.watch(previous)
+                continue
 
             # The dashboard stores total remaining time, not an expiring minute timer.
             if succeeded and monotonic() >= next_progress:
