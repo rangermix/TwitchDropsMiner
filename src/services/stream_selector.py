@@ -1,5 +1,6 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
+from src.config.constants import MINING_LOOKAHEAD
 from src.config.reward_priority import RewardPriority
 from src.config.settings import Settings
 from src.models.campaign import DropsCampaign
@@ -114,7 +115,7 @@ class StreamSelector:
         games_to_watch = settings.games_to_watch
         mining_benefits = settings.mining_benefits
         now = datetime.now(UTC)
-        next_hour = now + timedelta(hours=1)
+        next_hour = now + MINING_LOOKAHEAD
 
         for game_name in games_to_watch:
             wanted_campaigns = []

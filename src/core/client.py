@@ -26,6 +26,7 @@ from src.config import (
     State,
     WebsocketTopic,
 )
+from src.config.constants import MINING_LOOKAHEAD
 from src.config.paths import DATA_DIR
 from src.diagnostics import Diagnostics
 from src.drop_history import DropHistory
@@ -648,7 +649,7 @@ class Twitch:
                 # figure out which games we want based on selected priorities
                 self.wanted_games.clear()
                 games_to_watch: list[str] = self.settings.games_to_watch
-                next_hour: datetime = datetime.now(UTC) + timedelta(hours=1)
+                next_hour: datetime = datetime.now(UTC) + MINING_LOOKAHEAD
                 logger.info("games_to_watch: %s", games_to_watch)
                 logger.info("priority_list_only: %s", self.settings.priority_list_only)
                 logger.info(
@@ -754,7 +755,7 @@ class Twitch:
                 no_acl: set[Game] = set()
                 flagless: set[Game] = set()
                 acl_channels: set[Channel] = set()
-                next_hour = datetime.now(UTC) + timedelta(hours=1)
+                next_hour = datetime.now(UTC) + MINING_LOOKAHEAD
                 for campaign in self.inventory:
                     if campaign.game in self.wanted_games and campaign.can_earn_within(next_hour):
                         if campaign.allowed_channels:

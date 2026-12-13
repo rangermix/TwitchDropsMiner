@@ -34,6 +34,11 @@ uses the defaults of 1 and 30 minutes for values of the wrong type.
 The new refresh interval applies when the next inventory refresh starts its timer.
 Use **Reload Campaigns** to start a new refresh cycle.
 
+Between inventory reads, TDM recalculates the game list when a known campaign or
+drop enters the one-hour lookahead, starts, or ends. This can trigger channel
+searches and normal auto-claim checks without resetting the refresh timer.
+New campaigns missing from the last inventory still need a refresh.
+
 ## Choose games and priorities
 
 In **Settings → Games → Mining list**, put the games you most want first. Drag a game to
