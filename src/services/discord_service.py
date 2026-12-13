@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import UTC
 from typing import TYPE_CHECKING
-from urllib.parse import urlsplit
 
 import aiohttp
 
@@ -14,6 +14,7 @@ from src.version import __version__
 
 if TYPE_CHECKING:
     from src.diagnostics import Diagnostics
+    from src.models.campaign import DropsCampaign
     from src.models.drop import BaseDrop
 
 
@@ -80,20 +81,12 @@ class DiscordNotifier:
     @staticmethod
     def reward_image(drop: BaseDrop) -> str | None:
         """Select public Twitch artwork; never forward credentials or signed URLs."""
+        # Importing models at module load would re-enter this notifier through BaseDrop.
+        from src.models.benefit import Benefit
+
         for benefit in drop.benefits:
-            value = getattr(benefit, "image_url", None)
-            if not isinstance(value, str) or len(value) > 2048 or any(
-                ord(char) < 33 or 127 <= ord(char) <= 159 for char in value
-            ):
-                continue
-            try:
-                url = urlsplit(value)
-                if (url.scheme == "https" and url.hostname == "static-cdn.jtvnw.net"
-                        and url.port in (None, 443) and not url.username and not url.password
-                        and not url.query and not url.fragment and url.path.startswith("/")):
-                    return value
-            except ValueError:
-                continue
+            if image := Benefit.public_image_url(getattr(benefit, "image_url", None)):
+                return image
         return None
 
     async def notify_drop_claimed(self, drop: BaseDrop) -> bool:
@@ -134,6 +127,37 @@ class DiscordNotifier:
         except Exception:
             logger.warning("Failed to send Discord notification")
             return False
+
+    async def notify_campaign_ending(self, campaign: DropsCampaign, *, drops_left: int) -> bool:
+        """Send an embed notification that a wanted campaign with unclaimed drops ends soon."""
+        if not self.enabled:
+            return False
+        ends_at = campaign.ends_at.astimezone(UTC)
+        embed = {
+            "title": "⏰ Campaign ending soon!",
+            "color": EMBED_COLOR,
+            "fields": [
+                # _send_embed escapes and truncates every field.
+                {"name": "Campaign", "value": campaign.name, "inline": True},
+                {"name": "Game", "value": campaign.game.name, "inline": True},
+                {"name": "Ends", "value": f"{ends_at:%Y-%m-%d %H:%M} UTC", "inline": True},
+                {"name": "Drops left", "value": str(drops_left), "inline": True},
+            ],
+            "footer": {"text": "TwitchDropsMiner Bot"},
+        }
+        return await self._send_embed(embed)
+
+    async def notify_health(self, message: str, *, resolved: bool) -> bool:
+        """Send a fixed miner health message (a problem, or its recovery)."""
+        if not self.enabled:
+            return False
+        embed = {
+            "title": "✅ TwitchDropsMiner recovered" if resolved else "⚠️ TwitchDropsMiner problem",
+            "description": message,  # _send_embed escapes it
+            "color": 0x2ECC71 if resolved else 0xE67E22,
+            "footer": {"text": "TwitchDropsMiner Bot"},
+        }
+        return await self._send_embed(embed)
 
     async def notify_new_release(self, version: str, url: str) -> bool:
         """Send an embed notification when a newer application version is published."""

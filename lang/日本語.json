@@ -9,7 +9,6 @@
         "mining_resumed": "ドロップの獲得を再開しました",
         "goes_online": "{channel} がオンラインになりました。切り替え中...",
         "goes_offline": "{channel} がオフラインになりました。切り替え中...",
-        "drop_stalled": "{channel} で {minutes} 分間ドロップの進行がありません ({drop})。切り替え中...",
         "claimed_drop": "ドロップを取得しました：{drop}",
         "no_channel": "視聴可能なチャンネルがありません。オンラインになるチャンネルを待機中...",
         "no_campaign": "マイニングするドロップがないアクティブなキャンペーンはありません。アクティブなキャンペーンを待機中..."
@@ -283,6 +282,9 @@
             "share_watch_streaks": "待機視聴中に視聴ストリークを共有する",
             "share_watch_streaks_help": "Twitchで可能になり次第、視聴ストリークを共有します。リストに登録したチャンネルを待機視聴している間のみ有効です。Twitchはそのストリーマーのチャットに、あなたの名前で視聴ストリークの通知を表示します。",
             "share_watch_streaks_save_error": "視聴ストリークの設定を保存できませんでした。もう一度お試しください。",
+            "prefer_small_streamers": "小規模な配信者を優先",
+            "prefer_small_streamers_help": "優先度が同じライブチャンネルの中から、視聴者数が最も多いチャンネルではなく最も少ないチャンネルを視聴します。",
+            "prefer_small_streamers_save_error": "小規模な配信者の設定を保存できませんでした。もう一度お試しください。",
             "dump_diagnostics": "診断データを保存",
             "diagnostics_help": "識別情報を除いたマイナーの状態と、機密情報を除去した最近のAPI応答を、マウントされたデータボリュームのdata/diagnosticsに保存します。",
             "diagnostics_saving": "診断データを保存しています…",
@@ -302,6 +304,8 @@
                 "help": "下で Discord または Telegram を設定すると適用されます。",
                 "drop_claimed": "受け取ったドロップ",
                 "new_release": "TwitchDropsMiner の新バージョン(6 時間ごとに確認)",
+                "mining_problems": "問題: Twitch へのログインが 30 分間必要、または 15 分間視聴に成功していない場合 (および解消時)",
+                "campaign_ending": "未受け取りのドロップがあり、24 時間以内に終了する対象キャンペーン",
                 "save_error": "通知の選択を保存できませんでした。もう一度お試しください。"
             },
             "discord": {

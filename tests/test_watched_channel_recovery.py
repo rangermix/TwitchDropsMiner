@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from copy import deepcopy
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -123,6 +124,30 @@ async def test_reload_keeps_tracking_live_channel_outside_directory_results(tmp_
     # Without its topics a later stream-down event could never arrive.
     topics = {str(topic) for topic in client.websocket.add_topics.call_args.args[0]}
     assert {"video-playback-by-id.1", "broadcast-settings-update.1"} <= topics
+
+
+@pytest.mark.asyncio
+async def test_viewer_preference_does_not_trim_a_valid_watched_channel(tmp_path, monkeypatch):
+    monkeypatch.setattr("src.core.client.MAX_CHANNELS", 2)
+    live = deepcopy(LIVE)
+    live["data"]["user"]["stream"]["viewersCount"] = 1000
+    client, watched = _reloading_miner(
+        tmp_path, monkeypatch, discovered=[2, 3], stream_status=[live],
+    )
+    client.settings.prefer_small_streamers = True
+    first, second = client.get_live_streams.return_value
+    first.viewers, second.viewers = 1, 2
+    client._state_change.wait = AsyncMock(side_effect=client.close)
+
+    await _run(client)
+
+    assert client.watching_channel.get_with_default(None) is watched
+    assert list(client.channels) == [first.id, watched.id]
+    assert client.gui.channels.batch_update.call_args.args[0] == [first, watched]
+    subscribed = {str(topic) for topic in client.websocket.add_topics.call_args.args[0]}
+    removed = {str(topic) for topic in client.websocket.remove_topics.call_args.args[0]}
+    assert {"video-playback-by-id.1", "broadcast-settings-update.1"} <= subscribed
+    assert {"video-playback-by-id.3", "broadcast-settings-update.3"} <= removed
 
 
 @pytest.mark.asyncio

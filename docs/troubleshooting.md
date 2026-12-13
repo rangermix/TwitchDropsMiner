@@ -6,8 +6,9 @@ display and Twitch's recorded progress can differ.
 
 ## The login browser does not open or connect
 
-- Use the current published Docker image or source build with the integrated browser. Check container resources
-  and use the supplied init process, 30-second stop grace period and shared memory size.
+- Use the current published Docker image or a locally built Docker image. Check
+  container resources and use the supplied init process, 30-second stop grace period
+  and shared memory size.
 - Set `TZ` to the timezone of your home internet connection. A mismatch can produce
   Twitch’s “browser not supported” message. Check the host clock as well.
 - Complete login and any email/2FA verification before selecting **Finish sign in**.
@@ -15,7 +16,7 @@ display and Twitch's recorded progress can differ.
 - A closed viewer can be reconnected with **Retry**. Reverse proxies must forward
   WebSocket upgrades for `/api/session/vnc`. Unlock a password-protected dashboard first.
 - `BROWSER_UNAVAILABLE` means required Linux browser/display tools are missing.
-  Use Docker or install the dependencies in the [login guide](authentication.md).
+  Update to the published Docker image or rebuild with the repository's Dockerfile.
 - `BROWSER_ISOLATION` means the browser user cannot be separated from the miner or
   the data/log mount ignores private permissions. Use the unmodified Docker image
   with a Linux filesystem or Docker named volumes.
@@ -36,7 +37,7 @@ browser profile, session file, password, verification code or OAuth headers.
 
 If the message appears inside a working embedded browser, Twitch is rejecting that
 browser's sign-in. Changing the browser used to view the dashboard does not change
-the Chromium browser running inside the container.
+the browser running inside the container.
 
 After checking the timezone and host clock, you can select **Use desktop helper**
 on the sign-in screen and use a native browser on your own computer. Update the miner
@@ -64,8 +65,8 @@ files, cookies, tokens and passwords private.
 TDM also prints a `SESSION_DIAGNOSTIC` JSON line
 after the translated helper explanation. A matching diagnostic is available as
 `helper.diagnostic`, `browser.diagnostic` or `renewal_diagnostic` in `/api/session`.
-Published helpers need a release containing this update; updating only the miner does
-not update the helper executable on your computer.
+Download the [matching helper](authentication.md#desktop-helper-fallback) after an
+upgrade. Updating the miner does not update the helper on your computer.
 
 | Field | Meaning |
 | --- | --- |
@@ -83,9 +84,8 @@ issued server session failed. The original session is still not installed in eit
 case. `reason=headless_fallback` at `issued_validation` or `renewal_validation` means
 Twitch rejected a proof issued by the headless renewal browser. This identifies the
 browser mode and rejection together; it does not establish why Twitch rejected the
-proof. On a Linux source installation, install `xvfb` and
-`xauth` (Debian/Ubuntu: `sudo apt install xvfb xauth`), or use Docker. Renewal retries
-pick up the change; after a failed sign-in, sign in again.
+proof. The published Docker image includes the tools needed for a private display.
+Update to that image or rebuild with the repository's Dockerfile.
 
 `code=CONFIG` with `reason=proxy` at `server_issuance` or `renewal_issuance` means the
 saved proxy URL is not a single `http://` or `https://` proxy address (optional
@@ -177,6 +177,14 @@ goal Twitch does not credit in two attempts of 15 minutes is paused for up to 6 
 then tried again. Watching Twitch yourself on the same account while TDM mines can pause a
 goal the same way. After equipping a badge, use **Clear All Cache** or restart TDM to try
 it at once.
+
+For regular drops, TDM pauses a drop if local estimates reach the 15-minute limit
+twice less than six hours apart and the inventory still shows the same progress.
+The pause lasts up to six hours, leaving time for a final attempt when possible.
+An inventory refresh showing changed minutes ends it early. Manually selecting a
+channel does not override the pause. A steady stream of unchanged Twitch readings
+does not by itself trigger this estimate limit.
+
 Daily goals wait in Inventory until Twitch opens the next window. Once Twitch lists a
 campaign as completed, after its last grant, TDM stops mining it and leaves it out of
 Inventory, unless Twitch still reports progress on it that can be earned now. A goal that
@@ -218,6 +226,25 @@ preserves confirmed bans when a subsequent check fails, until expiry or a confir
 no-ban response. This does not override campaign eligibility or establish that Twitch
 will award progress.
 
+### Unchanged drop progress
+
+Starting in v2.9.0, TDM can try another channel when Twitch
+keeps reporting the same watched minutes for a regular drop. The ten minutes start
+at the first valid reading on that broadcast. A change in minutes, a missing reading
+or a failed watch restarts the timer. Local estimates do not count.
+
+TDM only switches automatically if another live channel can progress the same drop
+and the other drops available on the current channel. Otherwise it stays put. It
+does not override a channel you picked or Manual Mode. To avoid switching straight
+back, TDM normally waits 30 minutes before retrying that broadcast for the same drop.
+This does not prevent offline failover or switching back for a newly available drop.
+If three watch attempts in a row fail on the replacement during that time, TDM can
+return early to the original broadcast if it is still eligible.
+
+This is separate from the pause after repeated estimates and the rules for Open
+Reward Campaigns. A flat reading does not prove a channel is at fault, and switching
+cannot guarantee credit.
+
 ## The dashboard shows `invalid_host`
 
 The browser address uses a host name the dashboard does not trust. Use the miner's
@@ -256,7 +283,7 @@ Reproduce the problem and select **Settings → Account & Maintenance → Dump d
 The result shows the saved JSON filename. With the supplied Docker mount
 `./data:/app/data`, find it in your host's `data/diagnostics` folder; inside the
 container it is `/app/data/diagnostics`. A named volume keeps it in that same container
-path. Source installations use their configured data directory.
+path.
 
 The file contains miner status, relevant settings, campaign/drop progress, channel
 ban results, runtime/browser details and recent sanitized API evidence. Twitch's
@@ -293,13 +320,13 @@ files outside the container.
 
 Before [opening an issue](https://github.com/rangermix/TwitchDropsMiner/issues), search
 for an existing report and read [CONTRIBUTING.md](../CONTRIBUTING.md). Include the TDM
-version or source revision, installation method, operating system, relevant browser,
+version or source revision, Docker image tag, host operating system, relevant browser,
 steps, expected and actual results, and troubleshooting already attempted. For campaign
 issues, include public campaign/channel identifiers and the time with timezone.
 
 Share only relevant, redacted log excerpts. Never share `cookies.jar`,
 `imported-session.json`, `web_auth.json`, a whole data directory, passwords, session
-cookies, or Telegram bot tokens. Support is best-effort for personal installations on
-your own hardware and home network.
+cookies, or Telegram bot tokens. Best-effort support covers Docker deployments for
+personal use on your own hardware and home network.
 
 [All guides](README.md)

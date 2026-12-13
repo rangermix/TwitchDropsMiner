@@ -9,7 +9,6 @@
         "mining_resumed": "Mineração retomada",
         "goes_online": "{channel} esta ONLINE, Mudando...",
         "goes_offline": "{channel} ficou OFFLINE, Mudando...",
-        "drop_stalled": "{channel}: sem progresso do drop há {minutes} minutos ({drop}), mudando...",
         "claimed_drop": "Coletou o drop: {drop}",
         "no_channel": "Sem canal disponivel para assisitir. Esperando por um canal ONLINE...",
         "no_campaign": "Sem campanhas ativas no momento para minerar. Esperando por uma campanha ativa..."
@@ -283,6 +282,9 @@
             "share_watch_streaks": "Compartilhar sequências de exibição durante a exibição passiva",
             "share_watch_streaks_help": "Compartilha uma sequência de exibição assim que a Twitch permitir, somente enquanto o minerador assiste passivamente aos canais da sua lista. A Twitch publica um aviso visível da sequência de exibição no chat desse streamer, com o seu nome.",
             "share_watch_streaks_save_error": "Não foi possível salvar a opção de sequência de exibição. Tente novamente.",
+            "prefer_small_streamers": "Preferir streamers pequenos",
+            "prefer_small_streamers_help": "Entre canais ao vivo com a mesma prioridade, assistir ao que tem menos espectadores em vez de mais.",
+            "prefer_small_streamers_save_error": "Não foi possível salvar a opção de streamers pequenos. Tente novamente.",
             "dump_diagnostics": "Guardar dados de diagnóstico",
             "diagnostics_help": "Guarda o estado desidentificado do minerador e as respostas recentes das APIs, depuradas, em data/diagnostics no volume de dados montado.",
             "diagnostics_saving": "A guardar dados de diagnóstico…",
@@ -302,6 +304,8 @@
                 "help": "Aplica-se ao Discord e ao Telegram, depois de configurar um deles abaixo.",
                 "drop_claimed": "Drops resgatados",
                 "new_release": "Novas versões do TwitchDropsMiner (verificado a cada 6 horas)",
+                "mining_problems": "Problemas: login na Twitch necessário há 30 minutos ou nenhuma visualização bem-sucedida há 15 minutos (e quando forem resolvidos)",
+                "campaign_ending": "Campanhas desejadas com drops não resgatados que terminam em até 24 horas",
                 "save_error": "Não foi possível guardar as opções de notificação. Tente novamente."
             },
             "discord": {

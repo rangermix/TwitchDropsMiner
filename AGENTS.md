@@ -53,7 +53,9 @@ It is the repository's contribution policy, not optional background reading.
   request to unresolved gaps, avoid duplicating unanswered requests, and distinguish
   feature requests, retired version-specific paths, and confirmed recoveries from
   current defects. Never request credentials, authentication files, whole data
-  directories, or unredacted network captures. Preserve the home-hosting support scope.
+  directories, or unredacted network captures. For deployment bugs, ask for a
+  reproduction in the supported Docker setup if the report only covers a direct
+  Python run. Preserve the home-hosting support scope.
 
 1. **Testing**:
    - Always add unit tests for backend changes.
@@ -99,7 +101,7 @@ Twitch Drops Miner is a Python application that automatically mines timed Twitch
 - Async/await architecture with asyncio
 - Session persistence via cookies
 - No stream video/audio download (bandwidth-efficient)
-- Docker-ready for easy deployment
+- Docker is the only supported miner deployment
 
 ## Architecture
 
@@ -222,12 +224,23 @@ lang/                # Translation JSON files (20 languages)
 - `WatchService.should_switch()` allows replacement of an unwatchable current channel
   before comparing priorities. Healthy streams keep the existing priority rules; tied
   `MAX_INT` participants must still take over after an offline or ineligible stream.
+- In Manual Mode, live callbacks must retain a watchable target and fail over only
+  within its game. An explicit pick can retarget it; a categoryless event pick
+  clears the old game lock. A discovery relink must not override an explicit pick.
 
 **src/models/drop.py** - Drop types:
 
 - `TimedDrop`: Drops with minute requirements and progress
 - `BaseDrop`: Base class with claim logic
 - Precondition chains for sequential drops
+- A regular drop that hits the estimate limit twice at the same confirmed minutes,
+  less than `UNCREDITED_RETRY` (6 hours) apart, is held after the
+  reload (`retain_uncredited_hold`) for up to 6 hours, never past the last start that can
+  still finish before the drop or its campaign ends; each reload applies that bound again
+  and never extends a hold. Compare cutoff times, not reload times. Do not carry a hold
+  across a claim or changed inventory minutes. New progress forgets the first cutoff.
+  The hold ends like a later start: `_can_earn_within`
+  and `time_triggers` count its end. Reward groups keep their own hold (`RewardLedger.uncredited`).
 
 **src/web/gui_manager.py** - Web GUI:
 
@@ -397,6 +410,10 @@ lang/                # Translation JSON files (20 languages)
   strings (`select_linked`, `game_linked`, `game_not_linked`, `game_linked_title`,
   `game_not_linked_title`) in every locale and in `GUISettings`. Coverage lives in
   `tests/test_account_link_frontend.py` and `tests/test_game_priority.py`.
+- Keep the one-hour mining lookahead shared by selection and maintenance. Known
+  campaign/drop windows queue games updates, not direct cleanup state changes.
+  Coalesce elapsed boundaries and preserve the configured inventory deadline.
+  Coverage: `tests/test_known_campaign_windows.py`.
 - Connection quality multiplier (1–6) and minimum inventory refresh interval (1–1440
   minutes) share backend bounds between the settings API and startup normalization.
   The API rejects invalid non-null values. Load clamps saved out-of-range integers
@@ -415,7 +432,8 @@ lang/                # Translation JSON files (20 languages)
   Regressions: `test_rejected_update_writes_prints_and_saves_nothing` and
   `test_failed_save_restores_every_field_and_defers_effects`.
 - Persist `mining_opt_ins_revision` atomically with the account-link override and
-  followed-channel option. Return both flags and the revision together. The dashboard
+  followed-channel and small-streamer options. Return all three flags and the revision
+  together. The dashboard
   accepts complete non-stale snapshots so late POST or socket updates cannot revert
   another tab's setting. Regressions live in `test_followed_channels*.py`.
 - `prefer_followed_channels` defaults false and accepts only booleans,
@@ -542,7 +560,29 @@ lang/                # Translation JSON files (20 languages)
   not echo submitted settings. Test Connection reports success only after saving.
   Preserve localized safe Help rendering and `tests/test_discord_*` coverage.
 - `notification_events` (`NotificationEventSettings`) selects alert events for both
-  providers: `drop_claimed` (default true) and `new_release` (default false). Only an
+  providers: `drop_claimed` (default true), `new_release`, `campaign_ending` and
+  `mining_problems` (default false). `NotificationTargets.enabled()`
+  (`src/services/notification_targets.py`) returns the enabled Telegram/Discord notifiers
+  for an event. Keep notification modules importable before the drop models;
+  importing the models eagerly in DiscordNotifier creates a cycle through BaseDrop.
+  `CampaignEndingAlerts` (`src/services/campaign_alert_service.py`) schedules
+  non-blocking delivery after GAMES_UPDATE builds wanted games. Drain it before
+  discarding account state or shutting down. It alerts once per account and wanted,
+  active campaign ending within 24 hours that still offers wanted rewards. Use the same
+  eligible drops as the Wanted Queue to decide whether to alert and count drops, keeping
+  each accepted delivery in `campaign_alerts.json` even if another provider is cancelled.
+  Ignore invalid timestamps, prune expired entries and redact failures to class names.
+  Coverage: `tests/test_campaign_ending_alerts.py`.
+  `HealthMonitor` (`src/services/health_monitor.py`) is an account-independent task
+  started beside `ReleaseService` in `Twitch.run()`. Once a minute, inside mining hours
+  only, it alerts once when `_AuthState.logged_in` has been false for 30 minutes or the
+  selected broadcast has had no successful watch for 15 minutes. Record successful
+  watch transport only while the original channel and broadcast are still current.
+  A stall reports recovery only after a successful watch on the same broadcast; switching
+  channels, going offline, logging out and pausing reset it quietly. Do not use the
+  transport timer as evidence that Twitch credited progress. Messages are
+  fixed English text; failures are logged by class name. Coverage:
+  `tests/test_health_monitor.py`. Only an
   explicit `drop_claimed: false` suppresses claim alerts; settings problems never block a
   claim. Partial updates merge; unknown keys or non-booleans fail before any write.
   Persist the event revision with the choices so late settings responses or broadcasts
@@ -580,7 +620,7 @@ Only the two "nothing to mine" IDLE entries (`change_state(State.IDLE, idle_watc
 
 ### Authentication and integrated browser login
 
-- Current source builds prefer `LoginFirefox` when Firefox 143 or newer is available.
+- Since v2.7.1, Docker builds prefer `LoginFirefox` when Firefox 143 or newer is available.
   Check the version under the browser UID before opening the sign-in window. Alpine
   Chromium can reject fresh Twitch login as unsupported. The image includes both:
   Firefox handles manual sign-in, Chromium retains SDK issuance and renewal over a
@@ -878,33 +918,16 @@ Only the two "nothing to mine" IDLE entries (`change_state(State.IDLE, idle_watc
   covers positive remaining time, exact query cadence, failed watches and stale streams.
 - Twitch reports authoritative progress through User.Drops websocket events and GraphQL
   Inventory/CurrentDrop. Distinguish those readings from dashboard estimates and mocks.
-- A drop stall switches channels (`DropStall`, `WatchService.stall` in `src/services/watch_service.py`).
-  Watching the same channel and broadcast for drops for `STALL_SECONDS` (600) without authenticated
-  progress is a stall, but only while a CurrentDrop answer (a null session counts) or a drop-progress
-  message arrived in the last `STALL_SECONDS / 2`: failing or missing reads never switch, and the first
-  answer after none for `STALL_SECONDS / 2` (an outage, or the first answer at all) restarts the clock.
-  Progress is CurrentDrop or drop-progress minutes above the last reading of that drop on this channel
-  and broadcast, for a drop the channel can earn (a reset to 0 that counts up again is progress), the
-  first reading of such a drop, or a drop-claim message for a campaign the channel can earn. The
-  estimated-minute bump never counts. A new channel or broadcast, a channel `can_watch()` rejects (idle
-  watched or held out) and `stop_watching()` restart the clock. On a stall with another channel that is
-  not held for a campaign the stalled one progresses, the channel is held, the console prints
-  `status.drop_stalled` and the state goes to CHANNEL_SWITCH. The hold escalates per channel:
-  `STALL_COOLDOWN_SECONDS` (1800) doubled for each earlier stall that switched, up to
-  `STALL_HOLD_MAX_SECONDS` (14400), so a dead channel is not picked again every 30 minutes (a user pick in CHANNEL_SWITCH calls `DropStall.release`) and flat
-  progress everywhere rotates ever slower (4 hours: 5 switches with 2 channels, 8 with 3). Progress on the
-  channel (rising minutes, a new drop after another one reported, a claim; not a read or the first reading
-  after a switch) resets its count. A stall without an alternative sets no hold and keeps the count.
-  An alternative is never for another campaign, and in Manual Mode
-  its `channel.game` must be `_manual_target_game`, so the CHANNEL_SWITCH branch keeps Manual Mode.
-  `can_watch()` is False for a held channel only while another channel that is not held can progress one
-  of its campaigns (`WatchService.held_out`), so a hold never leaves drop mining without a channel.
-  Without another channel TDM keeps watching and logs that once per stall. Idle side mode keeps a held
-  channel out of the second slot (`_drops_reason` checks `Twitch.held_out`). A null CurrentDrop answer
-  is a read only when the fallback campaign exists and is no `RewardCampaign`, so a reward-only channel
-  gets no reads and keeps its own extra-minute cutoff. Drop-progress messages are account-wide: a watch
-  elsewhere (the second slot, a browser) that progresses a drop this channel can earn can hide a stall; a message for a drop this channel cannot earn is no read at all.
-  The constants are no setting. Regression coverage: `tests/test_drop_stall.py`.
+- `DropStall` uses accepted CurrentDrop polls, not another timer or request. Require ten
+  continuous minutes of unchanged real minutes for the same regular drop and broadcast.
+  Failed watches, missing/stale readings, progress changes (including websocket
+  corrections) and long gaps break the series. Preserve explicit picks, manual mode and
+  pending state changes. Rank eligible alternatives normally and retain every concurrent
+  mineable drop. A 30-minute return delay is local to that drop and broadcast; it must
+  never block offline failover, a new opportunity, or a user selection. Three consecutive
+  failed watches on the trial broadcast release the delay and allow one guarded return
+  to the original broadcast. Keep this out of the estimate limit, reward ledger and
+  watch-health alerts. See `tests/test_stall_switch.py`.
 - `DropsCampaign.progress_revision` advances on every `TimedDrop.update_minutes()`
   observation, including unchanged values, and before awaiting notification work on a
   successful claim transition. Sibling progress shares this revision. CurrentDrop polling
@@ -1013,10 +1036,13 @@ Persisted operations are defined in `src/config/operations.py` as `GQL_OPERATION
 - **AvailableDrops** - Check which campaigns a channel qualifies for (badge validation)
 - **NotificationsDelete** - Delete Twitch notifications
 
-Open Reward Campaigns use four raw `GQLRawQuery` operations, `REWARD_CAMPAIGNS_QUERY`,
-`REWARD_PROGRESS_QUERY`, `REWARD_HINTS_QUERY` (optional window and badge hints) and
-`REWARD_COMPLETED_QUERY` (optional completed list); the two optional ones run concurrently,
-each with its own 5 s timeout. They have no persisted hashes.
+Open Reward Campaigns use five raw `GQLRawQuery` operations, `REWARD_CAMPAIGNS_QUERY`,
+`REWARD_PROGRESS_QUERY`, `REWARD_HINTS_QUERY` (optional window and badge hints),
+`REWARD_COMPLETED_QUERY` (optional completed list) and `REWARD_ARTWORK_QUERY` (only for
+missing artwork). Run the optional queries concurrently with individual 5 s timeouts.
+Keep artwork separate from progress and catalog reads. Match by campaign, group and
+reward ID; prefer public Twitch CDN thumbnails, then banners, then campaign images.
+Artwork failures must not remove campaigns. These operations have no persisted hashes.
 
 ### Channel Selection Priority
 
@@ -1025,8 +1051,16 @@ each with its own 5 s timeout. They have no persisted hashes.
 3. Game priority order (from settings)
 4. More wanted campaigns progressable on the channel, at equal priority and ACL status
    (`ChannelService.get_selection_priority()`, also used by `should_switch()`)
-5. Viewer count (descending)
+5. Viewer count (descending; ascending with `prefer_small_streamers`)
 6. Maximum 198 channels tracked simultaneously
+
+`prefer_small_streamers` (default false, StrictBool) flips only the viewer tie-break,
+using current counts at discovery and automatic replacement. Keep offline channels
+last among equally ranked channels. Preserve the followed-channel tie-break and do not
+switch away from an eligible channel based only on viewer counts. Reserve one tracking
+slot for the eligible watched stream without promoting it in selection order. A tracked
+channel event must not preempt an already-queued opt-in automatic selection. Coverage:
+`tests/test_prefer_small_streamers.py`.
 
 ### Maintenance Task
 
@@ -1092,7 +1126,8 @@ login_text = _.t["login"]["status"]["logged_in"]  # Returns "Logged in"
 - **src/config/settings.py** - Application settings with JSON persistence
 - **src/exceptions.py** - Custom exceptions (MinerException, ExitRequest, RequestException, RequestInvalid, WebsocketClosed, LoginException, CaptchaRequired, GQLException, GQLServerError)
 - **src/drop_history.py** - Claimed-drop history store (`DropHistory`) with atomic JSON
-  persistence, filtering, stats, and CSV export; recorded on every successful drop claim
+  persistence, filtering, stats, and CSV export. Record confirmed regular claims before
+  the first dashboard or notification await. Keep numbered reward grants separate.
 - **src/utils/** - Helper utilities (string_utils, json_utils, async_helpers, rate_limiter, backoff)
 - **src/i18n/** - Internationalization package with TypedDict schema and Translator class
   - **translator.py** - Translator class with typed translation schema (Translation TypedDict)
@@ -1117,7 +1152,7 @@ source env/bin/activate
 ### Running the Application
 
 ```bash
-# Run from source (remember to activate venv first!)
+# Run locally for development only (activate venv first!)
 source env/bin/activate && python main.py
 
 # With verbose logging (stackable: -vv, -vvv)
@@ -1225,9 +1260,11 @@ protocol rejection; preserve rejection and target-cleanup assertions.
 - `.github/workflows/contributors.yml` credits the human author of each pull request
   merged into `main`, including linked pull request numbers in the alphabetically sorted
   Contributors table in `README.md`.
-- The contributor workflow runs with write access through `pull_request_target`. It must
-  only check out and execute trusted code from the default branch; never fetch or run
-  pull request head code in that workflow.
+- The contributor workflow runs after pushes to canonical `main` and can be run
+  manually on `main`. Only its guarded job can write contents; it checks out trusted
+  `main` and queries GitHub's paginated merge metadata for the author, never fetching
+  or executing pull request heads. Reconcile missing entries idempotently; preserve
+  credits from before the replay cutoff. Push normally; never force-push.
 - Keep the contributor table header and the `<!-- contributors:start -->` and
   `<!-- contributors:end -->` markers in `README.md`; the updater fails closed if the
   table header or either marker is missing, duplicated, or malformed.
@@ -1377,11 +1414,12 @@ The application uses a web-based interface accessible via browser:
 ## Project Scope
 
 This is a hobby project for personal use on the user's own hardware and home network.
-Support is limited to that setup and is provided on a best-effort basis. VPS, cloud,
-other third-party hosting environments, and services operated for other users are
-outside the support scope. Remote dashboard access and Docker support do not expand
-that deployment scope. Keep the README disclaimer and contribution guidance consistent
-with this policy when reviewing proposals or documenting deployment options.
+Best-effort support is limited to Docker deployments, whether using the published
+image or a locally built Docker image. Running the miner directly with Python is for
+development and testing only. VPS, cloud, other third-party hosting environments,
+and services operated for other users are outside the support scope. Remote dashboard
+access and the separate desktop sign-in helper do not expand that deployment scope.
+Keep the README, public guides, and contribution guidance consistent with this policy.
 
 **Supported:**
 
@@ -1393,6 +1431,7 @@ with this policy when reviewing proposals or documenting deployment options.
 
 **NOT supported:**
 
+- Direct Python deployment of the miner
 - Multi-account support
 - Channel points mining while a drop can be mined with one slot, on a channel drops can use or with drops on, or on channels the user did not list
 - Desktop GUI

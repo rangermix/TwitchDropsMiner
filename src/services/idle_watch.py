@@ -244,8 +244,7 @@ class IdleWatchService:
             return "drop_channel"
         # the drops flag alone is no reason: track() also sets it for a Twitch-wide or unmined game's campaign,
         # so the AvailableDrops answer and _blocking() decide
-        # a channel held out after a drop stall goes back to drop mining after its cooldown
-        return "drops_usable" if tw.can_watch(channel) or tw.held_out(channel) else None
+        return "drops_usable" if tw.can_watch(channel) else None
 
     def _side_reason(self, channel: Channel) -> str | None:
         """Why side mode may not watch channel now (a SIDE_REASONS key), None when it may."""

@@ -9,7 +9,6 @@
         "mining_resumed": "Collecte reprise",
         "goes_online": "{channel} passe EN LIGNE, changement...",
         "goes_offline": "{channel} passe HORS LIGNE, changement...",
-        "drop_stalled": "{channel} : aucune progression du drop depuis {minutes} minutes ({drop}), changement...",
         "claimed_drop": "Drop récupéré : {drop}",
         "no_channel": "Aucune chaîne disponible à regarder. En attente d'une chaîne EN LIGNE...",
         "no_campaign": "Aucune campagne active pour laquelle miner des drops. En attente d'une campagne active..."
@@ -283,6 +282,9 @@
             "share_watch_streaks": "Partager les séries de visionnage pendant le visionnage passif",
             "share_watch_streaks_help": "Partage une série de visionnage dès que Twitch l'autorise, uniquement pendant que le mineur regarde passivement vos chaînes listées. Twitch publie alors, sous votre nom, une notification visible de série de visionnage dans le chat du streamer.",
             "share_watch_streaks_save_error": "Impossible d'enregistrer l'option de série de visionnage. Veuillez réessayer.",
+            "prefer_small_streamers": "Privilégier les petits streamers",
+            "prefer_small_streamers_help": "Parmi les chaînes en direct de même priorité, regarder celle qui a le moins de spectateurs au lieu du plus.",
+            "prefer_small_streamers_save_error": "Impossible d'enregistrer l'option des petits streamers. Veuillez réessayer.",
             "dump_diagnostics": "Enregistrer les données de diagnostic",
             "diagnostics_help": "Enregistre l’état désidentifié du mineur et les réponses récentes des API, expurgées, dans data/diagnostics sur votre volume de données monté.",
             "diagnostics_saving": "Enregistrement des données de diagnostic…",
@@ -302,6 +304,8 @@
                 "help": "S’applique à Discord et Telegram, dès que l’un d’eux est configuré ci-dessous.",
                 "drop_claimed": "Drops récupérés",
                 "new_release": "Nouvelles versions de TwitchDropsMiner (vérifié toutes les 6 heures)",
+                "mining_problems": "Problèmes : connexion Twitch requise depuis 30 minutes ou aucun visionnage réussi depuis 15 minutes (et lorsqu'ils sont résolus)",
+                "campaign_ending": "Campagnes souhaitées avec des drops non réclamés se terminant dans les 24 heures",
                 "save_error": "Impossible d’enregistrer les choix de notification. Veuillez réessayer."
             },
             "discord": {

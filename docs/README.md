@@ -9,7 +9,7 @@ and [Using the dashboard](usage.md).
 
 | Guide | What you will find |
 | --- | --- |
-| [Installation](installation.md) | Docker, Compose, source setup, persistent data, and upgrades |
+| [Installation](installation.md) | Docker, Compose, local image builds, persistent data, and upgrades |
 | [Twitch login](authentication.md) | Dashboard browser login, existing sessions, logout, and automatic renewal |
 | [Using the dashboard](usage.md) | Game priorities, campaigns, inventory, ignored rewards, and drop history |
 | [Dashboard access](dashboard-access.md) | Optional password protection, reverse proxies, and password recovery |
@@ -19,14 +19,14 @@ and [Using the dashboard](usage.md).
 
 These guides describe the current source tree. Published versions may differ; check
 the [release notes and available assets](https://github.com/rangermix/TwitchDropsMiner/releases)
-for your version. The [installation guide](installation.md#choose-a-version) explains
-how to use an unreleased source revision without mixing incompatible downloads.
+for your version. The [installation guide](installation.md#build-a-source-checkout)
+explains how to build a Docker image from a specific revision.
 
 ## Supported use
 
-This is a hobby project for personal use on your own hardware and home network.
-Support is best-effort and limited to that setup. VPS, cloud, other third-party
-hosting, and services operated for other users are outside the support scope.
+This is a hobby project. Best-effort support covers Docker deployments for personal
+use on your own hardware and home network. Direct Python runs, VPS, cloud, other
+third-party hosting, and services operated for other users are not supported.
 Continued compatibility with Twitch is not guaranteed.
 
 Link the correct game account to receive in-game rewards. TDM skips campaigns

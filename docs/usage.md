@@ -35,6 +35,11 @@ uses the defaults of 1 and 30 minutes for values of the wrong type.
 The new refresh interval applies when the next inventory refresh starts its timer.
 Use **Reload Campaigns** to start a new refresh cycle.
 
+Between inventory reads, TDM recalculates the game list when a known campaign or
+drop enters the one-hour lookahead, starts, or ends. This can trigger channel
+searches and normal auto-claim checks without resetting the refresh timer.
+New campaigns missing from the last inventory still need a refresh.
+
 ## Choose games and priorities
 
 In **Settings → Games → Mining list**, put the games you most want first. Drag a game to
@@ -117,26 +122,16 @@ queue order and reward settings still take precedence. A manually chosen channel
 is protected from the follow tie-break while it stays selected. TDM checks up to
 100 live followed channels each time it reloads channels.
 
-### Channels without drop progress
+### Prefer small streamers
 
-When Twitch reports no progress for 10 minutes on the channel TDM mines, TDM switches
-to another channel for the same campaign (never to another game). Only Twitch's own progress
-readings count, never the estimated minutes on the dashboard. Progress means a drop's
-minutes went up, another drop started, or a drop was claimed. The 10 minutes start again
-when TDM watches another channel or the channel starts a new broadcast.
-
-TDM switches only while Twitch answers its progress requests. During a Twitch outage, or
-when the requests fail, it keeps watching, and the 10 minutes start again once Twitch answers.
-The console shows a line when TDM switches, and the channel then stays out of drop mining
-for 30 minutes. Each further switch away from the same channel doubles that time, up to 4 hours
-(30 minutes, 1 hour, 2 hours, 4 hours), so a channel that stopped counting is not picked again every
-half hour and TDM switches less and less often when progress stops on every channel. Progress on the
-channel starts it at 30 minutes again, and picking the channel yourself on the Channels tab ends the hold. When no other channel can be mined, TDM keeps watching the channel and notes
-that in the log. In Manual Mode TDM only switches to another channel of the Manual Mode game,
-so Manual Mode stays on. Idle watching's second slot does not use a channel that is held out
-this way. Sitewide reward campaigns keep their own progress check. Twitch reports drop
-progress for the whole account, so watching elsewhere (the second slot or a browser) can
-hide a channel without progress.
+**Settings → Mining → Prefer small streamers** is available from v2.9.0 and is off
+by default. Normally TDM watches the live channel with the most viewers among
+channels of equal priority. When on, it picks the one with the fewest viewers among
+the channels it found (up to 20 per Twitch directory lookup, plus campaign
+allowlists) instead. Priorities, campaign allowlists, followed channels and a manually
+chosen channel still take precedence; offline channels are never preferred. The
+setting applies when TDM next ranks tracked channels for an automatic pick.
+Viewer counts alone do not interrupt the current stream.
 
 ### Special Events and IRL campaigns
 
@@ -223,7 +218,7 @@ linking.
 
 ## Choose when to claim drops
 
-Source builds with these controls automatically claim eligible drops by default.
+TDM claims eligible drops automatically by default. Since v2.8.0, you can change this:
 
 - **Settings → Mining → Automatically claim rewards** sets the global default.
 - Expand a campaign in **Inventory** and set **Game claim mode** for all of its

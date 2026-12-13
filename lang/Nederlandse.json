@@ -9,7 +9,6 @@
         "mining_resumed": "Drops verzamelen hervat",
         "goes_online": "{channel} is ONLINE gegaan, wijzig...",
         "goes_offline": "{channel} is OFFLINE gegaan, wijzig...",
-        "drop_stalled": "{channel}: geen drop-voortgang in {minutes} minuten ({drop}), wijzig...",
         "claimed_drop": "Drop verkregen: {drop}",
         "no_channel": "Geen deelnemende kanalen online. Wachten op steamers...",
         "no_campaign": "Geen actieve campagnes beschikbaar. Wachten op nieuwe campagne..."
@@ -283,6 +282,9 @@
             "share_watch_streaks": "Kijkreeksen delen tijdens passief kijken",
             "share_watch_streaks_help": "Deelt een kijkreeks (watch streak) zodra Twitch dat toestaat, alleen terwijl de miner passief naar je kanalen in de lijst kijkt. Twitch plaatst onder jouw naam een zichtbare melding over de kijkreeks in de chat van die streamer.",
             "share_watch_streaks_save_error": "De optie voor kijkreeksen kon niet worden opgeslagen. Probeer het opnieuw.",
+            "prefer_small_streamers": "Kleine streamers voorrang geven",
+            "prefer_small_streamers_help": "Kijk bij live kanalen met dezelfde prioriteit naar het kanaal met de minste kijkers in plaats van de meeste.",
+            "prefer_small_streamers_save_error": "De optie voor kleine streamers kon niet worden opgeslagen. Probeer het opnieuw.",
             "dump_diagnostics": "Diagnosegegevens opslaan",
             "diagnostics_help": "Slaat de minerstatus zonder identificerende gegevens en recente opgeschoonde API-antwoorden op in data/diagnostics op het gekoppelde gegevensvolume.",
             "diagnostics_saving": "Diagnosegegevens opslaan…",
@@ -302,6 +304,8 @@
                 "help": "Geldt voor Discord en Telegram, zodra een van beide hieronder is ingesteld.",
                 "drop_claimed": "Geclaimde drops",
                 "new_release": "Nieuwe TwitchDropsMiner-versies (elke 6 uur gecontroleerd)",
+                "mining_problems": "Problemen: Twitch-aanmelding al 30 minuten nodig of al 15 minuten niet succesvol gekeken (en wanneer ze verholpen zijn)",
+                "campaign_ending": "Gewenste campagnes met niet-geclaimde drops die binnen 24 uur eindigen",
                 "save_error": "Meldingskeuzes konden niet worden opgeslagen. Probeer het opnieuw."
             },
             "discord": {

@@ -4,8 +4,8 @@ drop_history.py — Claimed drop history with CSV/JSON export.
 Usage:
     from src.drop_history import DropHistory
 
-    history = DropHistory(data_dir)          # opens or creates history.json
-    history.record(drop, campaign)           # call right after drop.claim()
+    history = DropHistory(data_dir)          # loads drop_history.json
+    history.record(drop, campaign)           # after confirmation, before notifications
     history.to_csv()                         # returns CSV string
     history.get_entries(game="Valorant")     # filtered entries list
 """
@@ -79,7 +79,7 @@ class DropHistory:
     ) -> bool:
         """
         Persist a claimed drop to history.
-        Call this immediately after ``await drop.claim()`` returns.
+        Record confirmed claims before awaiting dashboard or provider notifications.
         Return whether the entry is saved. A duplicate retries a previous failed disk write.
         """
         drop_id: str = entry_id or drop.id

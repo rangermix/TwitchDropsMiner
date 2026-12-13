@@ -15,7 +15,6 @@ class StatusMessages(TypedDict):
     mining_resumed: str
     goes_online: str
     goes_offline: str
-    drop_stalled: str
     claimed_drop: str
     no_channel: str
     no_campaign: str
@@ -278,6 +277,8 @@ class GUINotificationEventSettings(TypedDict):
     help: str
     drop_claimed: str
     new_release: str
+    campaign_ending: str
+    mining_problems: str
     save_error: str
 
 
@@ -326,6 +327,9 @@ class GUISettings(TypedDict):
     share_watch_streaks: str
     share_watch_streaks_help: str
     share_watch_streaks_save_error: str
+    prefer_small_streamers: str
+    prefer_small_streamers_help: str
+    prefer_small_streamers_save_error: str
     general: GUISettingsGeneral
     tab_mining: str
     tab_games: str

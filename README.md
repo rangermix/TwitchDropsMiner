@@ -8,13 +8,13 @@ Mining reads playlist metadata and checks segment response headers to keep bandw
   <a href="https://github.com/rangermix/TwitchDropsMiner/releases"><img src="https://img.shields.io/github/v/release/rangermix/TwitchDropsMiner?style=for-the-badge&color=brightgreen" alt="Latest release"></a>
   <a href="https://hub.docker.com/r/rangermix/twitch-drops-miner"><img src="https://img.shields.io/docker/pulls/rangermix/twitch-drops-miner?style=for-the-badge&color=blue" alt="Docker pulls"></a>
   <a href="https://github.com/rangermix/TwitchDropsMiner/blob/main/LICENSE"><img src="https://img.shields.io/github/license/rangermix/TwitchDropsMiner?style=for-the-badge&color=orange" alt="License"></a>
-  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/Python-3.12+-blue?style=for-the-badge&logo=python" alt="Python 3.12 or newer"></a>
 </p>
 
 TDM discovers eligible campaigns, selects live channels, and tracks and claims rewards
-from a web dashboard. Run it on your own computer or home server. This hobby project
-supports personal use on your own hardware and home network; third-party hosting and
-services operated for other users are outside its support scope.
+from a web dashboard. Docker is the only supported way to deploy the miner: use the
+published image or build one from the repository. This hobby project supports
+personal use on your own hardware and home network. Running the miner directly
+with Python, third-party hosting, and services operated for other users are not supported.
 
 ![Twitch Drops Miner web dashboard in light and dark mode](./screenshot.png)
 
@@ -27,18 +27,19 @@ services operated for other users are outside its support scope.
   reward artwork and live drop progress.
   Starting in v2.6.0, the queue's information button explains which ordering rules apply.
 - Track campaigns and rewards, and ignore drops you do not want.
-- In source builds with this feature, keep the default automatic claiming or
+- In images with this feature, keep the default automatic claiming or
   [choose when to claim drops yourself](docs/usage.md#choose-when-to-claim-drops).
 - Starting in v2.7.0, track [watch-based Open Reward Campaigns](docs/troubleshooting.md#no-campaigns-or-no-progress)
-  and see how many times you have earned a repeat reward.
+  and see how many times you have earned a repeat reward. Builds with artwork fallback
+  show a reward banner or campaign image when the thumbnail is missing.
 - Skip channels while Twitch reports an active ban, including temporary bans.
 - Optionally [prefer channels you follow](docs/usage.md#prefer-channels-you-follow)
-  when otherwise equally ranked channels offer the same drops.
+  when otherwise equally ranked channels offer the same drops, or
+  [prefer smaller streams](docs/usage.md#prefer-small-streamers) when ranking eligible channels.
 - Sign in inside the dashboard; TDM saves and renews your session automatically.
-- Review claimed-drop history, export it to CSV, and set up
-  [Telegram or Discord alerts](docs/notifications.md) for claims and new versions.
+- Review [claims recorded by TDM](docs/usage.md#drop-history), export them to CSV, and set up
+  [Telegram or Discord alerts](docs/notifications.md) for claims, new versions and optional mining reminders.
   Discord claim alerts include reward artwork when available.
-  See [drop history recovery](docs/usage.md#drop-history) if the local file is damaged.
 - Manage everything from a web dashboard with optional password protection.
 - Set daily [mining hours](docs/usage.md#mining-hours) in the miner’s local timezone.
 - [Pause mining](docs/usage.md#pause-mining) for 10 minutes, an hour, until tomorrow,
@@ -48,7 +49,8 @@ services operated for other users are outside its support scope.
   Reconnecting to the same running miner keeps its latest pause state.
 
 Rejected settings requests and failed saves keep your previous settings.
-See [connection and refresh limits](docs/usage.md#connection-and-refresh-settings).
+TDM rechecks known drop windows between [inventory refreshes](docs/usage.md#connection-and-refresh-settings).
+New campaigns still need a refresh.
 
 In v2.4.0, Settings groups controls into **General**, **Mining**, **Games**,
 **Notifications**, and **Account & Maintenance**. The **Pause** menu stops watching
@@ -82,6 +84,8 @@ on narrow screens. See
 
 TDM ignores progress-poll responses superseded by newer campaign observations
 or inventory reloads. Fresh Twitch readings can still correct local progress.
+See [progress troubleshooting](docs/troubleshooting.md#no-campaigns-or-no-progress)
+if TDM temporarily skips a drop after repeated estimates.
 
 Use **Settings → Account & Maintenance → Dump diagnosis data** for bug reports. It saves
 deidentified miner state and recent sanitized API responses in your data volume;
@@ -89,8 +93,11 @@ see [diagnosis data](docs/troubleshooting.md#save-diagnosis-data).
 
 TDM checks active Drop progress about once a minute while successfully watching,
 including when a reward still has substantial watch time remaining.
-It rechecks the current stream during channel refresh and switches to another
-eligible stream when it detects the broadcast has ended.
+Starting in v2.9.0, TDM can try another eligible channel after ten minutes of
+[unchanged progress](docs/troubleshooting.md#unchanged-drop-progress) reported by
+Twitch. It can return if the new channel fails. This does not override a manual pick.
+When a stream ends, TDM looks for another eligible channel. In
+[Manual Mode](docs/usage.md#channels-and-manual-selection), it tries the selected game first.
 
 ## Quick start
 
@@ -106,13 +113,13 @@ images.
 Pull and start the published image:
 
 ```bash
-docker pull rangermix/twitch-drops-miner:2.7.0
+docker pull rangermix/twitch-drops-miner:2.9.0
 docker run -d \
   --name twitch-drops-miner --init --stop-timeout 30 --shm-size 256m \
   -p 8080:8080 -e TZ=Australia/Sydney \
   -v "${PWD}/data:/app/data" \
   --restart unless-stopped \
-  rangermix/twitch-drops-miner:2.7.0
+  rangermix/twitch-drops-miner:2.9.0
 ```
 
 ### Docker Compose
@@ -123,7 +130,7 @@ inside it. Set `TZ` to your home internet connection's timezone:
 ```yaml
 services:
   twitch-drops-miner:
-    image: rangermix/twitch-drops-miner:2.7.0
+    image: rangermix/twitch-drops-miner:2.9.0
     container_name: twitch-drops-miner
     init: true
     stop_grace_period: 30s
@@ -149,10 +156,8 @@ another device on your home network. Host names not covered by the
 [allowed host names](docs/dashboard-access.md#allowed-host-names) need `ALLOWED_HOSTS`.
 The `PUBLIC_BASE_URL` host needs no extra entry, even if it ends in a dot.
 Keep the `data` directory when updating.
-For Compose management, source builds, and switching an existing installation to
-Compose, see the [installation guide](docs/installation.md#docker-compose).
-For source security rebuilds with refreshed base images and packages, see the
-[build instructions](docs/installation.md#docker).
+See the [installation guide](docs/installation.md) for Compose management, local
+Docker builds, and [moving from a direct Python run to Docker](docs/installation.md#move-a-direct-python-installation-to-docker).
 
 ## Sign in
 
@@ -169,14 +174,13 @@ keeps running until the attempt finishes or times out.
 
 Set Docker’s `TZ` to match your home internet connection’s timezone; change
 `Australia/Sydney` in the example as needed. Browsers and the temporary display are
-included in the image. Current source builds prefer Firefox for sign-in and use Chromium for
-renewal. The published v2.7.0 image uses Chromium for both. Your everyday browser profile is separate.
+included in the image. TDM prefers Firefox for sign-in and uses Chromium
+for renewal. Your everyday browser profile is separate.
 TDM renews the session automatically using a private verification browser, separate
-from the sign-in viewer. Linux/macOS use a private pipe for this browser's control
-connection; v2.5.0 preserves it through display wrappers. Windows uses loopback.
+from the sign-in viewer.
 See [session renewal](docs/authentication.md).
-In current source builds, the saved proxy also applies to server verification and
-renewal. See [proxy routing](docs/authentication.md#proxy-routing).
+The saved proxy also applies to verification and renewal. See
+[proxy routing](docs/authentication.md#proxy-routing) for SOCKS5 support in v2.9.0.
 **Settings → Account & Maintenance → Log out of Twitch** clears this miner’s session
 and opens sign in again for account replacement.
 See [authentication](docs/authentication.md) and [troubleshooting](docs/troubleshooting.md).
@@ -273,17 +277,19 @@ or [buying the maintainer a coffee](https://buymeacoffee.com/rangermix).
 
 ## Contributors
 
+GitHub credits pull request authors here after their changes are merged.
+
 <details>
 <summary>People who contributed merged pull requests</summary>
 
 <!-- contributors:start -->
 | Contributor | Merged pull requests |
 | --- | --- |
-| [@0zLloen](https://github.com/0zLloen) | [#152](https://github.com/rangermix/TwitchDropsMiner/pull/152) · [#185](https://github.com/rangermix/TwitchDropsMiner/pull/185) · [#191](https://github.com/rangermix/TwitchDropsMiner/pull/191) · [#188](https://github.com/rangermix/TwitchDropsMiner/pull/188) · [#192](https://github.com/rangermix/TwitchDropsMiner/pull/192) · [#193](https://github.com/rangermix/TwitchDropsMiner/pull/193) · [#194](https://github.com/rangermix/TwitchDropsMiner/pull/194) · [#186](https://github.com/rangermix/TwitchDropsMiner/pull/186) · [#189](https://github.com/rangermix/TwitchDropsMiner/pull/189) · [#175](https://github.com/rangermix/TwitchDropsMiner/pull/175) · [#176](https://github.com/rangermix/TwitchDropsMiner/pull/176) · [#202](https://github.com/rangermix/TwitchDropsMiner/pull/202) · [#200](https://github.com/rangermix/TwitchDropsMiner/pull/200) · [#201](https://github.com/rangermix/TwitchDropsMiner/pull/201) · [#204](https://github.com/rangermix/TwitchDropsMiner/pull/204) · [#207](https://github.com/rangermix/TwitchDropsMiner/pull/207) · [#216](https://github.com/rangermix/TwitchDropsMiner/pull/216) · [#222](https://github.com/rangermix/TwitchDropsMiner/pull/222) · [#215](https://github.com/rangermix/TwitchDropsMiner/pull/215) · [#226](https://github.com/rangermix/TwitchDropsMiner/pull/226) · [#224](https://github.com/rangermix/TwitchDropsMiner/pull/224) · [#223](https://github.com/rangermix/TwitchDropsMiner/pull/223) · [#209](https://github.com/rangermix/TwitchDropsMiner/pull/209) · [#237](https://github.com/rangermix/TwitchDropsMiner/pull/237) · [#229](https://github.com/rangermix/TwitchDropsMiner/pull/229) |
+| [@0zLloen](https://github.com/0zLloen) | [#152](https://github.com/rangermix/TwitchDropsMiner/pull/152) · [#185](https://github.com/rangermix/TwitchDropsMiner/pull/185) · [#191](https://github.com/rangermix/TwitchDropsMiner/pull/191) · [#188](https://github.com/rangermix/TwitchDropsMiner/pull/188) · [#192](https://github.com/rangermix/TwitchDropsMiner/pull/192) · [#193](https://github.com/rangermix/TwitchDropsMiner/pull/193) · [#194](https://github.com/rangermix/TwitchDropsMiner/pull/194) · [#186](https://github.com/rangermix/TwitchDropsMiner/pull/186) · [#189](https://github.com/rangermix/TwitchDropsMiner/pull/189) · [#175](https://github.com/rangermix/TwitchDropsMiner/pull/175) · [#176](https://github.com/rangermix/TwitchDropsMiner/pull/176) · [#202](https://github.com/rangermix/TwitchDropsMiner/pull/202) · [#200](https://github.com/rangermix/TwitchDropsMiner/pull/200) · [#201](https://github.com/rangermix/TwitchDropsMiner/pull/201) · [#204](https://github.com/rangermix/TwitchDropsMiner/pull/204) · [#207](https://github.com/rangermix/TwitchDropsMiner/pull/207) · [#216](https://github.com/rangermix/TwitchDropsMiner/pull/216) · [#222](https://github.com/rangermix/TwitchDropsMiner/pull/222) · [#215](https://github.com/rangermix/TwitchDropsMiner/pull/215) · [#226](https://github.com/rangermix/TwitchDropsMiner/pull/226) · [#224](https://github.com/rangermix/TwitchDropsMiner/pull/224) · [#223](https://github.com/rangermix/TwitchDropsMiner/pull/223) · [#209](https://github.com/rangermix/TwitchDropsMiner/pull/209) · [#237](https://github.com/rangermix/TwitchDropsMiner/pull/237) · [#229](https://github.com/rangermix/TwitchDropsMiner/pull/229) · [#250](https://github.com/rangermix/TwitchDropsMiner/pull/250) · [#247](https://github.com/rangermix/TwitchDropsMiner/pull/247) · [#248](https://github.com/rangermix/TwitchDropsMiner/pull/248) |
 | [@3lb0z0](https://github.com/3lb0z0) | [#110](https://github.com/rangermix/TwitchDropsMiner/pull/110) |
 | [@andreluisfc](https://github.com/andreluisfc) | [#76](https://github.com/rangermix/TwitchDropsMiner/pull/76) |
 | [@birdhimself](https://github.com/birdhimself) | [#41](https://github.com/rangermix/TwitchDropsMiner/pull/41) |
-| [@brk275](https://github.com/brk275) | [#171](https://github.com/rangermix/TwitchDropsMiner/pull/171) · [#172](https://github.com/rangermix/TwitchDropsMiner/pull/172) · [#179](https://github.com/rangermix/TwitchDropsMiner/pull/179) · [#197](https://github.com/rangermix/TwitchDropsMiner/pull/197) · [#195](https://github.com/rangermix/TwitchDropsMiner/pull/195) |
+| [@brk275](https://github.com/brk275) | [#171](https://github.com/rangermix/TwitchDropsMiner/pull/171) · [#172](https://github.com/rangermix/TwitchDropsMiner/pull/172) · [#179](https://github.com/rangermix/TwitchDropsMiner/pull/179) · [#197](https://github.com/rangermix/TwitchDropsMiner/pull/197) · [#195](https://github.com/rangermix/TwitchDropsMiner/pull/195) · [#270](https://github.com/rangermix/TwitchDropsMiner/pull/270) · [#269](https://github.com/rangermix/TwitchDropsMiner/pull/269) · [#268](https://github.com/rangermix/TwitchDropsMiner/pull/268) · [#271](https://github.com/rangermix/TwitchDropsMiner/pull/271) |
 | [@capkz](https://github.com/capkz) | [#70](https://github.com/rangermix/TwitchDropsMiner/pull/70) |
 | [@Dolverin](https://github.com/Dolverin) | [#142](https://github.com/rangermix/TwitchDropsMiner/pull/142) |
 | [@EthanBlazkowicz](https://github.com/EthanBlazkowicz) | [#33](https://github.com/rangermix/TwitchDropsMiner/pull/33) · [#196](https://github.com/rangermix/TwitchDropsMiner/pull/196) |
@@ -291,8 +297,8 @@ or [buying the maintainer a coffee](https://buymeacoffee.com/rangermix).
 | [@Klages](https://github.com/Klages) | [#94](https://github.com/rangermix/TwitchDropsMiner/pull/94) · [#95](https://github.com/rangermix/TwitchDropsMiner/pull/95) · [#183](https://github.com/rangermix/TwitchDropsMiner/pull/183) |
 | [@Knight-sys](https://github.com/Knight-sys) | [#3](https://github.com/rangermix/TwitchDropsMiner/pull/3) |
 | [@qfmc7040](https://github.com/qfmc7040) | [#231](https://github.com/rangermix/TwitchDropsMiner/pull/231) |
-| [@rangermix](https://github.com/rangermix) | [#1](https://github.com/rangermix/TwitchDropsMiner/pull/1) · [#2](https://github.com/rangermix/TwitchDropsMiner/pull/2) · [#7](https://github.com/rangermix/TwitchDropsMiner/pull/7) · [#8](https://github.com/rangermix/TwitchDropsMiner/pull/8) · [#9](https://github.com/rangermix/TwitchDropsMiner/pull/9) · [#13](https://github.com/rangermix/TwitchDropsMiner/pull/13) · [#20](https://github.com/rangermix/TwitchDropsMiner/pull/20) · [#24](https://github.com/rangermix/TwitchDropsMiner/pull/24) · [#29](https://github.com/rangermix/TwitchDropsMiner/pull/29) · [#32](https://github.com/rangermix/TwitchDropsMiner/pull/32) · [#45](https://github.com/rangermix/TwitchDropsMiner/pull/45) · [#74](https://github.com/rangermix/TwitchDropsMiner/pull/74) · [#79](https://github.com/rangermix/TwitchDropsMiner/pull/79) · [#80](https://github.com/rangermix/TwitchDropsMiner/pull/80) · [#84](https://github.com/rangermix/TwitchDropsMiner/pull/84) · [#86](https://github.com/rangermix/TwitchDropsMiner/pull/86) · [#88](https://github.com/rangermix/TwitchDropsMiner/pull/88) · [#93](https://github.com/rangermix/TwitchDropsMiner/pull/93) · [#89](https://github.com/rangermix/TwitchDropsMiner/pull/89) · [#90](https://github.com/rangermix/TwitchDropsMiner/pull/90) · [#91](https://github.com/rangermix/TwitchDropsMiner/pull/91) · [#92](https://github.com/rangermix/TwitchDropsMiner/pull/92) · [#104](https://github.com/rangermix/TwitchDropsMiner/pull/104) · [#105](https://github.com/rangermix/TwitchDropsMiner/pull/105) · [#116](https://github.com/rangermix/TwitchDropsMiner/pull/116) · [#119](https://github.com/rangermix/TwitchDropsMiner/pull/119) · [#120](https://github.com/rangermix/TwitchDropsMiner/pull/120) · [#124](https://github.com/rangermix/TwitchDropsMiner/pull/124) · [#125](https://github.com/rangermix/TwitchDropsMiner/pull/125) · [#126](https://github.com/rangermix/TwitchDropsMiner/pull/126) · [#127](https://github.com/rangermix/TwitchDropsMiner/pull/127) · [#131](https://github.com/rangermix/TwitchDropsMiner/pull/131) · [#133](https://github.com/rangermix/TwitchDropsMiner/pull/133) · [#145](https://github.com/rangermix/TwitchDropsMiner/pull/145) · [#146](https://github.com/rangermix/TwitchDropsMiner/pull/146) · [#149](https://github.com/rangermix/TwitchDropsMiner/pull/149) · [#153](https://github.com/rangermix/TwitchDropsMiner/pull/153) · [#154](https://github.com/rangermix/TwitchDropsMiner/pull/154) · [#159](https://github.com/rangermix/TwitchDropsMiner/pull/159) · [#160](https://github.com/rangermix/TwitchDropsMiner/pull/160) · [#161](https://github.com/rangermix/TwitchDropsMiner/pull/161) · [#164](https://github.com/rangermix/TwitchDropsMiner/pull/164) · [#167](https://github.com/rangermix/TwitchDropsMiner/pull/167) · [#169](https://github.com/rangermix/TwitchDropsMiner/pull/169) · [#203](https://github.com/rangermix/TwitchDropsMiner/pull/203) · [#211](https://github.com/rangermix/TwitchDropsMiner/pull/211) · [#228](https://github.com/rangermix/TwitchDropsMiner/pull/228) · [#239](https://github.com/rangermix/TwitchDropsMiner/pull/239) · [#258](https://github.com/rangermix/TwitchDropsMiner/pull/258) |
-| [@Rotograph](https://github.com/Rotograph) | [#234](https://github.com/rangermix/TwitchDropsMiner/pull/234) · [#243](https://github.com/rangermix/TwitchDropsMiner/pull/243) · [#242](https://github.com/rangermix/TwitchDropsMiner/pull/242) |
+| [@rangermix](https://github.com/rangermix) | [#1](https://github.com/rangermix/TwitchDropsMiner/pull/1) · [#2](https://github.com/rangermix/TwitchDropsMiner/pull/2) · [#7](https://github.com/rangermix/TwitchDropsMiner/pull/7) · [#8](https://github.com/rangermix/TwitchDropsMiner/pull/8) · [#9](https://github.com/rangermix/TwitchDropsMiner/pull/9) · [#13](https://github.com/rangermix/TwitchDropsMiner/pull/13) · [#20](https://github.com/rangermix/TwitchDropsMiner/pull/20) · [#24](https://github.com/rangermix/TwitchDropsMiner/pull/24) · [#29](https://github.com/rangermix/TwitchDropsMiner/pull/29) · [#32](https://github.com/rangermix/TwitchDropsMiner/pull/32) · [#45](https://github.com/rangermix/TwitchDropsMiner/pull/45) · [#74](https://github.com/rangermix/TwitchDropsMiner/pull/74) · [#79](https://github.com/rangermix/TwitchDropsMiner/pull/79) · [#80](https://github.com/rangermix/TwitchDropsMiner/pull/80) · [#84](https://github.com/rangermix/TwitchDropsMiner/pull/84) · [#86](https://github.com/rangermix/TwitchDropsMiner/pull/86) · [#88](https://github.com/rangermix/TwitchDropsMiner/pull/88) · [#93](https://github.com/rangermix/TwitchDropsMiner/pull/93) · [#89](https://github.com/rangermix/TwitchDropsMiner/pull/89) · [#90](https://github.com/rangermix/TwitchDropsMiner/pull/90) · [#91](https://github.com/rangermix/TwitchDropsMiner/pull/91) · [#92](https://github.com/rangermix/TwitchDropsMiner/pull/92) · [#104](https://github.com/rangermix/TwitchDropsMiner/pull/104) · [#105](https://github.com/rangermix/TwitchDropsMiner/pull/105) · [#116](https://github.com/rangermix/TwitchDropsMiner/pull/116) · [#119](https://github.com/rangermix/TwitchDropsMiner/pull/119) · [#120](https://github.com/rangermix/TwitchDropsMiner/pull/120) · [#124](https://github.com/rangermix/TwitchDropsMiner/pull/124) · [#125](https://github.com/rangermix/TwitchDropsMiner/pull/125) · [#126](https://github.com/rangermix/TwitchDropsMiner/pull/126) · [#127](https://github.com/rangermix/TwitchDropsMiner/pull/127) · [#131](https://github.com/rangermix/TwitchDropsMiner/pull/131) · [#133](https://github.com/rangermix/TwitchDropsMiner/pull/133) · [#145](https://github.com/rangermix/TwitchDropsMiner/pull/145) · [#146](https://github.com/rangermix/TwitchDropsMiner/pull/146) · [#149](https://github.com/rangermix/TwitchDropsMiner/pull/149) · [#153](https://github.com/rangermix/TwitchDropsMiner/pull/153) · [#154](https://github.com/rangermix/TwitchDropsMiner/pull/154) · [#159](https://github.com/rangermix/TwitchDropsMiner/pull/159) · [#160](https://github.com/rangermix/TwitchDropsMiner/pull/160) · [#161](https://github.com/rangermix/TwitchDropsMiner/pull/161) · [#164](https://github.com/rangermix/TwitchDropsMiner/pull/164) · [#167](https://github.com/rangermix/TwitchDropsMiner/pull/167) · [#169](https://github.com/rangermix/TwitchDropsMiner/pull/169) · [#203](https://github.com/rangermix/TwitchDropsMiner/pull/203) · [#211](https://github.com/rangermix/TwitchDropsMiner/pull/211) · [#228](https://github.com/rangermix/TwitchDropsMiner/pull/228) · [#239](https://github.com/rangermix/TwitchDropsMiner/pull/239) · [#258](https://github.com/rangermix/TwitchDropsMiner/pull/258) · [#272](https://github.com/rangermix/TwitchDropsMiner/pull/272) · [#273](https://github.com/rangermix/TwitchDropsMiner/pull/273) · [#274](https://github.com/rangermix/TwitchDropsMiner/pull/274) · [#275](https://github.com/rangermix/TwitchDropsMiner/pull/275) |
+| [@Rotograph](https://github.com/Rotograph) | [#234](https://github.com/rangermix/TwitchDropsMiner/pull/234) · [#243](https://github.com/rangermix/TwitchDropsMiner/pull/243) · [#242](https://github.com/rangermix/TwitchDropsMiner/pull/242) · [#260](https://github.com/rangermix/TwitchDropsMiner/pull/260) · [#265](https://github.com/rangermix/TwitchDropsMiner/pull/265) |
 | [@Sean-Destefano](https://github.com/Sean-Destefano) | [#49](https://github.com/rangermix/TwitchDropsMiner/pull/49) |
 | [@SimpliAj](https://github.com/SimpliAj) | [#72](https://github.com/rangermix/TwitchDropsMiner/pull/72) |
 | [@Stein-N](https://github.com/Stein-N) | [#71](https://github.com/rangermix/TwitchDropsMiner/pull/71) |

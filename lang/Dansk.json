@@ -9,7 +9,6 @@
         "mining_resumed": "Mining genoptaget",
         "goes_online": "{channel} går ONLINE, skifter...",
         "goes_offline": "{channel} går OFFLINE, skifter...",
-        "drop_stalled": "{channel}: ingen drop-fremskridt i {minutes} minutter ({drop}), skifter...",
         "claimed_drop": "Hentet belønning: {drop}",
         "no_channel": "Ingen tilgængelige kanaler at se. Venter på en ONLINE kanal...",
         "no_campaign": "Der er ingen aktive kampagner at hente. Venter på en aktiv kampagne..."
@@ -283,6 +282,9 @@
             "share_watch_streaks": "Del watch streaks under passiv visning",
             "share_watch_streaks_help": "Deler en watch streak, så snart Twitch tillader det, og kun mens programmet passivt ser dine listede kanaler. Twitch viser en synlig watch streak-meddelelse i den pågældende streamers chat under dit navn.",
             "share_watch_streaks_save_error": "Kunne ikke gemme indstillingen for watch streak. Prøv igen.",
+            "prefer_small_streamers": "Foretræk små streamere",
+            "prefer_small_streamers_help": "Blandt live-kanaler med samme prioritet ses den med færrest seere i stedet for flest.",
+            "prefer_small_streamers_save_error": "Kunne ikke gemme indstillingen for små streamere. Prøv igen.",
             "dump_diagnostics": "Gem diagnosedata",
             "diagnostics_help": "Gemmer minerens tilstand uden personoplysninger og seneste rensede API-svar i data/diagnostics på din monterede datavolumen.",
             "diagnostics_saving": "Gemmer diagnosedata…",
@@ -302,6 +304,8 @@
                 "help": "Gælder for Discord og Telegram, når en af dem er sat op nedenfor.",
                 "drop_claimed": "Indløste drops",
                 "new_release": "Nye TwitchDropsMiner-versioner (tjekkes hver 6. time)",
+                "mining_problems": "Problemer: Twitch-login krævet i 30 minutter eller ingen vellykket visning i 15 minutter (og når de er løst)",
+                "campaign_ending": "Ønskede kampagner med uindløste drops, der slutter inden for 24 timer",
                 "save_error": "Kunne ikke gemme notifikationsvalg. Prøv igen."
             },
             "discord": {
