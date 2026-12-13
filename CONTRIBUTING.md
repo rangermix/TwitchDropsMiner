@@ -39,11 +39,12 @@ GUI. Campaigns reported as Not Linked are skipped by default; users may explicit
 allow mining attempts without guaranteeing progress, claims, or reward delivery. Discuss proposed scope changes before implementing
 them; opening a feature request does not itself approve a change in scope.
 
-This is a hobby project for personal use on your own hardware and home network.
-Support is best-effort and limited to that setup. VPS, cloud, other third-party hosting
-environments, and services operated for other users are outside the support scope.
-Keep bug reports and proposals within this scope; deployment-specific workarounds for
-unsupported hosting environments are not a project maintenance commitment.
+This is a hobby project. Best-effort support is limited to Docker deployments for
+personal use on your own hardware and home network, using the published image or
+a locally built Docker image. Direct Python runs, VPS, cloud, other third-party
+hosting, and services operated for other users are not supported. The optional
+desktop sign-in helper runs separately and does not change the miner's deployment scope.
+Keep bug reports and proposals within this scope.
 
 ## Raising an issue
 
@@ -64,8 +65,8 @@ Other requests have a separate template; the chooser does not offer blank issues
 
 Include enough information for someone else to reproduce the problem:
 
-- Application version or source commit, installation method, OS, and browser when
-  relevant. For Docker, include the image tag and digest if available.
+- Application version, Docker image tag and digest if available, host OS, and
+  browser when relevant. For a locally built image, include the source commit.
 - Exact steps, expected behavior, actual behavior, and how often it occurs.
 - Whether it also happens on the latest release, if you can safely check, and the last
   known working version if this is a regression.
@@ -106,6 +107,7 @@ channel without posting exploit details or secrets in a public issue.
 
 ## Development setup
 
+The Python environment below is for local development and tests, not deployment.
 Work from the repository root. Use the `env/` virtual environment and activate it before
 every Python command. Create it only if it does not already exist.
 
@@ -400,8 +402,8 @@ what users need to do without including investigation timelines or test-account 
 The GitHub wiki is generated from the eight public guides in `docs/`. Edit those source
 files through a PR instead of editing the generated wiki pages. Relative Markdown links
 between guides become wiki links; links to repository files still point to `main`.
-The wiki describes current `main`, so document release and source-install differences
-when a feature has not reached a published version.
+The wiki describes current `main`, so note when a feature needs a Docker image
+built from source and has not reached a published version.
 
 `.github/workflows/wiki.yml` publishes on relevant pushes to `main`, or a manual run
 on `main`. It validates and exports the exact triggering commit before exposing the
