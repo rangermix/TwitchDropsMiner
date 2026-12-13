@@ -430,7 +430,8 @@ lang/                # Translation JSON files (20 languages)
   Regressions: `test_rejected_update_writes_prints_and_saves_nothing` and
   `test_failed_save_restores_every_field_and_defers_effects`.
 - Persist `mining_opt_ins_revision` atomically with the account-link override and
-  followed-channel option. Return both flags and the revision together. The dashboard
+  followed-channel and small-streamer options. Return all three flags and the revision
+  together. The dashboard
   accepts complete non-stale snapshots so late POST or socket updates cannot revert
   another tab's setting. Regressions live in `test_followed_channels*.py`.
 - `prefer_followed_channels` defaults false and accepts only booleans,
@@ -1014,8 +1015,16 @@ Artwork failures must not remove campaigns. These operations have no persisted h
 3. Game priority order (from settings)
 4. More wanted campaigns progressable on the channel, at equal priority and ACL status
    (`ChannelService.get_selection_priority()`, also used by `should_switch()`)
-5. Viewer count (descending)
+5. Viewer count (descending; ascending with `prefer_small_streamers`)
 6. Maximum 199 channels tracked simultaneously
+
+`prefer_small_streamers` (default false, StrictBool) flips only the viewer tie-break,
+using current counts at discovery and automatic replacement. Keep offline channels
+last among equally ranked channels. Preserve the followed-channel tie-break and do not
+switch away from an eligible channel based only on viewer counts. Reserve one tracking
+slot for the eligible watched stream without promoting it in selection order. A tracked
+channel event must not preempt an already-queued opt-in automatic selection. Coverage:
+`tests/test_prefer_small_streamers.py`.
 
 ### Maintenance Task
 
