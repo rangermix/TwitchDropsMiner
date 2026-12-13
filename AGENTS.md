@@ -558,7 +558,29 @@ lang/                # Translation JSON files (20 languages)
   not echo submitted settings. Test Connection reports success only after saving.
   Preserve localized safe Help rendering and `tests/test_discord_*` coverage.
 - `notification_events` (`NotificationEventSettings`) selects alert events for both
-  providers: `drop_claimed` (default true) and `new_release` (default false). Only an
+  providers: `drop_claimed` (default true), `new_release`, `campaign_ending` and
+  `mining_problems` (default false). `NotificationTargets.enabled()`
+  (`src/services/notification_targets.py`) returns the enabled Telegram/Discord notifiers
+  for an event. Keep notification modules importable before the drop models;
+  importing the models eagerly in DiscordNotifier creates a cycle through BaseDrop.
+  `CampaignEndingAlerts` (`src/services/campaign_alert_service.py`) schedules
+  non-blocking delivery after GAMES_UPDATE builds wanted games. Drain it before
+  discarding account state or shutting down. It alerts once per account and wanted,
+  active campaign ending within 24 hours that still offers wanted rewards. Use the same
+  eligible drops as the Wanted Queue to decide whether to alert and count drops, keeping
+  each accepted delivery in `campaign_alerts.json` even if another provider is cancelled.
+  Ignore invalid timestamps, prune expired entries and redact failures to class names.
+  Coverage: `tests/test_campaign_ending_alerts.py`.
+  `HealthMonitor` (`src/services/health_monitor.py`) is an account-independent task
+  started beside `ReleaseService` in `Twitch.run()`. Once a minute, inside mining hours
+  only, it alerts once when `_AuthState.logged_in` has been false for 30 minutes or the
+  selected broadcast has had no successful watch for 15 minutes. Record successful
+  watch transport only while the original channel and broadcast are still current.
+  A stall reports recovery only after a successful watch on the same broadcast; switching
+  channels, going offline, logging out and pausing reset it quietly. Do not use the
+  transport timer as evidence that Twitch credited progress. Messages are
+  fixed English text; failures are logged by class name. Coverage:
+  `tests/test_health_monitor.py`. Only an
   explicit `drop_claimed: false` suppresses claim alerts; settings problems never block a
   claim. Partial updates merge; unknown keys or non-booleans fail before any write.
   Persist the event revision with the choices so late settings responses or broadcasts

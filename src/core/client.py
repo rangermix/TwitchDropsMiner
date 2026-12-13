@@ -38,8 +38,10 @@ from src.i18n import _
 from src.models.campaign import DropsCampaign
 from src.models.channel import Channel
 from src.models.reward_campaign import RewardCampaign
+from src.services.campaign_alert_service import CampaignEndingAlerts
 from src.services.channel_service import ChannelService
 from src.services.game_order import TemporaryGameOrder
+from src.services.health_monitor import HealthMonitor
 from src.services.inventory_service import REWARD_ERRORS, InventoryService
 from src.services.maintenance import MaintenanceService
 from src.services.message_handlers import MessageHandlerService
@@ -137,6 +139,7 @@ class Twitch:
         self._stream_selector: StreamSelector = StreamSelector()
         # Drop history
         self.drop_history: DropHistory = DropHistory(DATA_DIR)
+        self._campaign_alerts = CampaignEndingAlerts(self, DATA_DIR)
         self._run_task: asyncio.Task | None = None
         self._resume_mining = asyncio.Event()
         self._resume_mining.set()
@@ -228,6 +231,7 @@ class Twitch:
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+            await self._campaign_alerts.stop()
             self._schedule_task = self._watching_task = self._mnt_task = None
             await self.websocket.stop(clear_topics=True)
             await self._stop_channel_tasks()
@@ -286,6 +290,7 @@ class Twitch:
         await self.helper.stop()
         await self.login_browser.stop()
         await self.session_controller.stop()
+        await self._campaign_alerts.stop()
         self.stop_watching()
         if self._watching_task is not None:
             self._watching_task.cancel()
@@ -538,6 +543,7 @@ class Twitch:
         self.session_controller.start()
         # Account-independent, so authentication changes leave it running.
         release_task = asyncio.create_task(ReleaseService(self).run())
+        health_task = asyncio.create_task(HealthMonitor(self).run())
         try:
             while self._state is not State.EXIT:
                 await self._resume_mining.wait()
@@ -558,7 +564,9 @@ class Twitch:
                     raise RequestException(_.t["login"]["unexpected_content"]) from exc
         finally:
             release_task.cancel()
-            await asyncio.gather(release_task, return_exceptions=True)
+            health_task.cancel()
+            await asyncio.gather(release_task, health_task, return_exceptions=True)
+            await self._campaign_alerts.stop()
             await self._stop_mining_schedule()
             self._channel_service.clear_bans()
             self.diagnostics.stop_logs()
@@ -669,6 +677,7 @@ class Twitch:
                     self.settings, self.inventory, self.game_order
                 )
                 logger.info("Wanted games list built")
+                self._campaign_alerts.schedule()
 
                 if self.wanted_games:
                     logger.info(

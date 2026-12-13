@@ -38,7 +38,7 @@ with Python, third-party hosting, and services operated for other users are not 
   [prefer smaller streams](docs/usage.md#prefer-small-streamers) when ranking eligible channels.
 - Sign in inside the dashboard; TDM saves and renews your session automatically.
 - Review [claims recorded by TDM](docs/usage.md#drop-history), export them to CSV, and set up
-  [Telegram or Discord alerts](docs/notifications.md) for claims and new versions.
+  [Telegram or Discord alerts](docs/notifications.md) for claims, new versions and optional mining reminders.
   Discord claim alerts include reward artwork when available.
 - Manage everything from a web dashboard with optional password protection.
 - Set daily [mining hours](docs/usage.md#mining-hours) in the miner’s local timezone.
