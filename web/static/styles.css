@@ -858,7 +858,10 @@ header h1 {
 /* Group by game: one card per game, its campaigns nested inside. */
 .campaign-group-items { display: flex; flex-direction: column; gap: 10px; padding: 10px; background: var(--bg-secondary); }
 .campaign-group-items .campaign-card { box-shadow: none; }
-.campaign-group-items .campaign-overview { grid-template-rows: auto auto; }
+/* A group header can show Link account and Add to mining list; stack them in the narrow action column. */
+.campaign-group > .campaign-overview > .campaign-actions { flex-direction: column; align-items: flex-end; gap: 6px; }
+.campaign-group-items .campaign-overview,
+.inventory-grid.list-view .campaign-group-items .campaign-overview { grid-template-rows: auto auto; }
 .campaign-group-items .campaign-game .game-icon, .campaign-group-items .campaign-game-name { display: none; }
 .campaign-group-items .campaign-subtitle { font-size: 14px; }
 /* Nested cards are narrower and no longer repeat the game name, so let the campaign name wrap instead of truncating. */

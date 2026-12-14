@@ -1270,8 +1270,12 @@ async function addInventoryGame(campaignId, button) {
         inventoryWatchPendingGame = null;
         renderInventory();
         if (restoreFocus) {
-            const target = document.getElementById(`inventory-add-${encodeURIComponent(campaignId)}`)
-                || document.getElementById(`inventory-toggle-${encodeURIComponent(campaignId)}`);
+            // A group-header button returns focus to its own header; a card button to its card.
+            const groupKey = button.id?.startsWith('inventory-group-add-') ? button.id.slice('inventory-group-add-'.length) : null;
+            const target = groupKey
+                ? document.getElementById(button.id) || document.getElementById(`inventory-group-toggle-${groupKey}`)
+                : document.getElementById(`inventory-add-${encodeURIComponent(campaignId)}`)
+                    || document.getElementById(`inventory-toggle-${encodeURIComponent(campaignId)}`);
             target?.focus();
         }
     }
@@ -1313,18 +1317,24 @@ function renderInventory() {
         : campaigns.map(campaign => [campaign]);
     entries.forEach((group, index) => {
         const card = group.length > 1
-            ? buildCampaignGroupCard(group, t, claimPolicy)
+            ? buildCampaignGroupCard(group, t, claimPolicy, focusedId)
             : buildCampaignCard(group[0], t, claimPolicy);
         columns[index % columnCount].appendChild(card);
     });
     if (focusedId) {
-        const groupPrefix = 'inventory-group-link-';
+        const groupPrefix = ['inventory-group-link-', 'inventory-group-add-'].find(value => focusedId.startsWith(value));
         const prefix = ['inventory-add-', 'inventory-link-', 'inventory-campaign-',
             'inventory-claim-mode-games-', 'inventory-claim-mode-campaigns-', 'inventory-held-']
             .find(value => focusedId.startsWith(value));
-        const target = document.getElementById(focusedId)
-            || (focusedId.startsWith(groupPrefix) ? document.getElementById('inventory-group-toggle-' + focusedId.slice(groupPrefix.length)) : null)
+        let target = document.getElementById(focusedId)
+            || (groupPrefix ? document.getElementById('inventory-group-toggle-' + focusedId.slice(groupPrefix.length)) : null)
             || (prefix ? document.getElementById('inventory-toggle-' + focusedId.slice(prefix.length).split(':')[0]) : null);
+        // A control inside a collapsed group cannot take focus; fall back to that group's toggle.
+        let hiddenAncestor = target;
+        while (hiddenAncestor && !hiddenAncestor.hidden) hiddenAncestor = hiddenAncestor.parentElement;
+        if (hiddenAncestor?.id?.startsWith('inventory-group-items-')) {
+            target = document.getElementById('inventory-group-toggle-' + hiddenAncestor.id.slice('inventory-group-items-'.length)) || target;
+        }
         target?.focus({ preventScroll: true });
     }
 }
@@ -1341,11 +1351,22 @@ function groupCampaignsByGame(campaigns) {
     return [...groups.values()];
 }
 
-function buildCampaignGroupCard(group, t, claimPolicy) {
+// A campaign's ids end in its encoded id, optionally followed by ':<drop id>'.
+function idBelongsToCampaign(id, campaignId) {
+    const encoded = encodeURIComponent(campaignId);
+    return typeof id === 'string' && (id.endsWith('-' + encoded) || id.includes('-' + encoded + ':'));
+}
+
+function buildCampaignGroupCard(group, t, claimPolicy, focusedId = null) {
     const inv = t.gui?.inventory || {};
     const labels = inv.filters || {};
     const first = group[0];
     const key = encodeURIComponent(first.game_id || first.game_name);
+    // Open the group when one of its campaigns is open or focused, e.g. when a second campaign
+    // for that game arrives and turns a single card into a group.
+    if (group.some(c => expandedInventoryCampaigns.has(c.id) || idBelongsToCampaign(focusedId, c.id))) {
+        expandedInventoryGroups.add(key);
+    }
     const expanded = expandedInventoryGroups.has(key);
     const contentId = `inventory-group-items-${key}`;
     const card = makeElement('div', { class: 'campaign-card campaign-group' });
@@ -1398,6 +1419,14 @@ function buildCampaignGroupCard(group, t, claimPolicy) {
     if (linkTarget) {
         actions.appendChild(makeElement('a', { id: `inventory-group-link-${key}`, href: linkTarget.link_url,
             target: '_blank', rel: 'noopener noreferrer', class: 'link-account-btn' }, inv.link_account || 'Link account'));
+    }
+    const addTarget = group.find(c => canAddInventoryGame(c) || (c.linked === true && c.game_name === inventoryWatchPendingGame));
+    if (addTarget) {
+        const add = makeElement('button', { type: 'button', class: 'inventory-add-game', id: `inventory-group-add-${key}` },
+            addTarget.game_name === inventoryWatchPendingGame ? (inv.adding_game || 'Adding…') : (inv.add_game || 'Add to mining list'));
+        add.disabled = inventoryWatchSavePending;
+        add.addEventListener('click', () => addInventoryGame(addTarget.id, add));
+        actions.appendChild(add);
     }
 
     const overview = makeElement('div', { class: 'campaign-overview' });

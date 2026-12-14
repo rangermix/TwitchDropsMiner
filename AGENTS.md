@@ -1479,8 +1479,11 @@ offsets, and translated UI behavior.
   `groupCampaignsByGame()` groups filtered campaigns by `game_id` (falling back to the
   name) in first-seen order, so backend priority still orders games. Games with two or
   more campaigns render one `buildCampaignGroupCard()` (count, per-status totals, soonest
-  active end, `Not Linked (n/m)` badge, first unlinked Link account) whose page-local
-  expansion (`expandedInventoryGroups`) reveals the normal `buildCampaignCard()` cards;
+  active end, `Not Linked (n/m)` badge, first unlinked campaign's Link account, and Add to
+  mining list with `inventory-group-add-<game>` focus returning to the group header) whose
+  page-local expansion (`expandedInventoryGroups`) reveals the normal `buildCampaignCard()`
+  cards. A group opens automatically when one of its campaigns is open or focused, and focus
+  inside a collapsed group falls back to its toggle;
   nested cards hide the repeated artwork/game name and let campaign names wrap. Single
   campaigns keep the normal card. The empty-filter message uses
   `gui.inventory.no_matching_campaigns`.
