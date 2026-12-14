@@ -147,7 +147,11 @@ class MessageHandlerService:
 
         # Channel going from OFFLINE to ONLINE
         if stream_before is None and stream_after is not None:
-            if is_watching_this and self._twitch.is_manual_mode() and not self._twitch.can_keep_watching(channel):
+            # an idle-watched channel is never kept for drops; the idle loop handles its restart
+            if (
+                is_watching_this and not idle_watching
+                and self._twitch.is_manual_mode() and not self._twitch.can_keep_watching(channel)
+            ):
                 self._twitch.change_state(State.CHANNEL_SWITCH)
             elif self._twitch.can_watch(channel) and self._twitch.should_switch_on_channel_update(channel):
                 self._twitch.print(_.t["status"]["goes_online"].format(channel=channel.name))
