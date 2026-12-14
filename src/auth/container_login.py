@@ -13,11 +13,12 @@ from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import aiohttp
 
 from src.auth.firefox_session import FirefoxExporter, FirefoxPage
-from src.auth.server_renewal import OwnedChromium
+from src.auth.server_renewal import BrowserProxy, OwnedChromium
 from src.auth.session_bundle import SessionError
 from src.auth.session_controller import SessionController
 from src.auth.session_diagnostics import SessionDiagnostic
@@ -194,11 +195,32 @@ class ContainerDesktop:
             raise SessionError("BROWSER_STOP")
 
 
+def resolve_proxy(proxy: str | None | Callable[[], str | None]) -> BrowserProxy | None:
+    """Read the setting at each browser start, so a change needs no restart."""
+    return BrowserProxy.from_setting(proxy() if callable(proxy) else proxy)
+
+
+def firefox_proxy_preferences(proxy: BrowserProxy) -> dict[str, Any]:
+    """Route Firefox through the same endpoint: its launch flags cannot carry a proxy."""
+    parsed = urlsplit(proxy.origin)
+    if parsed.hostname is None or parsed.port is None:  # unreachable for a validated origin
+        raise SessionError("CONFIG")
+    # Firefox cannot dial an HTTPS proxy; it treats the endpoint as a plain HTTP proxy.
+    return {
+        "network.proxy.type": 1,
+        "network.proxy.http": parsed.hostname,
+        "network.proxy.http_port": parsed.port,
+        "network.proxy.share_proxy_settings": True,
+    }
+
+
 class LoginChromium:
     """Ordinary login, normal close, then owned CDP capture from the flushed profile."""
 
-    def __init__(self, environment: dict[str, str]):
+    def __init__(self, environment: dict[str, str],
+                 *, proxy: str | None | Callable[[], str | None] = None):
         self.environment = environment
+        self.proxy = proxy
         self.executable = shutil.which("chromium") or shutil.which("chromium-browser")
         self.process: asyncio.subprocess.Process | None = None
         self.profile: Path | None = None
@@ -213,6 +235,9 @@ class LoginChromium:
                 "--disable-dev-shm-usage", "--window-size=1200,760"]
         if os.geteuid() == 0:
             args.insert(1, "--no-sandbox")
+        if (proxy := resolve_proxy(self.proxy)) is not None:
+            # No bypass list: the sign-in page must reach Twitch through the proxy too.
+            args.append(f"--proxy-server={proxy.origin}")
         if capture:
             port = loopback_port()
             self.address = f"http://127.0.0.1:{port}"
@@ -360,8 +385,9 @@ class LoginFirefox(LoginChromium):
 
     MIN_MAJOR = 143
 
-    def __init__(self, environment: dict[str, str], executable: str):
-        super().__init__(environment)
+    def __init__(self, environment: dict[str, str], executable: str,
+                 *, proxy: str | None | Callable[[], str | None] = None):
+        super().__init__(environment, proxy=proxy)
         self.executable = executable
         self.http: aiohttp.ClientSession | None = None
         self.remote: DevToolsConnection | None = None
@@ -389,13 +415,16 @@ class LoginFirefox(LoginChromium):
     def prepare_profile(self) -> None:
         assert self.profile is not None and self.isolation is not None
         preferences = self.profile / "user.js"
+        values: dict[str, Any] = {
+            "signon.rememberSignons": False,
+            "browser.shell.checkDefaultBrowser": False,
+            "browser.aboutwelcome.enabled": False,
+            "browser.startup.homepage_override.mstone": "ignore",
+        }
+        if (proxy := resolve_proxy(self.proxy)) is not None:
+            values.update(firefox_proxy_preferences(proxy))
         preferences.write_text('\n'.join(
-            f'user_pref({json.dumps(name)}, {json.dumps(value)});' for name, value in {
-                "signon.rememberSignons": False,
-                "browser.shell.checkDefaultBrowser": False,
-                "browser.aboutwelcome.enabled": False,
-                "browser.startup.homepage_override.mstone": "ignore",
-            }.items()
+            f'user_pref({json.dumps(name)}, {json.dumps(value)});' for name, value in values.items()
         ), encoding="utf-8")
         preferences.chmod(0o600)
         self.isolation.own(preferences)
@@ -479,14 +508,15 @@ class LoginFirefox(LoginChromium):
                 self.http = None
 
 
-async def create_login_browser(environment: dict[str, str]) -> LoginChromium:
+async def create_login_browser(environment: dict[str, str],
+                               *, proxy: str | None | Callable[[], str | None] = None) -> LoginChromium:
     """Choose a compatible sign-in browser before asking for credentials."""
     isolation = BrowserIsolation()
     for command in ("firefox", "firefox-esr"):
         executable = shutil.which(command)
         if executable and await LoginFirefox.supports(executable, environment, isolation):
-            return LoginFirefox(environment, executable)
-    return LoginChromium(environment)
+            return LoginFirefox(environment, executable, proxy=proxy)
+    return LoginChromium(environment, proxy=proxy)
 
 
 class ContainerLogin:
@@ -494,9 +524,11 @@ class ContainerLogin:
 
     def __init__(self, controller: SessionController, *, on_change: Callable[[], None] = lambda: None,
                  desktop_factory: Callable = ContainerDesktop,
-                 browser_factory: Callable[[dict[str, str]], Awaitable[LoginChromium]] = create_login_browser):
+                 browser_factory: Callable[[dict[str, str]], Awaitable[LoginChromium]] = create_login_browser,
+                 proxy: str | None | Callable[[], str | None] = None):
         self.controller, self.on_change = controller, on_change
         self.desktop_factory, self.browser_factory = desktop_factory, browser_factory
+        self.proxy = proxy
         self.state, self.attempt = "idle", 0
         self.error: str | None = None
         self.diagnostic: SessionDiagnostic | None = None
@@ -529,6 +561,12 @@ class ContainerLogin:
             if self._task is not None:
                 self._task.cancel()
 
+    async def _create_browser(self, environment: dict[str, str]) -> LoginChromium:
+        """Attach the setting before the factory result enters its browser context."""
+        browser = await self.browser_factory(environment)
+        browser.proxy = self.proxy
+        return browser
+
     async def _run(self, attempt: int) -> None:
         error = None
         diagnostic = None
@@ -536,7 +574,7 @@ class ContainerLogin:
         try:
             async with self.desktop_factory() as desktop:
                 self.desktop = desktop
-                async with await self.browser_factory(desktop.environment) as browser:
+                async with await self._create_browser(desktop.environment) as browser:
                     self.browser = browser
                     try:
                         self.change("sign_in")

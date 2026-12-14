@@ -148,7 +148,9 @@ class Twitch:
             self._browser, activation=self.authentication_change,
             on_change=self._session_changed,
         )
-        self.login_browser = ContainerLogin(self.session_controller, on_change=self._session_changed)
+        self.login_browser = ContainerLogin(
+            self.session_controller, on_change=self._session_changed, proxy=lambda: self.settings.proxy or None,
+        )
         self.helper = HelperConnections(self.session_controller, on_change=self._session_changed)
         self._logout_lock = asyncio.Lock()
 

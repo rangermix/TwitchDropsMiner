@@ -12,7 +12,14 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from src.auth.container_login import BrowserIsolation, ContainerDesktop, ContainerLogin, LoginChromium
+from src.auth.container_login import (
+    BrowserIsolation,
+    ContainerDesktop,
+    ContainerLogin,
+    LoginChromium,
+    LoginFirefox,
+    create_login_browser,
+)
 from src.auth.session_bundle import SessionError
 from tests.test_session_controller import seed
 
@@ -55,6 +62,66 @@ async def test_completion_extension_only_loaded_during_interactive_login(tmp_pat
     assert any(arg.startswith('--load-extension=') for arg in launch.call_args.args)
     await browser.launch(capture=True)
     assert not any(arg.startswith('--load-extension=') for arg in launch.call_args.args)
+
+
+@pytest.mark.asyncio
+async def test_interactive_chromium_launch_routes_through_current_proxy(tmp_path, monkeypatch):
+    launch = AsyncMock(return_value=SimpleNamespace(returncode=None))
+    monkeypatch.setattr('asyncio.create_subprocess_exec', launch)
+    monkeypatch.setattr('src.auth.container_login.os.geteuid', lambda: 1000, raising=False)
+    setting = ['http://10.0.0.5:3128']
+    browser = LoginChromium({}, proxy=lambda: setting[0])
+    browser.profile, browser.executable = tmp_path, 'chromium'
+    await browser.launch()
+    assert '--proxy-server=http://10.0.0.5:3128' in launch.call_args.args
+    setting[0] = 'http://user:secret@[::1]:3129'
+    await browser.launch()
+    args = launch.call_args.args
+    assert '--proxy-server=http://[::1]:3129' in args
+    assert not any('secret' in arg for arg in args)
+
+
+@pytest.mark.asyncio
+async def test_firefox_profile_routes_login_through_proxy(tmp_path):
+    browser = LoginFirefox({}, 'firefox', proxy='https://user:secret@10.0.0.5:8443')
+    browser.profile = tmp_path
+    browser.isolation = SimpleNamespace(own=lambda path: None)
+    browser.prepare_profile()
+    text = (tmp_path / 'user.js').read_text()
+    values = dict(json.loads('[' + line.removeprefix('user_pref(').removesuffix(');') + ']')
+                  for line in text.splitlines())
+    assert values['network.proxy.type'] == 1
+    assert values['network.proxy.http'] == '10.0.0.5'
+    assert values['network.proxy.http_port'] == 8443
+    assert values['network.proxy.share_proxy_settings'] is True
+    assert values['signon.rememberSignons'] is False
+    assert 'secret' not in text
+
+
+@pytest.mark.asyncio
+async def test_login_factory_forwards_proxy_to_chosen_browser(monkeypatch):
+    monkeypatch.setattr('src.auth.container_login.shutil.which',
+                        lambda command: '/usr/bin/firefox' if command == 'firefox' else None)
+    monkeypatch.setattr('src.auth.container_login.BrowserIsolation', lambda: SimpleNamespace(options={}))
+    supports = AsyncMock(return_value=True)
+    monkeypatch.setattr('src.auth.container_login.LoginFirefox.supports', supports)
+    browser = await create_login_browser({'DISPLAY': ':private'}, proxy='http://10.0.0.5:3128')
+    assert type(browser) is LoginFirefox and browser.proxy == 'http://10.0.0.5:3128'
+    supports.return_value = False
+    browser = await create_login_browser({'DISPLAY': ':private'}, proxy='http://10.0.0.5:3128')
+    assert type(browser) is LoginChromium and browser.proxy == 'http://10.0.0.5:3128'
+
+
+@pytest.mark.asyncio
+async def test_rejected_proxy_setting_fails_before_a_browser_starts(tmp_path, monkeypatch):
+    launch = AsyncMock()
+    monkeypatch.setattr('asyncio.create_subprocess_exec', launch)
+    monkeypatch.setattr('src.auth.container_login.os.geteuid', lambda: 1000, raising=False)
+    browser = LoginChromium({}, proxy='socks5://127.0.0.1:1080')
+    browser.profile, browser.executable = tmp_path, 'chromium'
+    with pytest.raises(SessionError, match='CONFIG'):
+        await browser.launch()
+    launch.assert_not_awaited()
 
 
 class Desktop:
