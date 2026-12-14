@@ -855,6 +855,14 @@ header h1 {
 .campaign-content { border-top: 1px solid var(--border-color); }
 .campaign-content .campaign-info { padding: 12px 16px 0; background: transparent; }
 .campaign-content .campaign-status { padding: 0; gap: 12px; flex-wrap: wrap; }
+/* Group by game: one card per game, its campaigns nested inside. */
+.campaign-group-items { display: flex; flex-direction: column; gap: 10px; padding: 10px; background: var(--bg-secondary); }
+.campaign-group-items .campaign-card { box-shadow: none; }
+.campaign-group-items .campaign-overview { grid-template-rows: auto auto; }
+.campaign-group-items .campaign-game .game-icon, .campaign-group-items .campaign-game-name { display: none; }
+.campaign-group-items .campaign-subtitle { font-size: 14px; }
+/* Nested cards are narrower and no longer repeat the game name, so let the campaign name wrap instead of truncating. */
+.campaign-group-items .campaign-name-text { white-space: normal; overflow-wrap: anywhere; }
 .campaign-claim-modes {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));

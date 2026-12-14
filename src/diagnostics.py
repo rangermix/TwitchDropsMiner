@@ -307,6 +307,7 @@ class Diagnostics:
                 "prefer_small_streamers": self.flag(getattr(settings, "prefer_small_streamers", False)),
                 "dark_mode": self.flag(settings.dark_mode),
                 "inventory_list_view": self.flag(settings.inventory_list_view),
+                "inventory_group_by_game": self.flag(getattr(settings, "inventory_group_by_game", False)),
                 "connection_quality": self.number(settings.connection_quality),
                 "refresh_interval_minutes": self.number(settings.minimum_refresh_interval_minutes),
                 "inventory_filters": self.sanitize(settings.inventory_filters),

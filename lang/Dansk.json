@@ -157,6 +157,7 @@
             "starts": "Starter: {time}",
             "ends": "Slutter: {time}",
             "no_campaigns": "Ingen kampagner indlæst endnu...",
+            "no_matching_campaigns": "Ingen kampagner matcher de aktuelle filtre.",
             "claimed_drops": "hentet",
             "ignored_drops": "{count} ignoreret",
             "skipped_drops": "{count} sprunget over",
@@ -187,7 +188,9 @@
             "add_game_error": "Kunne ikke gemme mininglisten. Prøv igen.",
             "link_account": "Tilknyt konto",
             "card_view": "Kortvisning",
-            "list_view": "Listevisning"
+            "list_view": "Listevisning",
+            "group_by_game": "Gruppér efter spil",
+            "group_campaigns": "{count} kampagner"
         },
         "settings": {
             "general": {

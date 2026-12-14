@@ -109,6 +109,7 @@ class SettingsUpdate(BaseModel):
     telegram_chat_id: str | None = None
     inventory_filters: dict | None = None
     inventory_list_view: bool | None = None
+    inventory_group_by_game: bool | None = None
     mining_benefits: dict[str, bool] | None = None
     mining_hours: dict | None = None
     notification_events: dict[str, StrictBool] | None = None

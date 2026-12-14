@@ -346,6 +346,7 @@
         },
         "inventory": {
             "no_campaigns": "No campaigns loaded yet...",
+            "no_matching_campaigns": "No campaigns match the current filters.",
             "status": {
                 "active": "Active ✔",
                 "upcoming": "Upcoming ⏳",
@@ -386,7 +387,9 @@
             "add_game_error": "Could not save the mining list. Try again.",
             "link_account": "Link account",
             "card_view": "Card view",
-            "list_view": "List view"
+            "list_view": "List view",
+            "group_by_game": "Group by game",
+            "group_campaigns": "{count} campaigns"
         },
         "history": {
             "title": "Drop History",

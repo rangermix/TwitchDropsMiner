@@ -157,6 +157,7 @@
             "starts": "Beginnt: {time}",
             "ends": "Endet: {time}",
             "no_campaigns": "Noch keine Kampagnen geladen...",
+            "no_matching_campaigns": "Keine Kampagnen entsprechen den aktuellen Filtern.",
             "claimed_drops": "abgeholt",
             "ignored_drops": "{count} ignoriert",
             "skipped_drops": "{count} übersprungen",
@@ -187,7 +188,9 @@
             "add_game_error": "Mining-Liste konnte nicht gespeichert werden. Erneut versuchen.",
             "link_account": "Konto verknüpfen",
             "card_view": "Kartenansicht",
-            "list_view": "Listenansicht"
+            "list_view": "Listenansicht",
+            "group_by_game": "Nach Spiel gruppieren",
+            "group_campaigns": "{count} Kampagnen"
         },
         "settings": {
             "general": {

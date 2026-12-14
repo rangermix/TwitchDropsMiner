@@ -47,7 +47,7 @@ const document={body,activeElement:body,createElement:tag=>new Element(tag),
 const state={settings:{games_to_watch:['First','Manual']},translations:{gui:{inventory:{
  add_game:'Add to Games to Watch',adding_game:'Adding',add_game_error:'Save failed',
  link_account:'Link account',filters:{linked:'Linked',not_linked:'Not linked',item:'Item'}}}},campaigns:{}};
-const expandedInventoryCampaigns=new Set();let inventoryWatchSavePending=false;let inventoryWatchPendingGame=null;
+const expandedInventoryCampaigns=new Set();const expandedInventoryGroups=new Set();let inventoryWatchSavePending=false;let inventoryWatchPendingGame=null;
 const gameWatchWrites={confirmed:null,draft:null,pending:[],tail:Promise.resolve(),revision:0};
 const pendingAutoClaimPatches=[];
 const toasts=[];const requests=[];
@@ -76,6 +76,7 @@ def run_inventory(body):
     source = APP_JS.read_text(encoding='utf-8')
     functions = '\n'.join(extract_javascript_function(source, name) for name in (
         'makeElement', 'dropPercent', 'makeDropProgressBar', 'canAddInventoryGame', 'renderInventory', 'applyGameWatchEdit',
+        'groupCampaignsByGame', 'buildCampaignGroupCard', 'buildCampaignCard',
         'reconcileGameWatchSettings', 'queueSettingsWrite', 'parseDropNameBlacklist',
         'applyInventoryViewMode', 'setInventoryViewMode', 'inventoryColumnCount', 'reportSettingsError',
         'displayedAutoClaim', 'updateAutoClaimControl', 'acceptAutoClaimSettings', 'makeClaimModeSelect'))

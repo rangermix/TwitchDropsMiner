@@ -157,6 +157,7 @@
             "starts": "Починається {time}",
             "ends": "Завершується {time}",
             "no_campaigns": "Кампанії ще не завантажені...",
+            "no_matching_campaigns": "Немає кампаній, що відповідають поточним фільтрам.",
             "claimed_drops": "отримано",
             "ignored_drops": "{count} ігнорується",
             "skipped_drops": "{count} пропущено",
@@ -187,7 +188,9 @@
             "add_game_error": "Не вдалося зберегти список видобування. Повторіть.",
             "link_account": "Прив’язати обліковий запис",
             "card_view": "Вигляд карток",
-            "list_view": "Вигляд списку"
+            "list_view": "Вигляд списку",
+            "group_by_game": "Групувати за грою",
+            "group_campaigns": "Кампаній: {count}"
         },
         "settings": {
             "general": {
