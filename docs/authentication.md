@@ -252,12 +252,12 @@ their temporary profiles; an abrupt host crash cannot guarantee profile cleanup.
 
 ## Proxy routing
 
-TDM uses the proxy saved under **Settings → General** for server verification
-and automatic renewal. Enter one HTTP, HTTPS or SOCKS5 proxy URL. If
-an HTTP or HTTPS proxy requires Basic authentication, include the username and
-password in the URL. TDM supplies these credentials only when that proxy requests
-authentication. Use a proxy you trust. New settings apply the next time the server
-browser starts.
+TDM uses the proxy saved under **Settings → General** for the embedded sign-in
+browser, server verification and automatic renewal. Enter one HTTP, HTTPS or
+SOCKS5 proxy URL. If an HTTP or HTTPS proxy requires Basic authentication,
+include the username and password in the URL. TDM supplies these credentials
+only when that proxy requests authentication. Use a proxy you trust. New
+settings apply the next time a browser starts; restarting TDM is not required.
 
 Starting with v2.9.0, enter a SOCKS5 proxy as `socks5://host:port` or
 `socks5h://host:port`. Both forms let the proxy resolve Twitch's hostnames, so the miner host's
@@ -272,9 +272,11 @@ change the scheme to `http://`.
 TDM's own Twitch requests (mining, websocket) do not read the `HTTP_PROXY` or
 `HTTPS_PROXY` environment variables; set the proxy under **Settings → General**.
 
-The embedded sign-in browser follows the container’s network. The desktop helper
-signs in using its computer’s network. Keep the sign-in and miner routes to Twitch
-consistent.
+The embedded sign-in browser uses the same saved proxy as the miner. A proxy
+change applies to the next sign-in browser start; an invalid saved proxy stops
+the browser from starting and reports `CONFIG`. The desktop helper signs in
+using its computer’s network and does not use the dashboard’s saved proxy. Keep
+the sign-in and miner routes to Twitch consistent.
 
 ## Dashboard access and container isolation
 

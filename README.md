@@ -179,8 +179,9 @@ for renewal. Your everyday browser profile is separate.
 TDM renews the session automatically using a private verification browser, separate
 from the sign-in viewer.
 See [session renewal](docs/authentication.md).
-The saved proxy also applies to verification and renewal. See
-[proxy routing](docs/authentication.md#proxy-routing) for SOCKS5 support in v2.9.0.
+The saved proxy also applies to the embedded sign-in browser, verification and
+renewal. See [proxy routing](docs/authentication.md#proxy-routing) for SOCKS5
+support in v2.9.0.
 **Settings → Account & Maintenance → Log out of Twitch** clears this miner’s session
 and opens sign in again for account replacement.
 See [authentication](docs/authentication.md) and [troubleshooting](docs/troubleshooting.md).
