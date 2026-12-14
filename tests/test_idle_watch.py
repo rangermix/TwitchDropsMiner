@@ -440,6 +440,20 @@ def test_idle_watched_channel_offline_or_update_pokes_instead_of_switch(after):
     tw.change_state.assert_called_once_with(State.CHANNEL_SWITCH)
 
 
+def test_idle_watched_channel_restart_keeps_manual_mode_while_idle():
+    # Manual Mode stays set while idling when its game has a campaign within the hour but no wanted drops
+    idle = SimpleNamespace(login="c1", name="C1", display=MagicMock())
+    tw, handler = handler_twitch(active=True, can_watch=False, watching=idle)
+    tw.is_manual_mode.return_value = True
+    handler.on_channel_update(idle, None, stream())
+    tw.change_state.assert_not_called()
+    tw.idle_watch.poke.assert_called_once()
+    tw, handler = handler_twitch(active=False, can_watch=False, watching=idle)
+    tw.is_manual_mode.return_value = True
+    handler.on_channel_update(idle, None, stream())
+    tw.change_state.assert_called_once_with(State.CHANNEL_SWITCH)
+
+
 def test_idle_watched_channel_becoming_mineable_pokes_the_loop():
     idle = SimpleNamespace(login="c1", name="C1", display=MagicMock())
     tw, handler = handler_twitch(active=True, can_watch=True, watching=idle)
