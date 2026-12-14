@@ -19,6 +19,7 @@ class Element {
  setAttribute(key,value){this.attrs[key]=String(value);if(key==='id')this.id=String(value);if(key==='class')this.className=String(value);}
  getAttribute(key){return this.attrs[key] ?? null;}
  appendChild(child){this.children.push(child);child.parentElement=this;return child;}
+ append(...children){children.forEach(child=>this.appendChild(child));}
  replaceChildren(...children){if(this.contains(document.activeElement))document.activeElement=document.body;this.children=[];this._text='';children.forEach(child=>this.appendChild(child));}
  set textContent(value){this._text=String(value);this.children=[];}
  get textContent(){return this._text+this.children.map(child=>child.textContent).join('');}
@@ -32,7 +33,7 @@ class Element {
 }
 const body=new Element('body');const grid=new Element('div');grid.id='inventory-grid';grid.classList={toggle(name,on){this[name]=on;},contains(name){return this[name]===true;}};grid.dataset={};grid.clientWidth=0;body.appendChild(grid);
 function getComputedStyle(){return {getPropertyValue:name=>name==='--inventory-card-min'?'350px':'',columnGap:'20px'};}
-for(const id of ['inventory-view-cards','inventory-view-list'])body.appendChild(Object.assign(new Element('button'),{id}));
+for(const id of ['inventory-view-cards','inventory-view-list','inventory-group-by-game'])body.appendChild(Object.assign(new Element('button'),{id}));
 for(const id of ['dark-mode','language','connection-quality','minimum-refresh-interval','drop-name-blacklist']) {
  const control=new Element('input');control.id=id;control.value=id==='connection-quality'?'1':id==='minimum-refresh-interval'?'30':'';
  if(id==='connection-quality')Object.assign(control,{min:'1',max:'6'});
@@ -47,7 +48,7 @@ const document={body,activeElement:body,createElement:tag=>new Element(tag),
 const state={settings:{games_to_watch:['First','Manual']},translations:{gui:{inventory:{
  add_game:'Add to Games to Watch',adding_game:'Adding',add_game_error:'Save failed',
  link_account:'Link account',filters:{linked:'Linked',not_linked:'Not linked',item:'Item'}}}},campaigns:{}};
-const expandedInventoryCampaigns=new Set();let inventoryWatchSavePending=false;let inventoryWatchPendingGame=null;
+const expandedInventoryCampaigns=new Set();const expandedInventoryGroups=new Set();let inventoryWatchSavePending=false;let inventoryWatchPendingGame=null;
 const gameWatchWrites={confirmed:null,draft:null,pending:[],tail:Promise.resolve(),revision:0};
 const pendingAutoClaimPatches=[];
 const toasts=[];const requests=[];
@@ -76,6 +77,7 @@ def run_inventory(body):
     source = APP_JS.read_text(encoding='utf-8')
     functions = '\n'.join(extract_javascript_function(source, name) for name in (
         'makeElement', 'dropPercent', 'makeDropProgressBar', 'canAddInventoryGame', 'renderInventory', 'applyGameWatchEdit',
+        'groupCampaignsByGame', 'buildCampaignGroupCard', 'buildCampaignCard', 'idBelongsToCampaign', 'setInventoryGroupMode',
         'reconcileGameWatchSettings', 'queueSettingsWrite', 'parseDropNameBlacklist',
         'applyInventoryViewMode', 'setInventoryViewMode', 'inventoryColumnCount', 'reportSettingsError',
         'displayedAutoClaim', 'updateAutoClaimControl', 'acceptAutoClaimSettings', 'makeClaimModeSelect'))
@@ -479,3 +481,100 @@ def test_filter_bar_groups_chips_under_translated_headings():
     for path in (ROOT / 'lang').glob('*.json'):
         filters = json.loads(path.read_text(encoding='utf-8'))['gui']['inventory']['filters']
         assert filters['status_heading'].strip() and filters['rewards_heading'].strip(), path
+
+
+GROUP_SETUP = r"""
+state.settings.inventory_group_by_game=true;
+const groupToggle=()=>document.getElementById('inventory-group-toggle-123');
+const groupItems=()=>document.getElementById('inventory-group-items-123');
+"""
+
+
+def test_group_card_summarizes_link_state_and_keeps_expansion():
+    run_inventory(GROUP_SETUP + r"""
+state.campaigns={one:campaign('one',{game_id:'123',linked:false,link_url:'https://example.test/one'}),
+ other:campaign('other',{game_id:'456',game_name:'Other Game'}),
+ two:campaign('two',{game_id:'123',ends_at:'2026-11-01T00:00:00Z'}),
+ three:campaign('three',{game_id:'123',linked:false,link_url:'https://example.test/three',active:false,upcoming:true})};
+renderInventory();
+const columns=grid.children;
+assert.equal(columns.flatMap(column=>column.children).length,2,'one group card and one single card');
+assert.ok(columns[0].children[0].className.includes('campaign-group'),'game order follows the first campaign');
+assert.ok(toggle('other'),'a single campaign keeps the normal card');
+const header=groupToggle().parentElement.parentElement;
+assert.equal(document.querySelectorAll('.campaign-group-count')[0].textContent,'3 campaigns');
+assert.equal(header.children[1].textContent.startsWith('Active: 2 · Upcoming: 1'),true);
+assert.equal(header.children[1].children[1].attrs.datetime,'2026-11-01T00:00:00.000Z','soonest active end');
+assert.equal(groupToggle().parentElement.children[0].textContent,'Not linked (2/3)');
+assert.equal(document.getElementById('inventory-group-link-123').attrs.href,'https://example.test/one');
+assert.equal(groupItems().hidden,true);assert.equal(groupToggle().getAttribute('aria-expanded'),'false');
+assert.equal(groupToggle().getAttribute('aria-controls'),'inventory-group-items-123');
+groupToggle().click();assert.equal(groupItems().hidden,false);
+state.campaigns.one.drops[0].current_minutes=20;renderInventory();
+assert.equal(groupItems().hidden,false);assert.equal(groupToggle().getAttribute('aria-expanded'),'true');
+for(const id of ['one','two','three'])assert.ok(groupItems().contains(toggle(id)));
+state.campaigns.one.linked=true;state.campaigns.three.linked=true;renderInventory();
+assert.equal(groupToggle().parentElement.children[0].textContent,'Linked');
+assert.equal(document.getElementById('inventory-group-link-123'),null);
+""")
+
+
+def test_open_or_focused_campaign_opens_its_new_group():
+    run_inventory(GROUP_SETUP + r"""
+state.campaigns={one:campaign('one',{game_id:'123'})};renderInventory();
+toggle('one').focus();
+state.campaigns.two=campaign('two',{game_id:'123'});renderInventory();
+assert.equal(groupItems().hidden,false,'the focused campaign stays visible');
+assert.equal(document.activeElement,toggle('one'));
+groupToggle().click();assert.equal(groupItems().hidden,true);
+toggle('two').events.click();renderInventory();
+assert.equal(groupItems().hidden,false,'an open campaign keeps its group open');
+""")
+
+
+def test_group_link_focus_falls_back_to_group_toggle():
+    run_inventory(GROUP_SETUP + r"""
+state.campaigns={one:campaign('one',{game_id:'123',linked:false}),two:campaign('two',{game_id:'123',linked:false})};
+renderInventory();
+document.getElementById('inventory-group-link-123').focus();renderInventory();
+assert.equal(document.activeElement,document.getElementById('inventory-group-link-123'));
+state.campaigns.one.linked=true;state.campaigns.two.linked=true;renderInventory();
+assert.equal(document.activeElement,groupToggle());
+""")
+
+
+def test_group_header_adds_game_to_mining_list():
+    run_inventory(GROUP_SETUP + r"""
+state.campaigns={one:campaign('one',{game_id:'123'}),two:campaign('two',{game_id:'123'})};renderInventory();
+const add=document.getElementById('inventory-group-add-123');
+assert.equal(add.textContent,'Add to Games to Watch');add.focus();
+await addInventoryGame('one',add);
+assert.deepEqual(JSON.parse(requests[0].options.body),{games_to_watch:['First','Manual','Cyberpunk 2077']});
+assert.equal(document.getElementById('inventory-group-add-123'),null);
+assert.equal(document.activeElement,groupToggle());assert.equal(groupItems().hidden,true);
+""")
+
+
+def test_group_button_switches_and_persists_mode_once():
+    run_inventory(r"""
+const button=document.getElementById('inventory-group-by-game');
+state.campaigns={one:campaign('one',{game_id:'123'}),two:campaign('two',{game_id:'123'})};renderInventory();
+assert.ok(toggle('one'));assert.equal(document.getElementById('inventory-group-toggle-123'),null);
+setInventoryGroupMode(true);await gameWatchWrites.tail;
+assert.equal(button.getAttribute('aria-pressed'),'true');
+assert.ok(document.getElementById('inventory-group-toggle-123'));
+assert.equal(requests.length,1);assert.equal(JSON.parse(requests[0].options.body).inventory_group_by_game,true);
+setInventoryGroupMode(true);await gameWatchWrites.tail;assert.equal(requests.length,1);
+setInventoryGroupMode(false);await gameWatchWrites.tail;
+assert.equal(button.getAttribute('aria-pressed'),'false');
+assert.equal(JSON.parse(requests[1].options.body).inventory_group_by_game,false);
+assert.equal(document.getElementById('inventory-group-toggle-123'),null);
+""")
+
+
+def test_empty_filter_message_is_translated():
+    run_inventory(r"""
+state.campaigns={one:campaign()};state.translations.gui.inventory.no_matching_campaigns='Nothing matches';
+campaignMatchesFilters=()=>false;renderInventory();
+assert.equal(grid.textContent,'Nothing matches');
+""")

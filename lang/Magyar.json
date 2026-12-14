@@ -346,6 +346,7 @@
         },
         "inventory": {
             "no_campaigns": "Még nincs betöltött kampány...",
+            "no_matching_campaigns": "Egyetlen kampány sem felel meg a jelenlegi szűrőknek.",
             "status": {
                 "active": "Aktív ✔",
                 "upcoming": "Hamarosan ⏳",
@@ -386,7 +387,9 @@
             "add_game_error": "A bányászati lista nem menthető. Próbáld újra.",
             "link_account": "Fiók összekapcsolása",
             "card_view": "Kártyanézet",
-            "list_view": "Listanézet"
+            "list_view": "Listanézet",
+            "group_by_game": "Csoportosítás játék szerint",
+            "group_campaigns": "{count} kampány"
         },
         "history": {
             "title": "Dropelőzmények",

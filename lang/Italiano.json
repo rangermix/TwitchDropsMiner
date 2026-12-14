@@ -157,6 +157,7 @@
             "starts": "Inizia: {time}",
             "ends": "Finisce: {time}",
             "no_campaigns": "Nessuna campagna caricata ancora...",
+            "no_matching_campaigns": "Nessuna campagna corrisponde ai filtri attuali.",
             "claimed_drops": "reclamato",
             "ignored_drops": "{count} ignorati",
             "skipped_drops": "{count} saltati",
@@ -187,7 +188,9 @@
             "add_game_error": "Impossibile salvare la lista di mining. Riprova.",
             "link_account": "Collega account",
             "card_view": "Vista a schede",
-            "list_view": "Vista a elenco"
+            "list_view": "Vista a elenco",
+            "group_by_game": "Raggruppa per gioco",
+            "group_campaigns": "{count} campagne"
         },
         "settings": {
             "general": {

@@ -1473,6 +1473,20 @@ offsets, and translated UI behavior.
   480 CSS pixels and below the same layout keeps the badge top-right with the arrow
   under it, using a 104px control column, smaller artwork, wrapping badges and names
   clamped to two lines.
+  A third toggle (`inventory-group-by-game`, translated `gui.inventory.group_by_game`,
+  `aria-pressed`, default off) persists `inventory_group_by_game` through the same save
+  queue; `applyInventoryViewMode()` also syncs its pressed state. When on,
+  `groupCampaignsByGame()` groups filtered campaigns by `game_id` (falling back to the
+  name) in first-seen order, so backend priority still orders games. Games with two or
+  more campaigns render one `buildCampaignGroupCard()` (count, per-status totals, soonest
+  active end, `Not Linked (n/m)` badge, first unlinked campaign's Link account, and Add to
+  mining list with `inventory-group-add-<game>` focus returning to the group header) whose
+  page-local expansion (`expandedInventoryGroups`) reveals the normal `buildCampaignCard()`
+  cards. A group opens automatically when one of its campaigns is open or focused, and focus
+  inside a collapsed group falls back to its toggle;
+  nested cards hide the repeated artwork/game name and let campaign names wrap. Single
+  campaigns keep the normal card. The empty-filter message uses
+  `gui.inventory.no_matching_campaigns`.
 
 - Keep the public reward-type and ordering guide in `docs/usage.md#reward-types`,
   within the existing eight-guide wiki publication surface.

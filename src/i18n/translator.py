@@ -232,7 +232,10 @@ class GUIInventory(TypedDict):
     link_account: str
     card_view: str
     list_view: str
+    group_by_game: str
+    group_campaigns: str
     no_campaigns: str
+    no_matching_campaigns: str
     status: GUIInvStatus
     starts: str
     ends: str

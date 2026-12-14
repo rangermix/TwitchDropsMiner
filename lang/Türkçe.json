@@ -157,6 +157,7 @@
             "starts": "Başladı: {time}",
             "ends": "Bitiş: {time}",
             "no_campaigns": "Henüz yüklenen kampanya yok...",
+            "no_matching_campaigns": "Geçerli filtrelerle eşleşen kampanya yok.",
             "claimed_drops": "talep edildi",
             "ignored_drops": "{count} yoksayıldı",
             "skipped_drops": "{count} atlandı",
@@ -187,7 +188,9 @@
             "add_game_error": "Madencilik listesi kaydedilemedi. Tekrar deneyin.",
             "link_account": "Hesabı bağla",
             "card_view": "Kart görünümü",
-            "list_view": "Liste görünümü"
+            "list_view": "Liste görünümü",
+            "group_by_game": "Oyuna göre grupla",
+            "group_campaigns": "{count} kampanya"
         },
         "settings": {
             "general": {

@@ -157,6 +157,7 @@
             "starts": "開始時間：{time}",
             "ends": "結束時間：{time}",
             "no_campaigns": "尚未載入任何活動...",
+            "no_matching_campaigns": "沒有符合目前篩選條件的活動。",
             "claimed_drops": "已領取",
             "ignored_drops": "已忽略 {count} 個",
             "skipped_drops": "已跳過 {count} 個",
@@ -187,7 +188,9 @@
             "add_game_error": "無法儲存挖掘清單，請重試。",
             "link_account": "連結帳號",
             "card_view": "卡片檢視",
-            "list_view": "清單檢視"
+            "list_view": "清單檢視",
+            "group_by_game": "依遊戲分組",
+            "group_campaigns": "{count} 個活動"
         },
         "settings": {
             "general": {

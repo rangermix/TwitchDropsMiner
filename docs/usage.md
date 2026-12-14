@@ -157,6 +157,17 @@ actions beside the dates; open campaigns stay open while progress updates arrive
 column stacks its own cards, so opening a card only moves the cards below it. On
 phone-width screens game and campaign names can use two lines.
 
+The **Group by game** button beside the layout buttons combines all campaigns of a game
+into one card, and remembers your choice; it is off by default. The card shows how many
+campaigns are active or upcoming, the soonest end of an active one, and whether they
+are linked: **Not Linked (2/5)** means two of five campaigns still need an account link.
+Its **Link account** button opens the link page of the first unlinked campaign, and
+**Add to mining list** appears when the game is linked but not selected. Open the card
+to see the individual campaigns with their own actions and rewards. Games keep the
+order of their first campaign, and a game with only one campaign keeps the normal
+card. Together with the **Active** and **Not Linked** filters this shows which running
+games still need an account link.
+
 For linked games not already selected, **Add to mining list** appends the game at
 the end of your saved priority list. Existing priorities and manual entries keep their
 order. The button disappears after the settings save succeeds; a failed save shows an

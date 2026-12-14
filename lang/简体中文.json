@@ -157,6 +157,7 @@
             "starts": "开始时间: {time}",
             "ends": "结束时间: {time}",
             "no_campaigns": "尚未加载任何活动...",
+            "no_matching_campaigns": "没有符合当前筛选条件的活动。",
             "claimed_drops": "已领取",
             "ignored_drops": "已忽略 {count} 个",
             "skipped_drops": "已跳过 {count} 个",
@@ -187,7 +188,9 @@
             "add_game_error": "无法保存挖掘列表，请重试。",
             "link_account": "关联账号",
             "card_view": "卡片视图",
-            "list_view": "列表视图"
+            "list_view": "列表视图",
+            "group_by_game": "按游戏分组",
+            "group_campaigns": "{count} 个活动"
         },
         "settings": {
             "general": {

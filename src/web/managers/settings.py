@@ -267,6 +267,9 @@ class SettingsManager:
             "inventory_list_view", settings_data.get("inventory_list_view")
         )
         should_trigger_update |= self.check_and_update_setting(
+            "inventory_group_by_game", settings_data.get("inventory_group_by_game")
+        )
+        should_trigger_update |= self.check_and_update_setting(
             "mining_benefits", settings_data.get("mining_benefits"), True
         )
         should_trigger_update |= self.check_and_update_setting(

@@ -66,7 +66,7 @@ The dashboard refreshes its channel list on reconnect and clears it when no game
 are left to watch.
 
 Inventory has expandable campaigns, card/list view buttons and **Add to mining list** for linked games
-not yet selected. Campaign details appear once, with matching linked/unlinked card layouts.
+not yet selected, plus a **Group by game** button that combines a game's campaigns into one card. Campaign details appear once, with matching linked/unlinked card layouts.
 It supports **All / Linked / Not Linked** account-link filters. **Settings → Mining** has a
 default-off option to mine campaigns reported as Not Linked; read its warning and
 check Twitch progress. Automatic claims for game rewards wait for Twitch to report
