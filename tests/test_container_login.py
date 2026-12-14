@@ -117,7 +117,7 @@ async def test_rejected_proxy_setting_fails_before_a_browser_starts(tmp_path, mo
     launch = AsyncMock()
     monkeypatch.setattr('asyncio.create_subprocess_exec', launch)
     monkeypatch.setattr('src.auth.container_login.os.geteuid', lambda: 1000, raising=False)
-    browser = LoginChromium({}, proxy='socks5://127.0.0.1:1080')
+    browser = LoginChromium({}, proxy='socks5://user:secret@127.0.0.1:1080')
     browser.profile, browser.executable = tmp_path, 'chromium'
     with pytest.raises(SessionError, match='CONFIG'):
         await browser.launch()
