@@ -543,6 +543,22 @@ def test_card_grid_keeps_columns_stable_and_titles_single_line():
     assert 'id="inventory-view-cards"' in html and 'id="inventory-view-list"' in html
 
 
+def test_campaign_actions_stack_add_above_link_account():
+    css = (ROOT / 'web/static/styles.css').read_text(encoding='utf-8')
+    actions_rule = css.split('.campaign-actions {', 1)[1].split('}', 1)[0]
+    assert 'display: flex' in actions_rule
+    assert 'flex-direction: column' in actions_rule
+    assert 'align-items: flex-end' in actions_rule
+    assert 'gap: 6px' in actions_rule
+    run_inventory(r"""
+state.settings.allow_unlinked_campaigns=true;
+state.campaigns={one:campaign('one',{linked:false})};
+renderInventory();
+const actions=document.querySelectorAll('.campaign-actions')[0];
+assert.deepEqual(actions.children.map(node=>node.className),['inventory-add-game','link-account-btn']);
+""")
+
+
 def test_view_button_before_settings_load_applies_without_saving_defaults():
     run_inventory(r"""
 state.settings={};setInventoryViewMode(true);await gameWatchWrites.tail;
