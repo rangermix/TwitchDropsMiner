@@ -1484,8 +1484,12 @@ offsets, and translated UI behavior.
   page-local expansion (`expandedInventoryGroups`) reveals the normal `buildCampaignCard()`
   cards. A group opens automatically when one of its campaigns is open, unless the user
   collapsed it (`collapsedInventoryGroups`, kept until reopened); a focused campaign always
-  reveals its group, and focus inside a collapsed group falls back to its toggle;
-  nested cards hide the repeated artwork/game name and let campaign names wrap. Single
+  reveals its group, and focus inside a collapsed group falls back to its toggle. Outer
+  cards carry `data-game-key` (`inventoryGameKey()`), so when a focused control's group or
+  campaign goes away (a group shrinking to one card, a campaign finishing) focus moves to
+  the same game's visible toggle; a game that leaves the list keeps the old behavior.
+  Card and group-header add buttons share `isInventoryAddPending()` for the Adding state.
+  Nested cards hide the repeated artwork/game name and let campaign names wrap. Single
   campaigns keep the normal card. The empty-filter message uses
   `gui.inventory.no_matching_campaigns`.
 

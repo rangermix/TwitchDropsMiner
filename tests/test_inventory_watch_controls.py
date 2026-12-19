@@ -28,7 +28,8 @@ class Element {
  focus(){if(!this.disabled)document.activeElement=this;}
  click(){this.events.click?.({target:this});}
  closest(selector){const parts=selector.split(',').map(part=>part.trim());let node=this;
-  const matches=part=>part.startsWith('.')?(node.className||'').split(' ').includes(part.slice(1)):node.tag===part;
+  const matches=part=>part.startsWith('.')?(node.className||'').split(' ').includes(part.slice(1))
+   :part.startsWith('[')?part.slice(1,-1) in node.attrs:node.tag===part;
   while(node){if(parts.some(matches))return node;node=node.parentElement;}return null;}
 }
 const body=new Element('body');const grid=new Element('div');grid.id='inventory-grid';grid.classList={toggle(name,on){this[name]=on;},contains(name){return this[name]===true;}};grid.dataset={};grid.clientWidth=0;body.appendChild(grid);
@@ -78,6 +79,7 @@ def run_inventory(body):
     functions = '\n'.join(extract_javascript_function(source, name) for name in (
         'makeElement', 'dropPercent', 'makeDropProgressBar', 'canAddInventoryGame', 'renderInventory', 'applyGameWatchEdit',
         'groupCampaignsByGame', 'buildCampaignGroupCard', 'buildCampaignCard', 'idBelongsToCampaign', 'setInventoryGroupMode',
+        'inventoryGameKey', 'isInventoryAddPending',
         'reconcileGameWatchSettings', 'queueSettingsWrite', 'parseDropNameBlacklist',
         'applyInventoryViewMode', 'setInventoryViewMode', 'inventoryColumnCount', 'reportSettingsError',
         'displayedAutoClaim', 'updateAutoClaimControl', 'acceptAutoClaimSettings', 'makeClaimModeSelect'))
@@ -573,6 +575,58 @@ assert.equal(document.getElementById('inventory-group-add-123'),null);
 assert.equal(document.activeElement,groupToggle());assert.equal(groupItems().hidden,true);
 """)
 
+
+
+def test_group_header_and_nested_card_show_the_same_pending_add():
+    run_inventory(GROUP_SETUP + r"""
+state.campaigns={one:campaign('one',{game_id:'123'}),two:campaign('two',{game_id:'123'})};renderInventory();
+groupToggle().focus();groupToggle().click();
+const groupAdd=()=>document.getElementById('inventory-group-add-123');
+const cardAdd=()=>document.getElementById('inventory-add-one');
+let release;responder=()=>new Promise(resolve=>{release=resolve;});
+groupAdd().focus();const pending=addInventoryGame('one',groupAdd());
+await Promise.resolve();
+assert.equal(groupAdd().textContent,'Adding');assert.equal(cardAdd().textContent,'Adding');
+assert.equal(groupAdd().disabled,true);assert.equal(cardAdd().disabled,true);
+release({ok:true,json:async()=>({success:true,settings:{games_to_watch:['First','Manual','Cyberpunk 2077']}})});
+await pending;assert.equal(groupAdd(),null);assert.equal(cardAdd(),null);
+""")
+
+
+def test_focus_stays_with_its_game_when_a_group_shrinks_or_loses_a_campaign():
+    run_inventory(GROUP_SETUP + r"""
+// The Finished filter is off, so a finished campaign leaves the list.
+campaignMatchesFilters=campaign=>!campaign.mining_finished;
+const byId=id=>document.getElementById(id);
+const openGroup=()=>{groupToggle().focus();groupToggle().click();};
+const check=(name,ids,{prep=()=>{},focus,finish,expected})=>{
+ expandedInventoryCampaigns.clear();expandedInventoryGroups.clear();collapsedInventoryGroups.clear();
+ document.activeElement=document.body;
+ state.campaigns=Object.fromEntries(ids.map(id=>[id,campaign(id,{game_id:'123',linked:false,link_url:`https://example.test/${id}`})]));
+ state.campaigns.other=campaign('other',{game_id:'456',game_name:'Other Game'});
+ renderInventory();prep();focus().focus();
+ for(const id of finish)state.campaigns[id].mining_finished=true;
+ renderInventory();
+ assert.equal(document.activeElement,expected(),name);
+};
+// A group that shrinks to one card hands focus to that card's toggle.
+check('group toggle',['one','two'],{focus:groupToggle,finish:['two'],expected:()=>toggle('one')});
+check('group link',['one','two'],{focus:()=>byId('inventory-group-link-123'),finish:['two'],expected:()=>toggle('one')});
+check('group link, first campaign gone',['one','two'],{focus:()=>byId('inventory-group-link-123'),finish:['one'],expected:()=>toggle('two')});
+check('open group, open campaign',['one','two'],{prep:()=>{openGroup();toggle('one').click();},focus:groupToggle,finish:['two'],
+ expected:()=>toggle('one')});
+check('removed campaign toggle',['one','two'],{prep:openGroup,focus:()=>toggle('two'),finish:['two'],expected:()=>toggle('one')});
+check('removed campaign link',['one','two'],{prep:openGroup,focus:()=>byId('inventory-link-two'),finish:['two'],expected:()=>toggle('one')});
+// A group that keeps several campaigns keeps focus on its own toggle.
+check('removed campaign, group remains',['one','two','three'],{prep:openGroup,focus:()=>toggle('three'),finish:['three'],
+ expected:groupToggle});
+// A game that leaves the list entirely does not pull focus to another game.
+check('game gone',['one','two'],{focus:groupToggle,finish:['one','two'],expected:()=>document.body});
+state.settings.inventory_group_by_game=false;
+state.campaigns={one:campaign('one',{game_id:'123'}),two:campaign('two',{game_id:'123'})};renderInventory();
+toggle('two').focus();state.campaigns.two.mining_finished=true;renderInventory();
+assert.equal(document.activeElement,document.body,'ungrouped cards keep their existing focus behavior');
+""")
 
 def test_group_button_switches_and_persists_mode_once():
     run_inventory(r"""

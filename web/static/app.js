@@ -1252,6 +1252,11 @@ function canAddInventoryGame(campaign) {
             game => game.toLowerCase() === campaign.game_name.toLowerCase());
 }
 
+// The campaign's game is being added to the Mining list, so its add button shows "Adding…".
+function isInventoryAddPending(campaign) {
+    return campaign?.linked === true && campaign.game_name === inventoryWatchPendingGame;
+}
+
 async function addInventoryGame(campaignId, button) {
     const campaign = state.campaigns[campaignId];
     if (inventoryWatchSavePending || !canAddInventoryGame(campaign)) return;
@@ -1287,6 +1292,9 @@ function renderInventory() {
     updateDropArt();
     const container = document.getElementById('inventory-grid');
     const focusedId = container.contains(document.activeElement) ? document.activeElement.id : null;
+    // The game of the focused control's outer card, so focus can stay with that game.
+    const focusedGame = focusedId === null ? null
+        : document.activeElement.closest('[data-game-key]')?.getAttribute('data-game-key') ?? null;
     container.replaceChildren();
 
     const t = state.translations;
@@ -1314,13 +1322,20 @@ function renderInventory() {
     const columns = Array.from({ length: columnCount }, () => makeElement('div', { class: 'inventory-column' }));
     container.replaceChildren(...columns);
 
-    const entries = state.settings?.inventory_group_by_game === true
-        ? groupCampaignsByGame(campaigns)
-        : campaigns.map(campaign => [campaign]);
+    const grouped = state.settings?.inventory_group_by_game === true;
+    const entries = grouped ? groupCampaignsByGame(campaigns) : campaigns.map(campaign => [campaign]);
+    // Each game's visible toggle: its group's, or its single card's.
+    const gameToggles = new Map();
     entries.forEach((group, index) => {
         const card = group.length > 1
             ? buildCampaignGroupCard(group, t, claimPolicy, focusedId)
             : buildCampaignCard(group[0], t, claimPolicy);
+        if (grouped) {
+            const gameKey = inventoryGameKey(group[0]);
+            card.setAttribute('data-game-key', gameKey);
+            gameToggles.set(gameKey, group.length > 1 ? `inventory-group-toggle-${gameKey}`
+                : `inventory-toggle-${encodeURIComponent(group[0].id)}`);
+        }
         columns[index % columnCount].appendChild(card);
     });
     if (focusedId) {
@@ -1330,7 +1345,9 @@ function renderInventory() {
             .find(value => focusedId.startsWith(value));
         let target = document.getElementById(focusedId)
             || (groupPrefix ? document.getElementById('inventory-group-toggle-' + focusedId.slice(groupPrefix.length)) : null)
-            || (prefix ? document.getElementById('inventory-toggle-' + focusedId.slice(prefix.length).split(':')[0]) : null);
+            || (prefix ? document.getElementById('inventory-toggle-' + focusedId.slice(prefix.length).split(':')[0]) : null)
+            // The control's campaign or group is gone, e.g. a group shrank to one card: stay with its game.
+            || (gameToggles.has(focusedGame) ? document.getElementById(gameToggles.get(focusedGame)) : null);
         // A control inside a collapsed group cannot take focus; fall back to that group's toggle.
         let hiddenAncestor = target;
         while (hiddenAncestor && !hiddenAncestor.hidden) hiddenAncestor = hiddenAncestor.parentElement;
@@ -1353,6 +1370,11 @@ function groupCampaignsByGame(campaigns) {
     return [...groups.values()];
 }
 
+// The id-safe key of a campaign's game, shared by its group and its outer card.
+function inventoryGameKey(campaign) {
+    return encodeURIComponent(campaign.game_id || campaign.game_name);
+}
+
 // A campaign's ids end in its encoded id, optionally followed by ':<drop id>'.
 function idBelongsToCampaign(id, campaignId) {
     const encoded = encodeURIComponent(campaignId);
@@ -1363,7 +1385,7 @@ function buildCampaignGroupCard(group, t, claimPolicy, focusedId = null) {
     const inv = t.gui?.inventory || {};
     const labels = inv.filters || {};
     const first = group[0];
-    const key = encodeURIComponent(first.game_id || first.game_name);
+    const key = inventoryGameKey(first);
     // Open the group when one of its campaigns is open, e.g. when a second campaign for that game
     // turns a single card into a group, unless the user closed this group on purpose. A focused
     // campaign is always revealed so focus is not lost.
@@ -1427,10 +1449,10 @@ function buildCampaignGroupCard(group, t, claimPolicy, focusedId = null) {
         actions.appendChild(makeElement('a', { id: `inventory-group-link-${key}`, href: linkTarget.link_url,
             target: '_blank', rel: 'noopener noreferrer', class: 'link-account-btn' }, inv.link_account || 'Link account'));
     }
-    const addTarget = group.find(c => canAddInventoryGame(c) || (c.linked === true && c.game_name === inventoryWatchPendingGame));
+    const addTarget = group.find(c => canAddInventoryGame(c) || isInventoryAddPending(c));
     if (addTarget) {
         const add = makeElement('button', { type: 'button', class: 'inventory-add-game', id: `inventory-group-add-${key}` },
-            addTarget.game_name === inventoryWatchPendingGame ? (inv.adding_game || 'Adding…') : (inv.add_game || 'Add to mining list'));
+            isInventoryAddPending(addTarget) ? (inv.adding_game || 'Adding…') : (inv.add_game || 'Add to mining list'));
         add.disabled = inventoryWatchSavePending;
         add.addEventListener('click', () => addInventoryGame(addTarget.id, add));
         actions.appendChild(add);
@@ -1602,9 +1624,9 @@ function buildCampaignCard(campaign, t, claimPolicy) {
     controls.appendChild(toggle);
     overview.appendChild(controls);
     const actions = makeElement('div', { class: 'campaign-actions' });
-    if (canAddInventoryGame(campaign) || (campaign.linked === true && campaign.game_name === inventoryWatchPendingGame)) {
+    if (canAddInventoryGame(campaign) || isInventoryAddPending(campaign)) {
         const add = makeElement('button', { type: 'button', class: 'inventory-add-game' },
-            campaign.game_name === inventoryWatchPendingGame ? (t.gui?.inventory?.adding_game || 'Adding…')
+            isInventoryAddPending(campaign) ? (t.gui?.inventory?.adding_game || 'Adding…')
                 : (t.gui?.inventory?.add_game || 'Add to mining list'));
         add.disabled = inventoryWatchSavePending;
         add.id = `inventory-add-${encodeURIComponent(campaign.id)}`;
