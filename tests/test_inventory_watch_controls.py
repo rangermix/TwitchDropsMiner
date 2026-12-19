@@ -49,7 +49,7 @@ const document={body,activeElement:body,createElement:tag=>new Element(tag),
 const state={settings:{games_to_watch:['First','Manual']},translations:{gui:{inventory:{
  add_game:'Add to Games to Watch',adding_game:'Adding',add_game_error:'Save failed',
  link_account:'Link account',filters:{linked:'Linked',not_linked:'Not linked',item:'Item'}}}},campaigns:{}};
-const expandedInventoryCampaigns=new Set();const expandedInventoryGroups=new Set();const collapsedInventoryGroups=new Set();let inventoryWatchSavePending=false;let inventoryWatchPendingGame=null;
+const expandedInventoryCampaigns=new Set();const expandedInventoryGroups=new Set();const collapsedInventoryGroups=new Set();const inventoryGameToggles=new Map();let inventoryWatchSavePending=false;let inventoryWatchPendingGame=null;
 const gameWatchWrites={confirmed:null,draft:null,pending:[],tail:Promise.resolve(),revision:0};
 const pendingAutoClaimPatches=[];
 const toasts=[];const requests=[];
@@ -626,6 +626,48 @@ state.settings.inventory_group_by_game=false;
 state.campaigns={one:campaign('one',{game_id:'123'}),two:campaign('two',{game_id:'123'})};renderInventory();
 toggle('two').focus();state.campaigns.two.mining_finished=true;renderInventory();
 assert.equal(document.activeElement,document.body,'ungrouped cards keep their existing focus behavior');
+""")
+
+
+def test_collapsed_group_stays_closed_when_inherited_focus_regroups():
+    run_inventory(GROUP_SETUP + r"""
+campaignMatchesFilters=campaign=>!campaign.mining_finished;
+state.campaigns={one:campaign('one',{game_id:'123'}),two:campaign('two',{game_id:'123'})};renderInventory();
+groupToggle().focus();groupToggle().click();groupToggle().click();assert.equal(groupItems().hidden,true);
+state.campaigns.two.mining_finished=true;renderInventory();
+assert.equal(document.activeElement,toggle('one'),'the remaining card inherits focus');
+state.campaigns.three=campaign('three',{game_id:'123'});renderInventory();
+assert.equal(groupItems().hidden,true,'a collapsed group stays closed when it forms again');
+assert.equal(document.activeElement,groupToggle(),'focus falls back to the closed group toggle');
+groupToggle().click();assert.equal(groupItems().hidden,false);
+state.campaigns.three.drops[0].current_minutes=20;renderInventory();assert.equal(groupItems().hidden,false);
+""")
+
+
+def test_group_add_keeps_focus_with_its_game_when_the_group_shrinks_during_save():
+    run_inventory(GROUP_SETUP + r"""
+campaignMatchesFilters=campaign=>!campaign.mining_finished;
+let run=0;
+const addWhileFinishing=async(finish,moveFocus=()=>{})=>{
+ // A new game each run, so every add is a real change to the Mining list.
+ const game=`Game ${++run}`;requests.length=0;
+ expandedInventoryGroups.clear();collapsedInventoryGroups.clear();document.activeElement=document.body;
+ state.campaigns={one:campaign('one',{game_id:'123',game_name:game}),two:campaign('two',{game_id:'123',game_name:game}),
+  other:campaign('other',{game_id:'456',game_name:'Other Game',linked:false})};
+ renderInventory();
+ const add=document.getElementById('inventory-group-add-123');add.focus();
+ let release;responder=()=>new Promise(resolve=>{release=resolve;});
+ const pending=addInventoryGame('one',add);await Promise.resolve();
+ // Chrome drops focus from the disabled button while the save is pending.
+ document.activeElement=document.body;moveFocus();
+ state.campaigns[finish].mining_finished=true;renderInventory();
+ release({ok:true,json:async()=>({success:true,settings:{games_to_watch:[...state.settings.games_to_watch,game]}})});
+ await pending;assert.equal(requests.length,1);
+};
+await addWhileFinishing('two');assert.equal(document.activeElement,toggle('one'));
+await addWhileFinishing('one');assert.equal(document.activeElement,toggle('two'));
+await addWhileFinishing('two',()=>toggle('other').focus());
+assert.equal(document.activeElement,toggle('other'),'focus the user moved elsewhere stays there');
 """)
 
 def test_group_button_switches_and_persists_mode_once():

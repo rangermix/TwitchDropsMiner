@@ -1482,12 +1482,13 @@ offsets, and translated UI behavior.
   active end, `Not Linked (n/m)` badge, first unlinked campaign's Link account, and Add to
   mining list with `inventory-group-add-<game>` focus returning to the group header) whose
   page-local expansion (`expandedInventoryGroups`) reveals the normal `buildCampaignCard()`
-  cards. A group opens automatically when one of its campaigns is open, unless the user
-  collapsed it (`collapsedInventoryGroups`, kept until reopened); a focused campaign always
-  reveals its group, and focus inside a collapsed group falls back to its toggle. Outer
-  cards carry `data-game-key` (`inventoryGameKey()`), so when a focused control's group or
-  campaign goes away (a group shrinking to one card, a campaign finishing) focus moves to
-  the same game's visible toggle; a game that leaves the list keeps the old behavior.
+  cards. A group opens automatically when one of its campaigns is open or focused, unless the
+  user collapsed it (`collapsedInventoryGroups`, kept until reopened, also while the game
+  is a single card); focus inside a collapsed group falls back to its toggle. Outer cards
+  carry `data-game-key` (`inventoryGameKey()`) and `inventoryGameToggles` maps each game to
+  its visible toggle, so when a focused control's group or campaign goes away (a group
+  shrinking to one card, a campaign finishing, also during an add-to-list save) focus moves
+  to that toggle; a game that leaves the list keeps the old behavior.
   Card and group-header add buttons share `isInventoryAddPending()` for the Adding state.
   Nested cards hide the repeated artwork/game name and let campaign names wrap. Single
   campaigns keep the normal card. The empty-filter message uses

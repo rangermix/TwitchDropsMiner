@@ -1064,6 +1064,8 @@ const expandedInventoryCampaigns = new Set();
 const expandedInventoryGroups = new Set();
 // Groups the user closed on purpose; they stay closed until the user opens them again.
 const collapsedInventoryGroups = new Set();
+// Each game's visible toggle in grouped mode (its group's or its single card's), by inventoryGameKey().
+const inventoryGameToggles = new Map();
 let inventoryWatchSavePending = false;
 let inventoryWatchPendingGame = null;
 const gameWatchWrites = { confirmed: null, draft: null, pending: [], tail: Promise.resolve(), revision: 0 };
@@ -1277,12 +1279,14 @@ async function addInventoryGame(campaignId, button) {
         inventoryWatchPendingGame = null;
         renderInventory();
         if (restoreFocus) {
-            // A group-header button returns focus to its own header; a card button to its card.
+            // A group-header button returns focus to its own header; a card button to its card. If that
+            // header or card went away during the save, focus stays with the game's visible toggle.
             const groupKey = button.id?.startsWith('inventory-group-add-') ? button.id.slice('inventory-group-add-'.length) : null;
-            const target = groupKey
+            const target = (groupKey
                 ? document.getElementById(button.id) || document.getElementById(`inventory-group-toggle-${groupKey}`)
                 : document.getElementById(`inventory-add-${encodeURIComponent(campaignId)}`)
-                    || document.getElementById(`inventory-toggle-${encodeURIComponent(campaignId)}`);
+                    || document.getElementById(`inventory-toggle-${encodeURIComponent(campaignId)}`))
+                || document.getElementById(inventoryGameToggles.get(inventoryGameKey(campaign)) ?? '');
             target?.focus();
         }
     }
@@ -1296,6 +1300,7 @@ function renderInventory() {
     const focusedGame = focusedId === null ? null
         : document.activeElement.closest('[data-game-key]')?.getAttribute('data-game-key') ?? null;
     container.replaceChildren();
+    inventoryGameToggles.clear();
 
     const t = state.translations;
     const claimPolicy = state.settings?.auto_claim && displayedAutoClaim();
@@ -1324,8 +1329,6 @@ function renderInventory() {
 
     const grouped = state.settings?.inventory_group_by_game === true;
     const entries = grouped ? groupCampaignsByGame(campaigns) : campaigns.map(campaign => [campaign]);
-    // Each game's visible toggle: its group's, or its single card's.
-    const gameToggles = new Map();
     entries.forEach((group, index) => {
         const card = group.length > 1
             ? buildCampaignGroupCard(group, t, claimPolicy, focusedId)
@@ -1333,7 +1336,7 @@ function renderInventory() {
         if (grouped) {
             const gameKey = inventoryGameKey(group[0]);
             card.setAttribute('data-game-key', gameKey);
-            gameToggles.set(gameKey, group.length > 1 ? `inventory-group-toggle-${gameKey}`
+            inventoryGameToggles.set(gameKey, group.length > 1 ? `inventory-group-toggle-${gameKey}`
                 : `inventory-toggle-${encodeURIComponent(group[0].id)}`);
         }
         columns[index % columnCount].appendChild(card);
@@ -1347,7 +1350,7 @@ function renderInventory() {
             || (groupPrefix ? document.getElementById('inventory-group-toggle-' + focusedId.slice(groupPrefix.length)) : null)
             || (prefix ? document.getElementById('inventory-toggle-' + focusedId.slice(prefix.length).split(':')[0]) : null)
             // The control's campaign or group is gone, e.g. a group shrank to one card: stay with its game.
-            || (gameToggles.has(focusedGame) ? document.getElementById(gameToggles.get(focusedGame)) : null);
+            || (inventoryGameToggles.has(focusedGame) ? document.getElementById(inventoryGameToggles.get(focusedGame)) : null);
         // A control inside a collapsed group cannot take focus; fall back to that group's toggle.
         let hiddenAncestor = target;
         while (hiddenAncestor && !hiddenAncestor.hidden) hiddenAncestor = hiddenAncestor.parentElement;
@@ -1386,14 +1389,11 @@ function buildCampaignGroupCard(group, t, claimPolicy, focusedId = null) {
     const labels = inv.filters || {};
     const first = group[0];
     const key = inventoryGameKey(first);
-    // Open the group when one of its campaigns is open, e.g. when a second campaign for that game
-    // turns a single card into a group, unless the user closed this group on purpose. A focused
-    // campaign is always revealed so focus is not lost.
-    const hasOpenCampaign = group.some(c => expandedInventoryCampaigns.has(c.id));
-    if (group.some(c => idBelongsToCampaign(focusedId, c.id))) {
-        expandedInventoryGroups.add(key);
-        collapsedInventoryGroups.delete(key);
-    } else if (hasOpenCampaign && !collapsedInventoryGroups.has(key)) {
+    // Open the group when one of its campaigns is open or focused, e.g. when a second campaign for
+    // that game turns a single card into a group, unless the user closed this group on purpose;
+    // focus inside a closed group then falls back to its toggle.
+    if (!collapsedInventoryGroups.has(key)
+        && group.some(c => expandedInventoryCampaigns.has(c.id) || idBelongsToCampaign(focusedId, c.id))) {
         expandedInventoryGroups.add(key);
     }
     const expanded = expandedInventoryGroups.has(key);
