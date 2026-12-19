@@ -1062,6 +1062,8 @@ function setInventoryViewMode(listView) {
 
 const expandedInventoryCampaigns = new Set();
 const expandedInventoryGroups = new Set();
+// Groups the user closed on purpose; they stay closed until the user opens them again.
+const collapsedInventoryGroups = new Set();
 let inventoryWatchSavePending = false;
 let inventoryWatchPendingGame = null;
 const gameWatchWrites = { confirmed: null, draft: null, pending: [], tail: Promise.resolve(), revision: 0 };
@@ -1362,9 +1364,14 @@ function buildCampaignGroupCard(group, t, claimPolicy, focusedId = null) {
     const labels = inv.filters || {};
     const first = group[0];
     const key = encodeURIComponent(first.game_id || first.game_name);
-    // Open the group when one of its campaigns is open or focused, e.g. when a second campaign
-    // for that game arrives and turns a single card into a group.
-    if (group.some(c => expandedInventoryCampaigns.has(c.id) || idBelongsToCampaign(focusedId, c.id))) {
+    // Open the group when one of its campaigns is open, e.g. when a second campaign for that game
+    // turns a single card into a group, unless the user closed this group on purpose. A focused
+    // campaign is always revealed so focus is not lost.
+    const hasOpenCampaign = group.some(c => expandedInventoryCampaigns.has(c.id));
+    if (group.some(c => idBelongsToCampaign(focusedId, c.id))) {
+        expandedInventoryGroups.add(key);
+        collapsedInventoryGroups.delete(key);
+    } else if (hasOpenCampaign && !collapsedInventoryGroups.has(key)) {
         expandedInventoryGroups.add(key);
     }
     const expanded = expandedInventoryGroups.has(key);
@@ -1438,8 +1445,13 @@ function buildCampaignGroupCard(group, t, claimPolicy, focusedId = null) {
 
     toggle.addEventListener('click', () => {
         const open = toggle.getAttribute('aria-expanded') !== 'true';
-        if (open) expandedInventoryGroups.add(key);
-        else expandedInventoryGroups.delete(key);
+        if (open) {
+            expandedInventoryGroups.add(key);
+            collapsedInventoryGroups.delete(key);
+        } else {
+            expandedInventoryGroups.delete(key);
+            collapsedInventoryGroups.add(key);
+        }
         toggle.setAttribute('aria-expanded', String(open));
         content.hidden = !open;
     });

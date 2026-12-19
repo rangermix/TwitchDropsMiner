@@ -48,7 +48,7 @@ const document={body,activeElement:body,createElement:tag=>new Element(tag),
 const state={settings:{games_to_watch:['First','Manual']},translations:{gui:{inventory:{
  add_game:'Add to Games to Watch',adding_game:'Adding',add_game_error:'Save failed',
  link_account:'Link account',filters:{linked:'Linked',not_linked:'Not linked',item:'Item'}}}},campaigns:{}};
-const expandedInventoryCampaigns=new Set();const expandedInventoryGroups=new Set();let inventoryWatchSavePending=false;let inventoryWatchPendingGame=null;
+const expandedInventoryCampaigns=new Set();const expandedInventoryGroups=new Set();const collapsedInventoryGroups=new Set();let inventoryWatchSavePending=false;let inventoryWatchPendingGame=null;
 const gameWatchWrites={confirmed:null,draft:null,pending:[],tail:Promise.resolve(),revision:0};
 const pendingAutoClaimPatches=[];
 const toasts=[];const requests=[];
@@ -526,9 +526,28 @@ toggle('one').focus();
 state.campaigns.two=campaign('two',{game_id:'123'});renderInventory();
 assert.equal(groupItems().hidden,false,'the focused campaign stays visible');
 assert.equal(document.activeElement,toggle('one'));
-groupToggle().click();assert.equal(groupItems().hidden,true);
-toggle('two').events.click();renderInventory();
-assert.equal(groupItems().hidden,false,'an open campaign keeps its group open');
+groupToggle().focus();groupToggle().click();assert.equal(groupItems().hidden,true);
+renderInventory();assert.equal(groupItems().hidden,true,'a collapsed group stays collapsed');
+assert.equal(document.activeElement,groupToggle());
+""")
+
+
+def test_explicitly_collapsed_group_stays_closed_through_updates():
+    run_inventory(GROUP_SETUP + r"""
+state.campaigns={one:campaign('one',{game_id:'123'})};renderInventory();
+toggle('one').click();
+state.campaigns.two=campaign('two',{game_id:'123'});renderInventory();
+assert.equal(groupItems().hidden,false,'the open campaign reveals its new group');
+groupToggle().focus();groupToggle().click();assert.equal(groupToggle().getAttribute('aria-expanded'),'false');
+state.campaigns.one.drops[0].current_minutes=11;renderInventory();
+assert.equal(groupItems().hidden,true,'progress updates keep the group closed');
+assert.equal(groupToggle().getAttribute('aria-expanded'),'false');
+state.campaigns={...state.campaigns,three:campaign('three',{game_id:'123'})};renderInventory();
+assert.equal(groupItems().hidden,true,'batch updates keep the group closed');
+groupToggle().click();
+assert.equal(groupItems().hidden,false);assert.equal(content('one').hidden,false,'the open campaign is still open');
+state.campaigns.one.drops[0].current_minutes=12;renderInventory();
+assert.equal(groupItems().hidden,false,'a reopened group stays open');
 """)
 
 
