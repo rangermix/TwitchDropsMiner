@@ -550,11 +550,6 @@ def test_campaign_actions_stack_add_above_link_account():
     assert 'flex-direction: column' in actions_rule
     assert 'align-items: stretch' in actions_rule
     assert 'gap: 6px' in actions_rule
-    action_item_rule = css.split('.campaign-actions > button, .campaign-actions > a {', 1)[1].split('}', 1)[0]
-    assert 'white-space: nowrap' in action_item_rule
-    assert 'overflow-wrap: normal' in action_item_rule
-    assert css.count('grid-template-columns: minmax(0, 1fr) minmax(148px, max-content);') >= 3
-    assert 'grid-template-columns: minmax(0, 1fr) auto minmax(148px, max-content);' in css
     run_inventory(r"""
 state.settings.allow_unlinked_campaigns=true;
 state.campaigns={one:campaign('one',{linked:false})};
@@ -562,6 +557,23 @@ renderInventory();
 const actions=document.querySelectorAll('.campaign-actions')[0];
 assert.deepEqual(actions.children.map(node=>node.className),['inventory-add-game','link-account-btn']);
 """)
+
+
+def test_inventory_action_columns_are_bounded_and_labels_wrap():
+    css = (ROOT / 'web/static/styles.css').read_text(encoding='utf-8')
+    overview_rule = css.split('.campaign-overview {', 1)[1].split('}', 1)[0]
+    assert 'grid-template-columns: minmax(0, 1fr) 128px;' in overview_rule
+    assert 'max-content' not in overview_rule
+    action_item_rule = css.split('.campaign-actions > button, .campaign-actions > a {', 1)[1].split('}', 1)[0]
+    assert 'white-space: normal' in action_item_rule
+    assert 'overflow-wrap: anywhere' in action_item_rule
+    assert 'nowrap' not in action_item_rule
+    list_rule = css.split('.inventory-grid.list-view .campaign-overview {', 1)[1].split('}', 1)[0]
+    assert 'grid-template-columns: minmax(0, 1fr) auto 180px;' in list_rule
+    assert 'max-content' not in list_rule
+    compact = css.split('@media (max-width: 900px) {', 1)[1].split('\n}\n', 1)[0]
+    assert 'grid-template-columns: minmax(0, 1fr) 128px;' in compact
+    assert 'max-content' not in compact
 
 
 def test_view_button_before_settings_load_applies_without_saving_defaults():
@@ -574,7 +586,8 @@ assert.equal(grid.classList['list-view'],true);assert.equal(requests.length,0);
 def test_narrow_cards_keep_badge_top_right_and_allow_two_line_names():
     css = (ROOT / 'web/static/styles.css').read_text(encoding='utf-8')
     narrow = css.split('@media (max-width: 480px) {\n    /* Narrow cards', 1)[1].split('\n}\n', 1)[0]
-    assert 'grid-template-columns: minmax(0, 1fr) minmax(148px, max-content)' in narrow
+    assert 'grid-template-columns: minmax(0, 1fr) 104px' in narrow
+    assert 'max-content' not in narrow
     assert 'grid-template-rows: minmax(84px, auto) minmax(96px, auto)' in narrow
     assert 'display: contents' not in narrow  # badge and arrow stay together top-right
     assert 'white-space: normal' in narrow.split('.campaign-badge {', 1)[1].split('}', 1)[0]
