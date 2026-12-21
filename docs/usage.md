@@ -217,6 +217,12 @@ linking.
 
 ## Choose when to claim drops
 
+If Twitch reports full watch time but the ready-to-claim event is missing,
+TDM checks inventory again after one minute. A time estimate does not trigger
+a claim. The reward still needs a claim ID from Twitch and any required account
+link. A stale inventory refresh does not repeat a confirmed regular claim during
+the same session.
+
 TDM claims eligible drops automatically by default. Since v2.8.0, you can change this:
 
 - **Settings → Mining → Automatically claim rewards** sets the global default.

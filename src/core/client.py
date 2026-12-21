@@ -38,6 +38,7 @@ from src.exceptions import (
 from src.i18n import _
 from src.models.campaign import DropsCampaign
 from src.models.channel import Channel
+from src.models.drop import DropClaimLedger
 from src.models.reward_campaign import RewardCampaign
 from src.services.campaign_alert_service import CampaignEndingAlerts
 from src.services.channel_service import ChannelService
@@ -98,6 +99,7 @@ class Twitch:
         self.game_order = TemporaryGameOrder()
         self.inventory: list[DropsCampaign] = []
         self._drops: dict[str, TimedDrop] = {}
+        self.drop_claims = DropClaimLedger()
         self._campaigns: dict[str, DropsCampaign] = {}
         self._mnt_triggers: deque[datetime] = deque()
         # Client type and auth
@@ -240,6 +242,7 @@ class Twitch:
             yield
         finally:
             self._auth_state.clear()
+            self.drop_claims.clear()
             self._channel_service.clear_bans()
             self.diagnostics.clear()
             self._inventory_service.clear_cached_state()
@@ -308,6 +311,7 @@ class Twitch:
             await self._browser.close()
         if self._http_client is not None:
             await self._http_client.close()
+        self.drop_claims.clear()
         self._drops.clear()
         self.channels.clear()
         self.inventory.clear()
