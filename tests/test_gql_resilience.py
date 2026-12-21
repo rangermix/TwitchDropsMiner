@@ -1,5 +1,6 @@
 """Transient or partial Twitch GQL failures must not stop the miner."""
 
+import asyncio
 from collections import deque
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -7,11 +8,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from src.api import GQLClient
-from src.config import GQL_OPERATIONS
+from src.auth.session_bundle import SessionError
+from src.config import GQL_OPERATIONS, State
 from src.config.client_info import ClientType
-from src.exceptions import GQLException
+from src.exceptions import ExitRequest, GQLException
 from src.services.inventory_service import INVENTORY_RETRY_DELAY, InventoryService
-from tests.test_watched_channel_recovery import _reloading_miner, _run
+from tests.test_auto_claim import _campaign_payload
+from tests.test_watched_channel_recovery import _channel, _reloading_miner, _run
 
 
 SERVICE_ERROR = {"errors": [{"message": "service error"}]}  # no "extensions" key
@@ -54,13 +57,14 @@ def _inventory_twitch(responses):
 
 
 @pytest.mark.asyncio
-async def test_null_campaign_details_are_skipped():
+async def test_null_campaign_details_reject_the_batch():
     twitch = _inventory_twitch([[
         {"data": {"user": {"dropCampaign": None}}},
         {"data": {"user": None}},
     ]])
     service = InventoryService(twitch)
-    assert await service.fetch_campaigns({"a": {"id": "a"}, "b": {"id": "b"}}) == {}
+    with pytest.raises(GQLException):
+        await service.fetch_campaigns([("a", {"id": "a"}), ("b", {"id": "b"})])
 
 
 @pytest.mark.asyncio
@@ -81,30 +85,53 @@ async def test_null_current_user_fails_the_fetch_and_schedules_a_quick_retry(fai
 
 
 @pytest.mark.asyncio
-async def test_a_failing_details_batch_is_skipped():
-    responses = [
-        {"data": {"currentUser": {"inventory": {"dropCampaignsInProgress": [], "gameEventDrops": []}}}},
-        {"data": {"currentUser": {"dropCampaigns": [{"id": "c1", "status": "ACTIVE"}]}}},
-        GQLException("service error"),
-    ]
-    twitch = _inventory_twitch(responses)
+@pytest.mark.parametrize("failure", [
+    GQLException("502: Bad Gateway"), SessionError("REQUEST"), SessionError("RESPONSE"),
+    {"data": {"user": {"dropCampaign": None}}}, TimeoutError(),
+])
+async def test_failed_second_batch_preserves_snapshot_until_full_recovery(failure):
+    campaigns = [dict(_campaign_payload([]), id=str(n)) for n in range(21)]
+    details = [{"data": {"user": {"dropCampaign": c}}} for c in campaigns]
+    catalog = {"data": {"currentUser": {"dropCampaigns": campaigns}}}
+    twitch = _inventory_twitch([
+        INVENTORY_OK, catalog, details[:20], failure,
+        INVENTORY_OK, catalog, details[:20], details[20:],
+    ])
+    twitch._state = State.INVENTORY_FETCH
+    twitch.gui.inv.add_campaign = AsyncMock()
+    previous = object()
+    twitch.inventory.append(previous)
+    twitch._campaigns["old"] = previous
+    twitch._drops["keep"] = previous
+    twitch._mnt_triggers.append("old")
     service = InventoryService(twitch)
     service.fetch_reward_campaigns = AsyncMock(return_value=[])
-    await service.fetch_inventory()
-    assert twitch.inventory == []
-    twitch._maintenance_service.run_maintenance_task.assert_called_once_with(None)
+    with pytest.raises(GQLException):
+        await service.fetch_inventory()
+    assert twitch.inventory == [previous]
+    assert twitch._campaigns == {"old": previous}
+    assert twitch._drops == {"keep": previous}
+    assert list(twitch._mnt_triggers) == ["old"]
+    twitch.gui.inv.clear.assert_not_called()
+    twitch.gui.inv.add_campaign.assert_not_awaited()
+    twitch._maintenance_service.run_maintenance_task.assert_called_once_with(INVENTORY_RETRY_DELAY)
     await twitch._mnt_task
+    await service.fetch_inventory()
+    await twitch._mnt_task
+    assert set(twitch._campaigns) == {str(n) for n in range(21)}
+    assert len(twitch.inventory) == twitch.gui.inv.add_campaign.await_count == 21
+    assert twitch._drops == {}
+    twitch._maintenance_service.run_maintenance_task.assert_called_with(None)
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("loaded", [False, True])
 async def test_failed_inventory_fetch_keeps_the_miner_running(tmp_path, monkeypatch, loaded):
-    from src.config import State
-
     client, _ = _reloading_miner(tmp_path, monkeypatch, discovered=[], stream_status=[])
     client._state = State.INVENTORY_FETCH
     client._inventory_loaded = loaded
     client.inventory = []
+    client.watching_channel.clear()
     states = []
     original_change = client.change_state
 
@@ -154,7 +181,7 @@ async def test_retry_delay_backs_off_up_to_the_refresh_interval_and_resets():
 
 
 @pytest.mark.asyncio
-async def test_in_progress_campaign_without_details_is_skipped():
+async def test_in_progress_campaign_without_details_is_not_published():
     in_progress = {"id": "c1", "name": "Partial", "game": {"id": "1", "name": "G"}}
     responses = [
         {"data": {"currentUser": {"inventory": {
@@ -166,13 +193,14 @@ async def test_in_progress_campaign_without_details_is_skipped():
     twitch = _inventory_twitch(responses)
     service = InventoryService(twitch)
     service.fetch_reward_campaigns = AsyncMock(return_value=[])
-    await service.fetch_inventory()  # would raise KeyError building from Inventory data alone
+    with pytest.raises(GQLException):
+        await service.fetch_inventory()  # must not build from Inventory data alone
     assert twitch.inventory == []
     await twitch._mnt_task
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("reply", [{"data": {"currentUser": None}}, GQLException("down")])
+@pytest.mark.parametrize("reply", [{"data": {"currentUser": None}}, GQLException("down"), SessionError("REQUEST")])
 async def test_claim_follow_up_survives_a_null_or_failed_current_drop(reply):
     from src.services.message_handlers import MessageHandlerService
     from src.utils.async_helpers import AwaitableValue
@@ -186,9 +214,87 @@ async def test_claim_follow_up_survives_a_null_or_failed_current_drop(reply):
     drop.claim = AsyncMock(return_value=True)
     twitch = SimpleNamespace(
         _drops={"d1": drop}, watching_channel=watching, restart_watching=MagicMock(),
+        _watch_service=MagicMock(),
         request_inventory_refresh=MagicMock(), gql_request=AsyncMock(side_effect=[reply]),
     )
     message = {"type": "drop-claim", "data": {"drop_id": "d1", "drop_instance_id": "i1"}}
     with patch("src.services.message_handlers.asyncio.sleep", AsyncMock()):
         await MessageHandlerService(twitch).process_drops(1, message)
     twitch.restart_watching.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("during_fetch", ["none", "pick", "offline", "exit"])
+async def test_failed_refresh_keeps_selection_without_losing_other_events(tmp_path, monkeypatch, during_fetch):
+    client, watched = _reloading_miner(tmp_path, monkeypatch, discovered=[], stream_status=[])
+    client._state = State.INVENTORY_FETCH
+    other = _channel(client, 2)
+    other.viewers = 500
+    client.channels.update({2: other, 1: watched})
+    client._channel_service.record_watch(watched, picked=True)
+    client.should_switch = MagicMock(return_value=True)
+
+    async def fail():
+        if during_fetch == "exit":
+            client.close()
+        elif during_fetch == "pick":
+            client.gui.channels.get_selection.return_value = other
+            client.change_state(State.CHANNEL_SWITCH)
+        elif during_fetch == "offline":
+            watched._stream = None
+            client.change_state(State.CHANNEL_SWITCH)
+        raise GQLException("502: Bad Gateway")
+
+    client.fetch_inventory = fail
+    original_wait = client._state_change.wait
+
+    async def wait():
+        if not client._state_change.is_set():
+            client.close()
+        await original_wait()
+
+    client._state_change.wait = wait
+    await _run(client)
+    expected = other if during_fetch in ("offline", "pick") else watched
+    assert client.watching_channel.get_with_default(None) is expected
+    client.get_live_streams.assert_not_awaited()
+    if during_fetch in ("none", "exit"):
+        client.should_switch.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", [SessionError("STALE"), SessionError("AUTH"), ExitRequest(), asyncio.CancelledError()])
+async def test_shutdown_and_auth_failures_are_not_retried(failure):
+    twitch = _inventory_twitch([failure])
+    with pytest.raises(type(failure)) as exc:
+        await InventoryService(twitch).fetch_inventory()
+    assert exc.value is failure
+    assert twitch._mnt_task is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reply", [
+    {"extensions": None, "errors": [{"message": "server error"}]},
+    {"errors": [{"message": "502: Bad Gateway"}]},
+    {"errors": [{"message": "service unavailable"}]},
+    {"errors": [None]}, {"errors": None}, None,
+])
+async def test_bad_inventory_response_returns_control_to_maintenance(reply):
+    client, browser = _gql([reply])
+    with pytest.raises(GQLException):
+        await client.request(GQL_OPERATIONS["Inventory"])
+    assert browser.gql.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_no_increase_to_mutation_retry_budget():
+    claim = GQL_OPERATIONS["ClaimDrop"].with_variables({"input": {"dropInstanceID": "id"}})
+    client, browser = _gql([SERVICE_ERROR] * 4)
+    with patch("src.api.gql_client.asyncio.sleep", AsyncMock()), pytest.raises(GQLException):
+        await client.request(claim)
+    assert browser.gql.await_count == 2
+    claim.single_attempt = True
+    client, browser = _gql([SERVICE_ERROR, OK])
+    with pytest.raises(GQLException):
+        await client.request(claim)
+    assert browser.gql.await_count == 1

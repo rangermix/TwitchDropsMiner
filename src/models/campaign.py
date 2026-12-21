@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timedelta
 from functools import cached_property
 from itertools import chain
 from typing import TYPE_CHECKING
 
 from dateutil.parser import isoparse
 
-from src.config.constants import State
+from src.config.constants import MINING_LOOKAHEAD, State
 from src.config.reward_priority import RewardPriority
 from src.models.channel import Channel
 from src.models.drop import TimedDrop
@@ -116,24 +116,35 @@ class DropsCampaign:
 
     @property
     def time_triggers(self) -> set[datetime]:
-        return set(
-            chain(
-                (self.starts_at, self.ends_at),
-                *((d.starts_at, d.ends_at) for d in self.timed_drops.values()),
-            )
-        )
+        """Known watch windows, independent of preferences that may change later."""
+        triggers: set[datetime] = set()
+        if self.expired:
+            return triggers
+        now = datetime.now(UTC)
+        for drop in self.watch_drops:
+            start = max(self.starts_at, drop.starts_at)
+            if drop._uncredited_until is not None:
+                start = max(start, drop._uncredited_until)
+            end = min(self.ends_at, drop.ends_at)
+            if drop.is_claimed or end <= max(now, start):
+                continue
+            triggers.update((start, end))
+            if start >= now + MINING_LOOKAHEAD:
+                # can_earn_within uses a strict start < horizon comparison.
+                triggers.add(start - MINING_LOOKAHEAD + timedelta.resolution)
+        return triggers
 
     @property
     def active(self) -> bool:
-        return self._valid and self.starts_at <= datetime.now(timezone.utc) < self.ends_at
+        return self._valid and self.starts_at <= datetime.now(UTC) < self.ends_at
 
     @property
     def upcoming(self) -> bool:
-        return self._valid and datetime.now(timezone.utc) < self.starts_at
+        return self._valid and datetime.now(UTC) < self.starts_at
 
     @property
     def expired(self) -> bool:
-        return not self._valid or self.ends_at <= datetime.now(timezone.utc)
+        return not self._valid or self.ends_at <= datetime.now(UTC)
 
     @property
     def total_drops(self) -> int:
@@ -281,7 +292,7 @@ class DropsCampaign:
         return (
             self.eligible
             and self._valid
-            and self.ends_at > datetime.now(timezone.utc)
+            and self.ends_at > datetime.now(UTC)
             and self.starts_at < stamp
             and any(drop._can_earn_within(stamp) for drop in self.drops)
         )

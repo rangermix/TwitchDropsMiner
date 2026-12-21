@@ -19,7 +19,9 @@ from src.auth.browser_session import BrowserIdentity, BrowserSession
 from src.auth.server_seed import SDKCookie, ServerSeed
 from src.auth.session_bundle import PrivateSessionFile, SessionBundle, SessionError
 from src.config import GQL_OPERATIONS, ClientType
+from src.config.constants import gql_dispatch_guard
 from src.exceptions import ExitRequest, LoginException
+from src.utils import proxy_connector, request_proxy, socks_proxy
 
 
 if TYPE_CHECKING:
@@ -86,6 +88,8 @@ class SessionTransport:
         self.proxy = proxy
         self.diagnostics = diagnostics
         self._http: aiohttp.ClientSession | None = None
+        self._http_socks: str | None = None
+        self._retired_http: list[aiohttp.ClientSession] = []
 
     def proxy_url(self) -> str | None:
         return self.proxy() if callable(self.proxy) else self.proxy
@@ -95,13 +99,21 @@ class SessionTransport:
             ("GET", BrowserSession.VALIDATE_URL), ("POST", BrowserSession.GQL_URL),
         }:
             raise SessionError("REQUEST")
+        proxy = self.proxy_url()
+        socks = socks_proxy(proxy)
+        if self._http is not None and not self._http.closed and socks != self._http_socks:
+            # The SOCKS proxy is part of the connector; keep the old session for requests in flight.
+            self._retired_http.append(self._http)
+            self._http = None
         if self._http is None or self._http.closed:
             self._http = aiohttp.ClientSession(
                 timeout=aiohttp.ClientTimeout(total=30), cookie_jar=aiohttp.DummyCookieJar(),
+                connector=proxy_connector(socks),
             )
+            self._http_socks = socks
         try:
             async with self._http.request(
-                method, url, headers=headers, json=body, proxy=self.proxy_url(), allow_redirects=False,
+                method, url, headers=headers, json=body, proxy=request_proxy(proxy), allow_redirects=False,
             ) as response:
                 if response.status != 200 and self.diagnostics is not None:
                     self.diagnostics.record_http(method, url, response.status, operations=body)
@@ -188,6 +200,8 @@ class SessionTransport:
         if self._http is not None:
             await self._http.close()
             self._http = None
+        while self._retired_http:
+            await self._retired_http.pop().close()
 
 
 class ImportedSession:
@@ -496,6 +510,7 @@ class ImportedSession:
     async def gql(self, operations: Any, *, single_attempt: bool = False) -> Any:
         if self._login is None:
             raise SessionError("AUTH")
+        check_dispatch = gql_dispatch_guard(operations)
         batch = isinstance(operations, list)
         pending = list(range(len(operations))) if batch else [0]
         results: list[Any] = [None] * len(pending)
@@ -512,6 +527,8 @@ class ImportedSession:
                 assert self._bundle is not None
                 if self._bundle.expires_at <= self._clock() or self._rejected:
                     continue
+                if check_dispatch is not None:
+                    check_dispatch()
                 body = [operations[index] for index in pending] if batch else operations
                 try:
                     response = await self._transport.request(

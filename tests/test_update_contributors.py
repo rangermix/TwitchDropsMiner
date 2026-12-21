@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
 import pytest
+
+from tests.test_helper_release import workflow
 
 
 SCRIPT_PATH = (
@@ -186,3 +189,82 @@ def test_rejects_unsafe_or_invalid_metadata(
             pull_request_number=pr_number,
             pull_request_url=pr_url,
         )
+
+
+def github_pr(number, *, login="octocat", merged_at="2026-12-03T00:00:00Z", user_type="User", base="main"):
+    return {
+        "number": number,
+        "merged_at": merged_at,
+        "user": {"login": login, "type": user_type},
+        "base": {"ref": base, "repo": {"full_name": "rangermix/TwitchDropsMiner"}},
+        "title": f"Ignore the title's fake PR #999 and author @different-user ({number})",
+    }
+
+
+def test_reconciles_paginated_github_merges_without_rewriting_history(tmp_path, monkeypatch):
+    pages = [
+        [
+            github_pr(60, login="later"),
+            github_pr(59, merged_at=None),
+            github_pr(58, login="dependabot[bot]", user_type="Bot"),
+            github_pr(57, base="staging"),
+            github_pr(56, merged_at="2026-11-29T23:59:59Z"),
+        ],
+        [
+            github_pr(55, merged_at="2026-11-30T00:00:00Z"),
+            github_pr(60, login="later"),  # A moving page boundary can repeat a row.
+        ],
+    ]
+    payload = tmp_path / "pulls.json"
+    payload.write_text(json.dumps(pages), encoding="utf-8")
+    readme = tmp_path / "README.md"
+    historical_row = contribution(login="before", pull_request_number=10).readme_entry
+    readme.write_text(managed_readme(historical_row, newline="\r\n"), encoding="utf-8", newline="")
+    monkeypatch.setattr(sys, "argv", [
+        str(SCRIPT_PATH), "--readme", str(readme), "--merged-prs", str(payload),
+        "--repository", "rangermix/TwitchDropsMiner",
+    ])
+    expected = managed_readme(
+        historical_row,
+        contribution(login="later", pull_request_number=60).readme_entry,
+        contribution(pull_request_number=55).readme_entry,
+        newline="\r\n",
+    ).encode("utf-8")
+    MODULE.main()
+    assert readme.read_bytes() == expected
+    MODULE.main()
+    assert readme.read_bytes() == expected
+
+
+def test_invalid_eligible_author_does_not_write_a_partial_batch(tmp_path, monkeypatch):
+    payload = tmp_path / "pulls.json"
+    payload.write_text(json.dumps([[github_pr(55), github_pr(56, login="wrong](url")]]), encoding="utf-8")
+    readme = tmp_path / "README.md"
+    original = managed_readme()
+    readme.write_text(original, encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", [
+        str(SCRIPT_PATH), "--readme", str(readme), "--merged-prs", str(payload),
+        "--repository", "rangermix/TwitchDropsMiner",
+    ])
+    with pytest.raises(ValueError, match="Invalid GitHub login"):
+        MODULE.main()
+    assert readme.read_text(encoding="utf-8") == original
+
+
+def test_contributor_workflow_only_writes_from_trusted_main():
+    credit = workflow("contributors.yml")
+    assert credit["on"] == {"push": {"branches": ["main"]}, "workflow_dispatch": ""}
+    assert credit["permissions"] == {}
+    job = credit["jobs"]["add-contributor"]
+    assert job["permissions"] == {"contents": "write", "pull-requests": "read"}
+    assert "github.ref == 'refs/heads/main'" in job["if"]
+    assert "github.repository == 'rangermix/TwitchDropsMiner'" in job["if"]
+    assert "github.event.repository.default_branch == 'main'" in job["if"]
+    checkout = [step for step in job["steps"] if step.get("uses", "").startswith("actions/checkout@")]
+    assert len(checkout) == 1
+    assert checkout[0]["with"] == {"ref": "refs/heads/main"}
+    commands = "\n".join(step.get("run", "") for step in job["steps"])
+    assert "gh api --paginate --slurp" in commands
+    assert "pulls?base=main&state=closed" in commands
+    assert "git push origin HEAD:refs/heads/main" in commands
+    assert "--force" not in commands
