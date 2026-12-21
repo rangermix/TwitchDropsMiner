@@ -351,7 +351,7 @@ lang/                # Translation JSON files (20 languages)
   cover both modes and their boundaries.
 - Games can also be added manually from the web settings search box. Exact and
   unique fragment matches resolve to available game names. If the only match extends
-  a typed title at a word boundary, offer the typed and available names rather than
+  a typed title after whitespace, a colon or a dash, offer both names rather than
   silently selecting a sequel. Do not add ambiguous matches. Keep game labels as text.
   Confirmations support keyboard focus and Escape. Select All preserves
   priority order and manual entries, and manual confirmation uses current settings.
