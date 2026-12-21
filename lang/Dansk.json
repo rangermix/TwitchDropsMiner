@@ -34,6 +34,18 @@
         "no_connection": "Kan ikke oprette forbindelse til Twitch, prøver igen om {seconds} sekunder..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Hent belønninger automatisk",
+            "global_help": "Når funktionen er slået fra, kan du hente optjente belønninger manuelt på Twitch. Indstillinger for spil og kampagner gælder stadig.",
+            "game": "Hentning for spillet",
+            "campaign": "Hentning for kampagnen",
+            "inherit": "Følg overordnet indstilling ({mode})",
+            "automatic": "Hent automatisk",
+            "manual": "Hent manuelt",
+            "held": "Klar til at blive hentet på Twitch",
+            "waiting": "Venter på, at en forudgående belønning bliver hentet",
+            "save_error": "Kunne ikke gemme indstillingerne for hentning. Prøv igen."
+        },
         "auth": {
             "title": "Adgangskode til kontrolpanel",
             "help": "Beskyt kontrolpanelet med én adgangskode. Ændring logger andre sessioner ud. Deaktivering sletter adgangskoden.",
@@ -254,6 +266,9 @@
             "prefer_followed_channels": "Foretræk kanaler, jeg følger",
             "prefer_followed_channels_help": "Når livekanaler har samme prioritet og tilbyder de samme drops, foretrækkes kanaler, du følger på Twitch.",
             "prefer_followed_channels_save_error": "Kunne ikke gemme indstillingen for fulgte kanaler. Prøv igen.",
+            "prefer_small_streamers": "Foretræk små streamere",
+            "prefer_small_streamers_help": "Blandt live-kanaler med samme prioritet ses den med færrest seere i stedet for flest.",
+            "prefer_small_streamers_save_error": "Kunne ikke gemme indstillingen for små streamere. Prøv igen.",
             "dump_diagnostics": "Gem diagnosedata",
             "diagnostics_help": "Gemmer minerens tilstand uden personoplysninger og seneste rensede API-svar i data/diagnostics på din monterede datavolumen.",
             "diagnostics_saving": "Gemmer diagnosedata…",
@@ -273,6 +288,8 @@
                 "help": "Gælder for Discord og Telegram, når en af dem er sat op nedenfor.",
                 "drop_claimed": "Indløste drops",
                 "new_release": "Nye TwitchDropsMiner-versioner (tjekkes hver 6. time)",
+                "mining_problems": "Problemer: Twitch-login krævet i 30 minutter eller ingen vellykket visning i 15 minutter (og når de er løst)",
+                "campaign_ending": "Ønskede kampagner med uindløste drops, der slutter inden for 24 timer",
                 "save_error": "Kunne ikke gemme notifikationsvalg. Prøv igen."
             },
             "discord": {

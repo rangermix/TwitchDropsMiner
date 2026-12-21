@@ -53,7 +53,9 @@ It is the repository's contribution policy, not optional background reading.
   request to unresolved gaps, avoid duplicating unanswered requests, and distinguish
   feature requests, retired version-specific paths, and confirmed recoveries from
   current defects. Never request credentials, authentication files, whole data
-  directories, or unredacted network captures. Preserve the home-hosting support scope.
+  directories, or unredacted network captures. For deployment bugs, ask for a
+  reproduction in the supported Docker setup if the report only covers a direct
+  Python run. Preserve the home-hosting support scope.
 
 1. **Testing**:
    - Always add unit tests for backend changes.
@@ -99,7 +101,7 @@ Twitch Drops Miner is a Python application that automatically mines timed Twitch
 - Async/await architecture with asyncio
 - Session persistence via cookies
 - No stream video/audio download (bandwidth-efficient)
-- Docker-ready for easy deployment
+- Docker is the only supported miner deployment
 
 ## Architecture
 
@@ -221,12 +223,23 @@ lang/                # Translation JSON files (20 languages)
 - `WatchService.should_switch()` allows replacement of an unwatchable current channel
   before comparing priorities. Healthy streams keep the existing priority rules; tied
   `MAX_INT` participants must still take over after an offline or ineligible stream.
+- In Manual Mode, live callbacks must retain a watchable target and fail over only
+  within its game. An explicit pick can retarget it; a categoryless event pick
+  clears the old game lock. A discovery relink must not override an explicit pick.
 
 **src/models/drop.py** - Drop types:
 
 - `TimedDrop`: Drops with minute requirements and progress
 - `BaseDrop`: Base class with claim logic
 - Precondition chains for sequential drops
+- A regular drop that hits the estimate limit twice at the same confirmed minutes,
+  less than `UNCREDITED_RETRY` (6 hours) apart, is held after the
+  reload (`retain_uncredited_hold`) for up to 6 hours, never past the last start that can
+  still finish before the drop or its campaign ends; each reload applies that bound again
+  and never extends a hold. Compare cutoff times, not reload times. Do not carry a hold
+  across a claim or changed inventory minutes. New progress forgets the first cutoff.
+  The hold ends like a later start: `_can_earn_within`
+  and `time_triggers` count its end. Reward groups keep their own hold (`RewardLedger.uncredited`).
 
 **src/web/gui_manager.py** - Web GUI:
 
@@ -395,13 +408,23 @@ lang/                # Translation JSON files (20 languages)
   strings (`select_linked`, `game_linked`, `game_not_linked`, `game_linked_title`,
   `game_not_linked_title`) in every locale and in `GUISettings`. Coverage lives in
   `tests/test_account_link_frontend.py` and `tests/test_game_priority.py`.
-- Connection quality multiplier (1-6) and `minimum_refresh_interval_minutes` (1-1440): the
-  API takes strict integers in range, `Settings.load` clamps ints and defaults other types,
-  and `saveSettings` clamps the inputs before sending
+- Keep the one-hour mining lookahead shared by selection and maintenance. Known
+  campaign/drop windows queue games updates, not direct cleanup state changes.
+  Coalesce elapsed boundaries and preserve the configured inventory deadline.
+  Coverage: `tests/test_known_campaign_windows.py`.
+- Connection quality multiplier (1–6) and minimum inventory refresh interval (1–1440
+  minutes) share backend bounds between the settings API and startup normalization.
+  The API rejects invalid non-null values. Load clamps saved out-of-range integers
+  and uses defaults for wrong types. Warnings omit raw stored values. The dashboard
+  normalizes numeric entries before autosaving. See `tests/test_settings_api.py` for
+  the persistence and maintenance-timer regressions.
 - Language selection
 - Proxy support (including verification)
 - Logging and dump flags from command-line arguments
-- Persistence to JSON file (`settings.json`) in DATA_DIR
+- Persistence to JSON file (`settings.json`) in DATA_DIR. Read UTF-8 with or without a BOM.
+  Flush and fsync the temporary file before replacement. Missing files use defaults;
+  unreadable settings must not be overwritten, moved, or silently reset. Preserve
+  startup validation of mining hours, proxy and automatic-claim preferences.
 - `SettingsManager.update_settings()` validates every field before writing any: a
   `ValueError` leaves settings unchanged, prints no change lines, and skips save,
   broadcast and refresh. `InventoryFilterSettings.validate_update()` is shared with
@@ -410,7 +433,8 @@ lang/                # Translation JSON files (20 languages)
   Regressions: `test_rejected_update_writes_prints_and_saves_nothing` and
   `test_failed_save_restores_every_field_and_defers_effects`.
 - Persist `mining_opt_ins_revision` atomically with the account-link override and
-  followed-channel option. Return both flags and the revision together. The dashboard
+  followed-channel and small-streamer options. Return all three flags and the revision
+  together. The dashboard
   accepts complete non-stale snapshots so late POST or socket updates cannot revert
   another tab's setting. Regressions live in `test_followed_channels*.py`.
 - `prefer_followed_channels` defaults false and accepts only booleans,
@@ -456,6 +480,14 @@ lang/                # Translation JSON files (20 languages)
   claim. A claim-ready websocket event preserves the claim ID and updates completion
   without triggering post-claim polling, history or notifications. A later linked
   inventory can claim the reward within the existing automatic-claim window.
+- Auto-claim defaults on. Resolve the campaign override first, then the game
+  override, then the global setting. An explicit false overrides true. Key
+  overrides by Twitch IDs and remove them when the user selects Inherit.
+  Enforce this policy at the shared claim path and before each network attempt.
+  Preserve Twitch eligibility and the claim window. A held drop stays unclaimed
+  and cannot satisfy a prerequisite. Carry a claim-ready event across an overlapping
+  inventory fetch unless Twitch reports a newer claim state. Other eligible drops
+  keep progressing. History and claim alerts follow confirmed claims and grants.
 - Zero-minute subscription rewards are omitted from Inventory and Wanted Drops Queue;
   individually expired and non-mineable rewards are omitted from the queue without hiding
   upcoming or sequential rewards; successful claims refresh the queue immediately; the
@@ -529,7 +561,29 @@ lang/                # Translation JSON files (20 languages)
   not echo submitted settings. Test Connection reports success only after saving.
   Preserve localized safe Help rendering and `tests/test_discord_*` coverage.
 - `notification_events` (`NotificationEventSettings`) selects alert events for both
-  providers: `drop_claimed` (default true) and `new_release` (default false). Only an
+  providers: `drop_claimed` (default true), `new_release`, `campaign_ending` and
+  `mining_problems` (default false). `NotificationTargets.enabled()`
+  (`src/services/notification_targets.py`) returns the enabled Telegram/Discord notifiers
+  for an event. Keep notification modules importable before the drop models;
+  importing the models eagerly in DiscordNotifier creates a cycle through BaseDrop.
+  `CampaignEndingAlerts` (`src/services/campaign_alert_service.py`) schedules
+  non-blocking delivery after GAMES_UPDATE builds wanted games. Drain it before
+  discarding account state or shutting down. It alerts once per account and wanted,
+  active campaign ending within 24 hours that still offers wanted rewards. Use the same
+  eligible drops as the Wanted Queue to decide whether to alert and count drops, keeping
+  each accepted delivery in `campaign_alerts.json` even if another provider is cancelled.
+  Ignore invalid timestamps, prune expired entries and redact failures to class names.
+  Coverage: `tests/test_campaign_ending_alerts.py`.
+  `HealthMonitor` (`src/services/health_monitor.py`) is an account-independent task
+  started beside `ReleaseService` in `Twitch.run()`. Once a minute, inside mining hours
+  only, it alerts once when `_AuthState.logged_in` has been false for 30 minutes or the
+  selected broadcast has had no successful watch for 15 minutes. Record successful
+  watch transport only while the original channel and broadcast are still current.
+  A stall reports recovery only after a successful watch on the same broadcast; switching
+  channels, going offline, logging out and pausing reset it quietly. Do not use the
+  transport timer as evidence that Twitch credited progress. Messages are
+  fixed English text; failures are logged by class name. Coverage:
+  `tests/test_health_monitor.py`. Only an
   explicit `drop_claimed: false` suppresses claim alerts; settings problems never block a
   claim. Partial updates merge; unknown keys or non-booleans fail before any write.
   Persist the event revision with the choices so late settings responses or broadcasts
@@ -565,7 +619,7 @@ progress to an ignored drop while the miner intentionally targets another reward
 
 ### Authentication and integrated browser login
 
-- Current source builds prefer `LoginFirefox` when Firefox 143 or newer is available.
+- Since v2.7.1, Docker builds prefer `LoginFirefox` when Firefox 143 or newer is available.
   Check the version under the browser UID before opening the sign-in window. Alpine
   Chromium can reject fresh Twitch login as unsupported. The image includes both:
   Firefox handles manual sign-in, Chromium retains SDK issuance and renewal over a
@@ -649,11 +703,25 @@ progress to an ignored drop while the miner intentionally targets another reward
   bounded retries and same-account/freshness validation. Mining GraphQL stays in
   Python. Preserve safe-read retry rules; never replay ambiguous mutations.
 - Resolve the current `SessionTransport` proxy at each `OwnedChromium` launch for
-  server SDK issuance and renewal. Accept one HTTP or HTTPS proxy endpoint and put
-  only its address in the browser arguments. Supply Basic credentials over the owned
-  browser control channel only for challenges from that proxy. Keep credentials out
+  server SDK issuance and renewal. Accept one HTTP, HTTPS or SOCKS5 (`socks5`,
+  `socks5h`) proxy endpoint and put only its address in the browser arguments
+  (`socks5h` becomes `socks5`; Chromium resolves hostnames at a SOCKS5 proxy). Reject
+  SOCKS with credentials: Chromium cannot authenticate to SOCKS. Supply Basic
+  credentials over the owned browser control channel only for challenges from an
+  HTTP(S) proxy. Keep credentials out
   of process arguments, diagnostics and the interactive browser. The embedded
-  sign-in browser and desktop helper follow their own network routes.
+  sign-in browser and desktop helper follow their own network routes. A rejected
+  setting (such as SOCKS4) raises `CONFIG` with reason `proxy`, and the dashboard's
+  proxy Verify rejects the same URLs through `BrowserProxy.from_setting`.
+- aiohttp sends only HTTP proxies per request (`proxy=`). A SOCKS5 setting with a host
+  and port goes into the session's `aiohttp-socks` connector instead
+  (`src/utils/proxy.py`, remote DNS); `SocksConnector` turns aiohttp-socks errors into
+  aiohttp connection and timeout errors so retry loops and the websocket backoff handle
+  them. The miner side passes SOCKS credentials on; renewal and Verify reject them.
+  `HTTPClient.get_session()` and `SessionTransport` build a new session when the
+  SOCKS setting changes, share the cookie jar, and keep the old session open until
+  `close()` for requests and websockets still using it. The websocket reads the
+  proxy and session on each connect attempt. Coverage: `tests/test_socks_proxy.py`.
 - On POSIX, `OwnedChromium` (renewal/SDK issuance, run as root) uses
   `--remote-debugging-pipe` and never opens a DevTools TCP port: CDP has no
   authentication, and the `tdm-browser` login UID shares loopback. A small exec
@@ -849,6 +917,16 @@ progress to an ignored drop while the miner intentionally targets another reward
   covers positive remaining time, exact query cadence, failed watches and stale streams.
 - Twitch reports authoritative progress through User.Drops websocket events and GraphQL
   Inventory/CurrentDrop. Distinguish those readings from dashboard estimates and mocks.
+- `DropStall` uses accepted CurrentDrop polls, not another timer or request. Require ten
+  continuous minutes of unchanged real minutes for the same regular drop and broadcast.
+  Failed watches, missing/stale readings, progress changes (including websocket
+  corrections) and long gaps break the series. Preserve explicit picks, manual mode and
+  pending state changes. Rank eligible alternatives normally and retain every concurrent
+  mineable drop. A 30-minute return delay is local to that drop and broadcast; it must
+  never block offline failover, a new opportunity, or a user selection. Three consecutive
+  failed watches on the trial broadcast release the delay and allow one guarded return
+  to the original broadcast. Keep this out of the estimate limit, reward ledger and
+  watch-health alerts. See `tests/test_stall_switch.py`.
 - `DropsCampaign.progress_revision` advances on every `TimedDrop.update_minutes()`
   observation, including unchanged values, and before awaiting notification work on a
   successful claim transition. Sibling progress shares this revision. CurrentDrop polling
@@ -934,9 +1012,11 @@ progress to an ignored drop while the miner intentionally targets another reward
   run saw 0 -> 1 at 60/60).
   A reading without
   a minute increase bumps the estimate until the extra-minute cutoff switches channels. Reward
-  categories also add live channels without the drops flag in CHANNELS_FETCH. A failed
-  optional directory lookup preserves regular channels already found. Recheck the watched
-  broadcast before applying each reward reading after an awaited notification.
+  categories also add live channels without the drops flag in CHANNELS_FETCH. Both
+  directory lookups isolate a recoverable error to the affected game and propagate
+  shutdown and cancellation. A null game result counts as an empty directory.
+  Recheck the watched broadcast before applying each reward reading after an awaited
+  notification.
   Inventory shows Twitch's `grantCount` as "Times earned" (`reward_grants`; no total is available).
   Regression coverage: `tests/test_reward_campaigns.py`, `tests/test_reward_channel_choice.py`
   and `tests/test_reward_grants_frontend.py`.
@@ -955,10 +1035,13 @@ Persisted operations are defined in `src/config/operations.py` as `GQL_OPERATION
 - **AvailableDrops** - Check which campaigns a channel qualifies for (badge validation)
 - **NotificationsDelete** - Delete Twitch notifications
 
-Open Reward Campaigns use four raw `GQLRawQuery` operations, `REWARD_CAMPAIGNS_QUERY`,
-`REWARD_PROGRESS_QUERY`, `REWARD_HINTS_QUERY` (optional window and badge hints) and
-`REWARD_COMPLETED_QUERY` (optional completed list); the two optional ones run concurrently,
-each with its own 5 s timeout. They have no persisted hashes.
+Open Reward Campaigns use five raw `GQLRawQuery` operations, `REWARD_CAMPAIGNS_QUERY`,
+`REWARD_PROGRESS_QUERY`, `REWARD_HINTS_QUERY` (optional window and badge hints),
+`REWARD_COMPLETED_QUERY` (optional completed list) and `REWARD_ARTWORK_QUERY` (only for
+missing artwork). Run the optional queries concurrently with individual 5 s timeouts.
+Keep artwork separate from progress and catalog reads. Match by campaign, group and
+reward ID; prefer public Twitch CDN thumbnails, then banners, then campaign images.
+Artwork failures must not remove campaigns. These operations have no persisted hashes.
 
 ### Channel Selection Priority
 
@@ -967,8 +1050,16 @@ each with its own 5 s timeout. They have no persisted hashes.
 3. Game priority order (from settings)
 4. More wanted campaigns progressable on the channel, at equal priority and ACL status
    (`ChannelService.get_selection_priority()`, also used by `should_switch()`)
-5. Viewer count (descending)
+5. Viewer count (descending; ascending with `prefer_small_streamers`)
 6. Maximum 199 channels tracked simultaneously
+
+`prefer_small_streamers` (default false, StrictBool) flips only the viewer tie-break,
+using current counts at discovery and automatic replacement. Keep offline channels
+last among equally ranked channels. Preserve the followed-channel tie-break and do not
+switch away from an eligible channel based only on viewer counts. Reserve one tracking
+slot for the eligible watched stream without promoting it in selection order. A tracked
+channel event must not preempt an already-queued opt-in automatic selection. Coverage:
+`tests/test_prefer_small_streamers.py`.
 
 ### Maintenance Task
 
@@ -1020,8 +1111,8 @@ login_text = _.t["login"]["status"]["logged_in"]  # Returns "Logged in"
 
 **Language Persistence:**
 
-- Language selection persisted in `settings.json` (DATA_DIR); `main()` resets an unknown saved
-  language to `DEFAULT_LANG` instead of raising
+- Language selection is persisted in `settings.json` (DATA_DIR). Startup resets an
+  unavailable saved language to `DEFAULT_LANG` and applies it to the translator.
 - Dynamic language switching supported in web GUI
 - Changes take effect immediately without restart
 
@@ -1034,7 +1125,8 @@ login_text = _.t["login"]["status"]["logged_in"]  # Returns "Logged in"
 - **src/config/settings.py** - Application settings with JSON persistence
 - **src/exceptions.py** - Custom exceptions (MinerException, ExitRequest, RequestException, RequestInvalid, WebsocketClosed, LoginException, CaptchaRequired, GQLException)
 - **src/drop_history.py** - Claimed-drop history store (`DropHistory`) with atomic JSON
-  persistence, filtering, stats, and CSV export; recorded on every successful drop claim
+  persistence, filtering, stats, and CSV export. Record confirmed regular claims before
+  the first dashboard or notification await. Keep numbered reward grants separate.
 - **src/utils/** - Helper utilities (string_utils, json_utils, async_helpers, rate_limiter, backoff)
 - **src/i18n/** - Internationalization package with TypedDict schema and Translator class
   - **translator.py** - Translator class with typed translation schema (Translation TypedDict)
@@ -1059,7 +1151,7 @@ source env/bin/activate
 ### Running the Application
 
 ```bash
-# Run from source (remember to activate venv first!)
+# Run locally for development only (activate venv first!)
 source env/bin/activate && python main.py
 
 # With verbose logging (stackable: -vv, -vvv)
@@ -1145,6 +1237,7 @@ protocol rejection; preserve rejection and target-cleanup assertions.
 
 ### Continuous Integration
 
+- Ruff and Mypy target Python 3.12, matching the minimum supported Python version.
 - The validation workflow runs `ruff check src/` without automatic fixes. CI must
   verify the submitted source rather than repair one job's checkout while other
   jobs build unchanged files. Preserve fail-fast behavior and do not make Ruff
@@ -1166,9 +1259,11 @@ protocol rejection; preserve rejection and target-cleanup assertions.
 - `.github/workflows/contributors.yml` credits the human author of each pull request
   merged into `main`, including linked pull request numbers in the alphabetically sorted
   Contributors table in `README.md`.
-- The contributor workflow runs with write access through `pull_request_target`. It must
-  only check out and execute trusted code from the default branch; never fetch or run
-  pull request head code in that workflow.
+- The contributor workflow runs after pushes to canonical `main` and can be run
+  manually on `main`. Only its guarded job can write contents; it checks out trusted
+  `main` and queries GitHub's paginated merge metadata for the author, never fetching
+  or executing pull request heads. Reconcile missing entries idempotently; preserve
+  credits from before the replay cutoff. Push normally; never force-push.
 - Keep the contributor table header and the `<!-- contributors:start -->` and
   `<!-- contributors:end -->` markers in `README.md`; the updater fails closed if the
   table header or either marker is missing, duplicated, or malformed.
@@ -1312,11 +1407,12 @@ The application uses a web-based interface accessible via browser:
 ## Project Scope
 
 This is a hobby project for personal use on the user's own hardware and home network.
-Support is limited to that setup and is provided on a best-effort basis. VPS, cloud,
-other third-party hosting environments, and services operated for other users are
-outside the support scope. Remote dashboard access and Docker support do not expand
-that deployment scope. Keep the README disclaimer and contribution guidance consistent
-with this policy when reviewing proposals or documenting deployment options.
+Best-effort support is limited to Docker deployments, whether using the published
+image or a locally built Docker image. Running the miner directly with Python is for
+development and testing only. VPS, cloud, other third-party hosting environments,
+and services operated for other users are outside the support scope. Remote dashboard
+access and the separate desktop sign-in helper do not expand that deployment scope.
+Keep the README, public guides, and contribution guidance consistent with this policy.
 
 **Supported:**
 
@@ -1327,6 +1423,7 @@ with this policy when reviewing proposals or documenting deployment options.
 
 **NOT supported:**
 
+- Direct Python deployment of the miner
 - Multi-account support
 - Channel points mining
 - Desktop GUI
@@ -1338,15 +1435,12 @@ by drop ID. The History tab provides game/date filters, pagination, statistics, 
 and confirmed local deletion. Date-only filters mean midnight UTC; aware timestamps
 preserve their instant. CSV attachment names use UTF-8 percent encoding with an ASCII
 fallback. History text is defined in `gui.history` for every locale and rendered as text.
-Tests cover persistence, filtering, Unicode exports, offsets, and translated UI behavior.
-An unusable file (bad JSON, non-object, unknown version, non-list entries) is moved to
-`drop_history.json.bad[.N]` before the next save; an `OSError` on read or move disables
-saving for the run so the file is never overwritten. The temp file is fsynced before rename.
-`quarantine_file()` (`src/utils/json_utils.py`) performs the `.bad[.N]` move for both drop
-history and `settings.json`: a `Settings.load()` `ValueError`/`TypeError`/`KeyError` (bad
-JSON, non-object, malformed typed value) moves the file aside and starts from defaults
-instead of exiting. `json_save` fsyncs before its atomic rename. Coverage:
-`tests/test_data_safety.py`.
+The loader accepts UTF-8 with a BOM and preserves invalid or unsupported files as
+`.bad` backups with unique names. A failed read or backup disables writes for that
+run and leaves the original in place. Writes flush and sync a temporary snapshot
+before replacement. A failed clear returns HTTP 500 and preserves in-memory claims
+and pending writes. Tests cover recovery, persistence, filtering, Unicode exports,
+offsets, and translated UI behavior.
 
 - Existing-session admission accepts only a bounded sole `token` field through
   dashboard-authenticated, same-origin `POST /api/session/token`. Never echo inputs.

@@ -29,8 +29,10 @@ from .json_utils import (
     json_minify,
     json_save,
     merge_json,
-    quarantine_file,
 )
+
+# Proxy routing
+from .proxy import proxy_connector, request_proxy, socks_proxy
 
 # Rate limiting
 from .rate_limiter import RateLimiter
@@ -67,7 +69,6 @@ __all__ = [
     "json_load",
     "json_save",
     "merge_json",
-    "quarantine_file",
     "SERIALIZE_ENV",
     # Async helpers
     "first_to_complete",
@@ -75,6 +76,10 @@ __all__ = [
     "task_wrapper",
     "invalidate_cache",
     "AwaitableValue",
+    # Proxy routing
+    "proxy_connector",
+    "request_proxy",
+    "socks_proxy",
     # Rate limiting
     "RateLimiter",
     # Schedule helpers
