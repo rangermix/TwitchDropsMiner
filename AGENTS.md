@@ -1043,6 +1043,13 @@ Keep artwork separate from progress and catalog reads. Match by campaign, group 
 reward ID; prefer public Twitch CDN thumbnails, then banners, then campaign images.
 Artwork failures must not remove campaigns. These operations have no persisted hashes.
 
+Regular inventory reads are all-or-nothing. A failed required read or details batch
+keeps the last complete snapshot and healthy channel, or waits in IDLE on first load.
+Maintenance retries after two minutes, doubling to the configured refresh interval.
+Preserve queued policy, selection, offline and exit events. The larger service-error
+retry budget applies only to inventory reads, never to claims or other mutations.
+Keep optional reward discovery separate. See `tests/test_gql_resilience.py`.
+
 ### Channel Selection Priority
 
 1. Selected channel (if user clicked one)
