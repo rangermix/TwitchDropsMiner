@@ -560,6 +560,7 @@ class InventoryService:
         campaigns.extend(await self.fetch_reward_campaigns())
         for campaign in campaigns:
             for drop in campaign.drops:
+                drop.reconcile_claim()
                 if (previous := self._twitch._drops.get(drop.id)) is not None:
                     drop.retain_deferred_claim(previous, inventory_fetch_started_at)
                     # Reward groups keep their own hold (RewardLedger.uncredited).

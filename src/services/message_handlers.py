@@ -270,11 +270,13 @@ class MessageHandlerService:
 
         logger.log(CALL, f"Drop update from websocket: {drop_text}")
 
-        if drop is not None and drop.can_earn(watching_channel):
+        if drop is not None and (drop.can_earn(watching_channel) or drop.completion_reported):
             minutes = message["data"]["current_progress_min"]
+            if type(minutes) is not int or minutes < 0:
+                return
             if watching_channel is not None:
                 self._twitch._watch_service.stall.websocket(watching_channel, drop, minutes)
-            drop.update_minutes(minutes)
+            drop.report_twitch_minutes(minutes)
 
     @task_wrapper
     async def process_notifications(self, user_id: int, message: JsonType) -> None:

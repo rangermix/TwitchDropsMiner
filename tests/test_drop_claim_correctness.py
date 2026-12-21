@@ -1,4 +1,4 @@
-"""Subscription-gated drops, claims missed by the websocket, and duplicate claim announcements."""
+"""Recover missed claim events without replaying a confirmed claim after a reload."""
 
 import asyncio
 from types import SimpleNamespace
@@ -6,12 +6,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from src.core.client import Twitch
+from src.auth.session_bundle import SessionError
+from src.config.settings import AutoClaimPolicy
 from src.models.campaign import DropsCampaign
-from src.models.drop import CLAIM_EVENT_GRACE
+from src.models.drop import CLAIM_EVENT_GRACE, DropClaimLedger
 from src.services.message_handlers import MessageHandlerService
 from src.utils.async_helpers import AwaitableValue
-from src.web.managers.inventory import InventoryManager
 
 
 CLAIMED = {"data": {"claimDropRewards": {"status": "ELIGIBLE_FOR_ALL"}}}
@@ -24,7 +24,8 @@ def _twitch():
             telegram_chat_id="", discord_webhook_url="",
         ),
         gui=MagicMock(), print=MagicMock(), drop_history=MagicMock(),
-        request_games_update=MagicMock(), claimed_drop_ids=set(),
+        request_games_update=MagicMock(), request_inventory_refresh=MagicMock(),
+        drop_claims=DropClaimLedger(), _drops={},
         get_auth=AsyncMock(return_value=SimpleNamespace(user_id="42")),
         gql_request=AsyncMock(return_value=CLAIMED),
     )
@@ -57,56 +58,55 @@ def _campaign(twitch, *drops, linked=True):
     }, {})
 
 
-def test_subscription_gated_drop_is_not_mined_or_counted():
-    twitch = _twitch()
-    campaign = _campaign(twitch, _drop("watch"), _drop("sub", subs=1))
-    watch, sub = campaign.timed_drops["watch"], campaign.timed_drops["sub"]
-    assert sub.required_subs == 1 and not sub.is_watch_drop and not sub.can_earn()
-    assert watch.is_watch_drop and watch.can_earn()
-    assert campaign.total_drops == 1
-    watch.is_claimed = True
-    assert campaign.finished
-    assert not campaign.can_earn_within(campaign.ends_at)
-
-
-@pytest.mark.parametrize("value", [0, None, "1", True])
-def test_missing_or_malformed_required_subs_keeps_a_watch_drop(value):
+@pytest.mark.parametrize("value", [0, 1, None, "1", True])
+def test_watch_time_alone_does_not_disprove_subscription_eligibility(value):
     campaign = _campaign(_twitch(), _drop("watch", subs=value))
     assert campaign.timed_drops["watch"].is_watch_drop
 
 
-def test_subscription_gated_campaign_is_hidden_from_inventory():
-    campaign = _campaign(_twitch(), _drop("sub", subs=1))
-    manager = InventoryManager(MagicMock(), MagicMock())
-    assert manager._serialize_campaign(campaign) is None
-
-
 @pytest.mark.asyncio
-async def test_twitch_reported_completion_is_claimed_after_the_grace_period():
+async def test_missing_event_refreshes_inventory_once_without_inventing_a_claim():
     twitch = _twitch()
-    campaign = _campaign(twitch, _drop("drop", minutes=50))
-    drop = campaign.timed_drops["drop"]
-    with patch("src.models.drop.monotonic", return_value=1000.0):
+    drop = _campaign(twitch, _drop("drop", minutes=59)).timed_drops["drop"]
+    twitch._drops = {"drop": drop}
+    with patch("src.models.drop.asyncio.get_running_loop") as loop:
+        drop.report_twitch_minutes(60)
         drop.report_twitch_minutes(60)
     assert drop.completion_reported and not drop.can_earn()
-    with patch("src.models.drop.monotonic", return_value=1000.0 + CLAIM_EVENT_GRACE - 1):
-        assert not drop.claim_id_overdue  # Twitch's own claim event may still arrive
-        await Twitch._claim_ready_drops(SimpleNamespace(inventory=[campaign]))
-    assert drop.claim_id is None
-    with patch("src.models.drop.monotonic", return_value=1000.0 + CLAIM_EVENT_GRACE):
-        await Twitch._claim_ready_drops(SimpleNamespace(inventory=[campaign]))
-    assert drop.claim_id == "42#camp#drop" and drop.is_claimed and not drop.completion_reported
+    loop.return_value.call_later.assert_called_once()
+    delay, refresh = loop.return_value.call_later.call_args.args
+    assert delay == CLAIM_EVENT_GRACE
+    twitch.request_inventory_refresh.assert_not_called()
+    # Replacement during the grace period must not lose the pending refresh.
+    replacement = _campaign(twitch, _drop("drop", minutes=59)).timed_drops["drop"]
+    twitch._drops["drop"] = replacement
+    replacement.reconcile_claim()
+    assert replacement.completion_reported and not replacement.can_earn()
+    assert replacement.current_minutes == 60
+    refresh()
+    twitch.request_inventory_refresh.assert_called_once()
+    assert not replacement.can_claim and replacement.claim_id is None
+    twitch.gql_request.assert_not_awaited()
+    current = _campaign(twitch, _drop("drop", minutes=60, instance="from-twitch")).timed_drops["drop"]
+    twitch._drops["drop"] = current
+    assert current.can_auto_claim and await current.claim()
     twitch.gql_request.assert_awaited_once()
 
 
 @pytest.mark.asyncio
-async def test_grace_period_schedules_a_games_update():
+async def test_real_event_cancels_refresh_and_respects_disabled_auto_claim():
     twitch = _twitch()
-    drop = _campaign(twitch, _drop("drop", minutes=50)).timed_drops["drop"]
-    with patch("src.models.drop.CLAIM_EVENT_GRACE", 0):
-        drop.report_twitch_minutes(60)
-        await asyncio.sleep(0.01)
-    twitch.request_games_update.assert_called_once()
+    twitch.settings.auto_claim = AutoClaimPolicy.merge({"enabled": False})
+    drop = _campaign(twitch, _drop("drop", minutes=59)).timed_drops["drop"]
+    twitch._drops, twitch.watching_channel = {"drop": drop}, AwaitableValue()
+    drop.report_twitch_minutes(60)
+    timer = twitch.drop_claims.waiting[("camp", "drop")]
+    await MessageHandlerService(twitch).process_drops(1, {
+        "type": "drop-claim", "data": {"drop_id": "drop", "drop_instance_id": "from-twitch"},
+    })
+    assert timer.cancelled() and not drop.completion_reported
+    assert drop.claim_held and not drop.can_earn() and not await drop.claim()
+    twitch.gql_request.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -122,17 +122,32 @@ async def test_websocket_progress_reports_completion():
     assert drop.real_current_minutes == 60 and drop.completion_reported
 
 
-def test_unmet_prerequisite_is_never_claimed_with_a_built_id():
+@pytest.mark.asyncio
+async def test_lower_direct_reading_cancels_completion_even_when_not_earnable():
     twitch = _twitch()
-    first = _drop("first")
+    drop = _campaign(twitch, _drop("drop", minutes=59)).timed_drops["drop"]
+    twitch._drops, twitch.watching_channel = {"drop": drop}, AwaitableValue()
+    drop.report_twitch_minutes(60)
+    timer = twitch.drop_claims.waiting[("camp", "drop")]
+    assert not drop.can_earn()
+    await MessageHandlerService(twitch).process_drops(1, {"type": "drop-progress", "data": {
+        "drop_id": "drop", "current_progress_min": 58, "required_progress_min": 60,
+    }})
+    assert timer.cancelled() and drop.can_earn() and drop.current_minutes == 58
+    assert not drop.completion_reported and drop.claim_id is None
+
+
+@pytest.mark.asyncio
+async def test_unmet_prerequisite_cannot_start_a_completion():
+    twitch = _twitch()
     second = {**_drop("second", minutes=50), "preconditionDrops": [{"id": "first"}]}
-    campaign = _campaign(twitch, first, second)
-    drop = campaign.timed_drops["second"]
-    drop._completion_reported_at = 0.0  # as if reported long ago
-    assert drop.completion_reported and not drop.claim_id_overdue
+    drop = _campaign(twitch, _drop("first"), second).timed_drops["second"]
+    drop.report_twitch_minutes(60)
+    assert not drop.completion_reported and not drop.can_claim
 
 
-def test_sibling_minutes_and_partial_readings_do_not_report_completion():
+@pytest.mark.asyncio
+async def test_sibling_minutes_and_partial_readings_do_not_report_completion():
     twitch = _twitch()
     campaign = _campaign(twitch, _drop("drop", minutes=50), _drop("sibling", minutes=50))
     drop, sibling = campaign.timed_drops["drop"], campaign.timed_drops["sibling"]
@@ -143,7 +158,8 @@ def test_sibling_minutes_and_partial_readings_do_not_report_completion():
     assert not sibling.completion_reported and sibling.can_earn()
 
 
-def test_completion_on_an_unlinked_campaign_still_waits_for_linking():
+@pytest.mark.asyncio
+async def test_completion_on_an_unlinked_campaign_still_waits_for_linking():
     twitch = _twitch()
     campaign = _campaign(twitch, _drop("drop", minutes=50), linked=False)
     twitch.settings.allow_unlinked_campaigns = True
@@ -155,7 +171,7 @@ def test_completion_on_an_unlinked_campaign_still_waits_for_linking():
 def test_inventory_reading_at_full_time_does_not_build_a_claim_id():
     # Twitch's own reading lists no claim ID, so it is not claimable yet (or ever).
     drop = _campaign(_twitch(), _drop("drop", minutes=60)).timed_drops["drop"]
-    assert not drop.completion_reported and not drop.claim_id_overdue and drop.can_earn()
+    assert not drop.completion_reported and drop.claim_id is None and drop.can_earn()
 
 
 @pytest.mark.asyncio
@@ -178,4 +194,72 @@ async def test_a_failed_claim_is_not_remembered():
     twitch.gql_request = AsyncMock(return_value={"data": {"claimDropRewards": None}})
     drop = _campaign(twitch, _drop("drop", minutes=60, instance="claim-1")).timed_drops["drop"]
     assert not await drop.claim()
-    assert twitch.claimed_drop_ids == set()
+    assert not twitch.drop_claims.confirmed
+
+
+@pytest.mark.asyncio
+async def test_same_drop_id_in_another_campaign_is_not_suppressed():
+    twitch = _twitch()
+    drop = _campaign(twitch, _drop("drop", minutes=60, instance="claim-1")).timed_drops["drop"]
+    twitch.drop_claims.confirmed.add(("other-campaign", "drop"))
+    assert await drop.claim()
+    twitch.gql_request.assert_awaited_once()
+    twitch.drop_history.record.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_claim_concurrent_with_replacement_dispatches_and_announces_only_once():
+    twitch = _twitch()
+    first = _campaign(twitch, _drop("drop", minutes=60, instance="claim-1")).timed_drops["drop"]
+    second = _campaign(twitch, _drop("drop", minutes=60, instance="claim-1")).timed_drops["drop"]
+    twitch._drops["drop"] = first
+    entered, resume = asyncio.Event(), asyncio.Event()
+
+    async def respond(_operation):
+        entered.set()
+        await resume.wait()
+        return CLAIMED
+
+    twitch.gql_request.side_effect = respond
+    pending = asyncio.create_task(first.claim())
+    await asyncio.wait_for(entered.wait(), 2)
+    try:
+        twitch._drops["drop"] = second
+        assert not await second.claim()
+    finally:
+        resume.set()
+        assert await pending
+    assert first.is_claimed and second.is_claimed
+    assert all(call.args[0] is second for call in twitch.gui.inv.update_drop.call_args_list)
+    assert await second.claim()
+    twitch.gql_request.assert_awaited_once()
+    twitch.print.assert_called_once()
+    twitch.drop_history.record.assert_called_once()
+    assert not twitch.drop_claims.in_flight
+
+
+@pytest.mark.asyncio
+async def test_pending_inventory_reconciles_a_claim_before_publication():
+    twitch = _twitch()
+    first = _campaign(twitch, _drop("drop", minutes=60, instance="claim-1")).timed_drops["drop"]
+    replacement = _campaign(twitch, _drop("drop", minutes=30)).timed_drops["drop"]
+    assert await first.claim()
+    replacement.reconcile_claim()
+    assert replacement.is_claimed and replacement.current_minutes == 60
+    assert not replacement.can_earn()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("code", ["REQUEST", "RESPONSE", "LOGIN_MISSING"])
+async def test_transport_failure_never_confirms_or_replays_or_masks_login_errors(code):
+    twitch = _twitch()
+    drop = _campaign(twitch, _drop("drop", minutes=60, instance="claim-1")).timed_drops["drop"]
+    twitch.gql_request.side_effect = SessionError(code)
+    if code == "LOGIN_MISSING":
+        with pytest.raises(SessionError):
+            await drop.claim()
+    else:
+        assert not await drop.claim()
+    assert not drop.is_claimed and not twitch.drop_claims.in_flight and not twitch.drop_claims.confirmed
+    twitch.gql_request.assert_awaited_once()
+    twitch.drop_history.record.assert_not_called()

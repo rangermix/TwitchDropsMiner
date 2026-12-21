@@ -302,10 +302,13 @@ class WatchService:
                         self.stall.interrupt()
                         continue
                     minutes = drop_data.get("currentMinutesWatched")
-                    if gql_drop is not None and type(minutes) is int and minutes >= 0 and gql_drop.can_earn(channel):
+                    if (
+                        gql_drop is not None and type(minutes) is int and minutes >= 0
+                        and (gql_drop.can_earn(channel) or gql_drop.completion_reported)
+                    ):
                         if minutes != gql_drop.real_current_minutes:
                             self.stall.interrupt()
-                        gql_drop.update_minutes(minutes)
+                        gql_drop.report_twitch_minutes(minutes)
                         alternative = self.stall.alternative(channel, gql_drop, minutes, monotonic())
                         if alternative is not None:
                             # As in a live channel callback, apply the checked target without
