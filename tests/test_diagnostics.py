@@ -487,7 +487,9 @@ async def test_sdk_rejected_integrity_responses_still_record_status(tmp_path, fa
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("status", [200, 400])
-async def test_telegram_captures_sanitized_response_and_preserves_success(tmp_path, monkeypatch, status):
+async def test_telegram_diagnostics_sanitize_success_and_record_only_failure_status(
+    tmp_path, monkeypatch, caplog, status,
+):
     diagnostics = Diagnostics(tmp_path)
     response = http_response({"ok": status == 200, "result": {"chat": {"id": 123456789}, "text": CANARY}}, status=status)
     session = MagicMock()
@@ -497,8 +499,16 @@ async def test_telegram_captures_sanitized_response_and_preserves_success(tmp_pa
     monkeypatch.setattr("src.services.telegram_service.aiohttp.ClientSession", lambda: session)
     assert await TelegramNotifier(CANARY, "123456789", diagnostics=diagnostics)._send_message(CANARY) is (status == 200)
     sample = diagnostics.apis["telegram"]["samples"][0]
-    assert sample["status"] == status and sample["response"]["ok"] is (status == 200)
+    assert sample["status"] == status
+    if status == 200:
+        assert sample["response"]["ok"] is True
+    else:
+        assert sample["response"] is None and sample["body_bytes"] is None
+        assert "Telegram API error 400" in caplog.text
+        response.text.assert_not_awaited()
+        response.content.read.assert_not_awaited()
     assert CANARY not in json.dumps(diagnostics.apis) and "123456789" not in json.dumps(diagnostics.apis)
+    assert CANARY not in caplog.text and "123456789" not in caplog.text
 
 
 @pytest.mark.asyncio
@@ -546,7 +556,7 @@ async def test_dashboard_outbound_apis_capture_responses_and_failures(tmp_path, 
     session.__aenter__ = AsyncMock(return_value=session)
     session.__aexit__ = AsyncMock(return_value=False)
     session.get.return_value = response_context(response)
-    monkeypatch.setattr("aiohttp.ClientSession", lambda: session)
+    monkeypatch.setattr("aiohttp.ClientSession", lambda **_: session)
     category = "github_version" if api == "version" else "twitch_page"
     if api == "version":
         await web.get_version()

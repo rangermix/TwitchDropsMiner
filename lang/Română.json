@@ -34,6 +34,18 @@
         "no_connection": "Nu se poate conecta la Twitch. Vă rugăm să încercați din nou în {seconds} secunde..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Revendică automat recompensele",
+            "global_help": "Dacă opțiunea este dezactivată, recompensele obținute pot fi revendicate manual pe Twitch. Setările specifice jocurilor și campaniilor se aplică în continuare.",
+            "game": "Mod de revendicare pentru joc",
+            "campaign": "Mod de revendicare pentru campanie",
+            "inherit": "Moștenește ({mode})",
+            "automatic": "Revendică automat",
+            "manual": "Revendică manual",
+            "held": "Disponibilă pentru revendicare pe Twitch",
+            "waiting": "În așteptarea revendicării unei recompense necesare",
+            "save_error": "Setările de revendicare nu au putut fi salvate. Încearcă din nou."
+        },
         "auth": {
             "title": "Parola panoului",
             "help": "Protejează panoul cu o singură parolă. Schimbarea deconectează celelalte sesiuni. Dezactivarea protecției șterge parola.",
@@ -254,6 +266,9 @@
             "prefer_followed_channels": "Preferă canalele pe care le urmăresc",
             "prefer_followed_channels_help": "Dacă mai multe canale live au aceeași prioritate și oferă aceleași dropuri, sunt preferate cele pe care le urmărești pe Twitch.",
             "prefer_followed_channels_save_error": "Opțiunea pentru canalele urmărite nu a putut fi salvată. Încearcă din nou.",
+            "prefer_small_streamers": "Preferă streamerii mici",
+            "prefer_small_streamers_help": "Dintre canalele live cu aceeași prioritate, urmărește-l pe cel cu cei mai puțini spectatori în loc de cei mai mulți.",
+            "prefer_small_streamers_save_error": "Opțiunea pentru streamerii mici nu a putut fi salvată. Încearcă din nou.",
             "dump_diagnostics": "Salvează datele de diagnostic",
             "diagnostics_help": "Salvează starea minerului fără date de identificare și răspunsurile API recente, curățate, în data/diagnostics pe volumul de date montat.",
             "diagnostics_saving": "Se salvează datele de diagnostic…",
@@ -273,6 +288,8 @@
                 "help": "Se aplică pentru Discord și Telegram, după ce unul dintre ele este configurat mai jos.",
                 "drop_claimed": "Drop-uri revendicate",
                 "new_release": "Versiuni noi TwitchDropsMiner (verificate la fiecare 6 ore)",
+                "mining_problems": "Probleme: autentificare Twitch necesară de 30 de minute sau nicio vizionare reușită de 15 minute (și când se rezolvă)",
+                "campaign_ending": "Campanii dorite cu drop-uri nerevendicate care se încheie în 24 de ore",
                 "save_error": "Nu s-au putut salva opțiunile de notificare. Încearcă din nou."
             },
             "discord": {

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from enum import Enum
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 
 if TYPE_CHECKING:
@@ -35,6 +36,23 @@ class Benefit:
             else BenefitType.UNKNOWN
         )
         self.image_url: URLType = benefit_data["imageAssetURL"]
+
+    @staticmethod
+    def public_image_url(value: object) -> str | None:
+        """Accept only public Twitch artwork, not relative, credentialed or signed URLs."""
+        if not isinstance(value, str) or len(value) > 2048 or any(
+            ord(char) < 33 or 127 <= ord(char) <= 159 for char in value
+        ):
+            return None
+        try:
+            url = urlsplit(value)
+            if (url.scheme == "https" and url.netloc.lower() in (
+                "static-cdn.jtvnw.net", "static-cdn.jtvnw.net:443",
+            ) and not url.query and not url.fragment and url.path.startswith("/")):
+                return value
+        except ValueError:
+            pass
+        return None
 
     def is_wanted(self, allowed_benefits: dict[str, bool]) -> bool:
         return allowed_benefits.get(self.type.name, False)

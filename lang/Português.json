@@ -34,6 +34,18 @@
         "no_connection": "Sem conexão com a TWITCH, reconectando em {seconds} segundos..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Resgatar recompensas automaticamente",
+            "global_help": "Quando esta opção está desativada, você pode resgatar manualmente na Twitch as recompensas que ganhou. As configurações específicas de jogos e campanhas continuam valendo.",
+            "game": "Modo de resgate do jogo",
+            "campaign": "Modo de resgate da campanha",
+            "inherit": "Herdar ({mode})",
+            "automatic": "Resgatar automaticamente",
+            "manual": "Resgatar manualmente",
+            "held": "Disponível para resgate na Twitch",
+            "waiting": "Aguardando o resgate de uma recompensa necessária",
+            "save_error": "Não foi possível salvar as configurações de resgate. Tente novamente."
+        },
         "auth": {
             "title": "Palavra-passe do painel",
             "help": "Proteja o painel com uma palavra-passe. Alterá-la termina as outras sessões. Desativar a proteção apaga a palavra-passe.",
@@ -254,6 +266,9 @@
             "prefer_followed_channels": "Preferir canais que sigo",
             "prefer_followed_channels_help": "Quando os canais ao vivo têm a mesma prioridade e oferecem os mesmos drops, dê preferência aos que você segue na Twitch.",
             "prefer_followed_channels_save_error": "Não foi possível salvar a opção de canais seguidos. Tente novamente.",
+            "prefer_small_streamers": "Preferir streamers pequenos",
+            "prefer_small_streamers_help": "Entre canais ao vivo com a mesma prioridade, assistir ao que tem menos espectadores em vez de mais.",
+            "prefer_small_streamers_save_error": "Não foi possível salvar a opção de streamers pequenos. Tente novamente.",
             "dump_diagnostics": "Guardar dados de diagnóstico",
             "diagnostics_help": "Guarda o estado desidentificado do minerador e as respostas recentes das APIs, depuradas, em data/diagnostics no volume de dados montado.",
             "diagnostics_saving": "A guardar dados de diagnóstico…",
@@ -273,6 +288,8 @@
                 "help": "Aplica-se ao Discord e ao Telegram, depois de configurar um deles abaixo.",
                 "drop_claimed": "Drops resgatados",
                 "new_release": "Novas versões do TwitchDropsMiner (verificado a cada 6 horas)",
+                "mining_problems": "Problemas: login na Twitch necessário há 30 minutos ou nenhuma visualização bem-sucedida há 15 minutos (e quando forem resolvidos)",
+                "campaign_ending": "Campanhas desejadas com drops não resgatados que terminam em até 24 horas",
                 "save_error": "Não foi possível guardar as opções de notificação. Tente novamente."
             },
             "discord": {

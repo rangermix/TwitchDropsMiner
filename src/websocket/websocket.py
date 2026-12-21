@@ -21,6 +21,7 @@ from src.utils import (
     format_traceback,
     json_minify,
     mask_url_password,
+    request_proxy,
     task_wrapper,
 )
 
@@ -131,7 +132,7 @@ class Websocket:
                 self.set_status(_.t["gui"]["websocket"]["disconnecting"])
                 await ws.close()
             if self._handle_task is not None:
-                with suppress(asyncio.TimeoutError, asyncio.CancelledError):
+                with suppress(TimeoutError, asyncio.CancelledError):
                     await asyncio.wait_for(self._handle_task, timeout=2)
                 self._handle_task = None
             callbacks = tuple(self._callback_tasks)
@@ -164,23 +165,23 @@ class Websocket:
         Yields:
             Connected websocket instances
         """
-        session = await self._twitch.get_session()
         backoff = ExponentialBackoff(**kwargs)
-        proxy = self._twitch.settings.proxy or None
-        ws_logger.info(
-            f"Websocket[{self._idx}] connecting with "
-            f"{'no' if proxy is None else mask_url_password(proxy)} proxy"
-        )
+        logged_proxy: object = object()
         for delay in backoff:
+            # Read both per attempt so a reconnect follows a changed proxy setting.
+            proxy = self._twitch.settings.proxy or None
+            if proxy != logged_proxy:
+                logged_proxy = proxy
+                ws_logger.info(
+                    f"Websocket[{self._idx}] connecting with "
+                    f"{'no' if proxy is None else mask_url_password(proxy)} proxy"
+                )
             try:
-                async with session.ws_connect(ws_url, proxy=proxy) as websocket:
+                session = await self._twitch.get_session()
+                async with session.ws_connect(ws_url, proxy=request_proxy(proxy)) as websocket:
                     yield websocket
                     backoff.reset()
-            except (
-                asyncio.TimeoutError,
-                aiohttp.ClientResponseError,
-                aiohttp.ClientConnectionError,
-            ):
+            except (TimeoutError, aiohttp.ClientResponseError, aiohttp.ClientConnectionError):
                 ws_logger.info(
                     f"Websocket[{self._idx}] connection problem (sleep: {round(delay)}s)"
                 )
@@ -365,7 +366,7 @@ class Websocket:
         """Handle receiving and processing messages from the websocket."""
         # listen over 0.5s for incoming messages
         messages: list[JsonType] = []
-        with suppress(asyncio.TimeoutError):
+        with suppress(TimeoutError):
             await self._gather_recv(messages, timeout=0.5)
         # process them
         for message in messages:

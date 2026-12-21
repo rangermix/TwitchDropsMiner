@@ -34,6 +34,18 @@
         "no_connection": "Tidak dapat tersambung ke Twitch. Silakan coba lagi dalam {seconds} detik...."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Klaim hadiah secara otomatis",
+            "global_help": "Jika dinonaktifkan, hadiah yang diperoleh dapat diklaim secara manual di Twitch. Pengaturan khusus untuk gim dan kampanye tetap berlaku.",
+            "game": "Mode klaim gim",
+            "campaign": "Mode klaim kampanye",
+            "inherit": "Ikuti pengaturan induk ({mode})",
+            "automatic": "Klaim otomatis",
+            "manual": "Klaim manual",
+            "held": "Siap diklaim di Twitch",
+            "waiting": "Menunggu hadiah prasyarat diklaim",
+            "save_error": "Pengaturan klaim tidak dapat disimpan. Coba lagi."
+        },
         "auth": {
             "title": "Kata sandi dasbor",
             "help": "Lindungi dasbor dengan satu kata sandi. Mengubahnya akan mengeluarkan sesi lain. Menonaktifkan perlindungan menghapus kata sandi.",
@@ -254,6 +266,9 @@
             "prefer_followed_channels": "Utamakan saluran yang saya ikuti",
             "prefer_followed_channels_help": "Jika saluran siaran langsung memiliki prioritas dan drop yang sama, dahulukan saluran yang Anda ikuti di Twitch.",
             "prefer_followed_channels_save_error": "Tidak dapat menyimpan opsi saluran yang diikuti. Silakan coba lagi.",
+            "prefer_small_streamers": "Utamakan streamer kecil",
+            "prefer_small_streamers_help": "Di antara saluran live dengan prioritas yang sama, tonton saluran dengan penonton paling sedikit, bukan paling banyak.",
+            "prefer_small_streamers_save_error": "Tidak dapat menyimpan opsi streamer kecil. Silakan coba lagi.",
             "dump_diagnostics": "Simpan data diagnosis",
             "diagnostics_help": "Menyimpan status miner tanpa identitas dan respons API terbaru yang telah disanitasi ke data/diagnostics pada volume data yang terpasang.",
             "diagnostics_saving": "Menyimpan data diagnosis…",
@@ -273,6 +288,8 @@
                 "help": "Berlaku untuk Discord dan Telegram, setelah salah satunya diatur di bawah.",
                 "drop_claimed": "Drop yang diklaim",
                 "new_release": "Versi baru TwitchDropsMiner (diperiksa setiap 6 jam)",
+                "mining_problems": "Masalah: perlu login Twitch selama 30 menit, atau tidak ada tontonan yang berhasil selama 15 menit (dan saat masalah teratasi)",
+                "campaign_ending": "Kampanye yang diinginkan dengan drop belum diklaim yang berakhir dalam 24 jam",
                 "save_error": "Tidak dapat menyimpan pilihan notifikasi. Silakan coba lagi."
             },
             "discord": {

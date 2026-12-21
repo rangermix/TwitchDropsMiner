@@ -34,6 +34,18 @@
         "no_connection": "Keine Verbindung zu Twitch möglich. Erneuter Versuch in {seconds} Sekunden..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Belohnungen automatisch abholen",
+            "global_help": "Wenn diese Option deaktiviert ist, kannst du verdiente Belohnungen manuell auf Twitch abholen. Einstellungen für Spiele und Kampagnen gelten weiterhin.",
+            "game": "Abholmodus für das Spiel",
+            "campaign": "Abholmodus für die Kampagne",
+            "inherit": "Übergeordnete Einstellung ({mode})",
+            "automatic": "Automatisch abholen",
+            "manual": "Manuell abholen",
+            "held": "Auf Twitch abholbereit",
+            "waiting": "Wartet darauf, dass eine vorausgesetzte Belohnung abgeholt wird",
+            "save_error": "Die Einstellungen zum Abholen konnten nicht gespeichert werden. Versuche es erneut."
+        },
         "auth": {
             "title": "Dashboard-Passwort",
             "help": "Schütze das Dashboard mit einem Passwort. Eine Änderung meldet andere Sitzungen ab. Beim Deaktivieren wird das Passwort gelöscht.",
@@ -254,6 +266,9 @@
             "prefer_followed_channels": "Gefolgte Kanäle bevorzugen",
             "prefer_followed_channels_help": "Bei gleicher Priorität und denselben Drops werden Live-Kanäle bevorzugt, denen du auf Twitch folgst.",
             "prefer_followed_channels_save_error": "Die Option für gefolgte Kanäle konnte nicht gespeichert werden. Bitte versuche es erneut.",
+            "prefer_small_streamers": "Kleine Streamer bevorzugen",
+            "prefer_small_streamers_help": "Unter Live-Kanälen mit gleicher Priorität den mit den wenigsten statt den meisten Zuschauern ansehen.",
+            "prefer_small_streamers_save_error": "Die Einstellung für kleine Streamer konnte nicht gespeichert werden. Bitte versuche es erneut.",
             "dump_diagnostics": "Diagnosedaten speichern",
             "diagnostics_help": "Speichert den anonymisierten Miner-Zustand und zuletzt bereinigte API-Antworten unter data/diagnostics im eingebundenen Datenvolume.",
             "diagnostics_saving": "Diagnosedaten werden gespeichert…",
@@ -273,6 +288,8 @@
                 "help": "Gilt für Discord und Telegram, sobald eines davon unten eingerichtet ist.",
                 "drop_claimed": "Eingelöste Drops",
                 "new_release": "Neue TwitchDropsMiner-Versionen (alle 6 Stunden geprüft)",
+                "mining_problems": "Probleme: Twitch-Anmeldung seit 30 Minuten nötig oder seit 15 Minuten kein erfolgreiches Zuschauen (und wenn sie behoben sind)",
+                "campaign_ending": "Gewünschte Kampagnen mit nicht eingelösten Drops, die innerhalb von 24 Stunden enden",
                 "save_error": "Benachrichtigungsauswahl konnte nicht gespeichert werden. Bitte erneut versuchen."
             },
             "discord": {

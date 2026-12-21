@@ -17,10 +17,27 @@ simultaneous viewing can disrupt progress.
 | Main | Login status, the current campaign and drop, wanted rewards, console output, and channels |
 | Inventory | Campaigns and rewards, with status, benefit, and game filters |
 | History | Locally recorded claims, statistics, and CSV export |
-| Settings | Grouped into sub-tabs: **General** (theme, connection, proxy), **Mining** (reward types, mining hours, account-link override, ignored names), **Games** (priorities and reload), **Notifications** (Discord, Telegram), and **Account & Maintenance** (dashboard password, cache, diagnostics, Twitch logout) |
+| Settings | Grouped into sub-tabs: **General** (theme, connection, proxy), **Mining** (reward types, mining hours, auto-claim, account-link override, ignored names), **Games** (priorities and reload), **Notifications** (Discord, Telegram), and **Account & Maintenance** (dashboard password, cache, diagnostics, Twitch logout) |
 | Help | A quick explanation of mining and Telegram setup |
 
 Use Left/Right arrows, Home or End to switch Settings sub-tabs from the tab bar.
+If your saved language is unavailable after an update, TDM starts in English.
+
+## Connection and refresh settings
+
+In **Settings → General**, **Connection Quality** accepts whole numbers from 1 to 6
+and **Minimum Refresh Interval** accepts 1 to 1440 minutes. The dashboard adjusts
+numeric entries to whole numbers within those limits before saving. The API rejects
+invalid values. On startup, TDM clamps out-of-range integers in `settings.json` and
+uses the defaults of 1 and 30 minutes for values of the wrong type.
+
+The new refresh interval applies when the next inventory refresh starts its timer.
+Use **Reload Campaigns** to start a new refresh cycle.
+
+Between inventory reads, TDM recalculates the game list when a known campaign or
+drop enters the one-hour lookahead, starts, or ends. This can trigger channel
+searches and normal auto-claim checks without resetting the refresh timer.
+New campaigns missing from the last inventory still need a refresh.
 
 ## Choose games and priorities
 
@@ -104,6 +121,17 @@ queue order and reward settings still take precedence. A manually chosen channel
 is protected from the follow tie-break while it stays selected. TDM checks up to
 100 live followed channels each time it reloads channels.
 
+### Prefer small streamers
+
+**Settings → Mining → Prefer small streamers** is available from v2.9.0 and is off
+by default. Normally TDM watches the live channel with the most viewers among
+channels of equal priority. When on, it picks the one with the fewest viewers among
+the channels it found (up to 20 per Twitch directory lookup, plus campaign
+allowlists) instead. Priorities, campaign allowlists, followed channels and a manually
+chosen channel still take precedence; offline channels are never preferred. The
+setting applies when TDM next ranks tracked channels for an automatic pick.
+Viewer counts alone do not interrupt the current stream.
+
 ### Special Events and IRL campaigns
 
 Include the campaign's category in **Mining list**. These campaigns can progress
@@ -142,9 +170,8 @@ Not Linked select their respective states. This display filter does not change m
 eligibility or the account-link override. Fully claimed campaigns stay hidden until **Finished** is selected.
 Use the benefit filters and game search to narrow the display further.
 
-Subscription rewards (zero-minute ones, and those that need a subscription as well as
-watch time) are omitted from Inventory and the Wanted Drops Queue because they cannot be
-earned by watching. The queue also omits individually
+Zero-minute subscription rewards are omitted from Inventory and the Wanted Drops
+Queue because they cannot be earned by watching. The queue also omits individually
 expired rewards and rewards the miner cannot target. Upcoming and sequential rewards
 can remain visible, so a queued reward is not necessarily earnable immediately.
 Successful claims refresh the queue. In v2.5.0, each queued reward shows available artwork
@@ -188,6 +215,27 @@ claim them after an inventory refresh reports the link, up to 24 hours after the
 campaign ends. Drops containing only Twitch badges or emotes can be claimed without
 linking.
 
+## Choose when to claim drops
+
+TDM claims eligible drops automatically by default. Since v2.8.0, you can change this:
+
+- **Settings → Mining → Automatically claim rewards** sets the global default.
+- Expand a campaign in **Inventory** and set **Game claim mode** for all of its
+  game's campaigns or **Campaign claim mode** for just that campaign.
+
+A campaign override takes precedence over its game's setting. A game override
+takes precedence over the global setting. Select **Inherit** to clear an override.
+
+With **Claim manually**, TDM can still earn watch progress. Use **Ready to claim on
+Twitch** or open the [Twitch Drops Inventory](https://www.twitch.tv/drops/inventory)
+and claim the drop while Twitch still offers it. Manual mode leaves the claim to you,
+including near expiry. A later drop that requires this reward can progress after
+Twitch reports the claim. Other eligible drops can continue. Re-enabling auto-claim
+lets TDM claim still-eligible drops when it checks inventory again.
+
+Twitch can grant some rewards directly when you reach the watch goal. The auto-claim
+setting controls claim requests sent by TDM.
+
 ## Ignore unwanted reward names
 
 In **Settings → Mining → Ignored Drop Keywords**, enter one literal part of a drop name per
@@ -214,8 +262,15 @@ selected day; displayed claim times use your browser's local timezone.
 
 **Export CSV** downloads the current filtered view. The file supports Unicode game
 names and includes a UTF-8 byte-order mark for spreadsheet compatibility.
-**Clear** deletes all local history, including records hidden by a filter. It does
-not change your Twitch account or take away rewards.
+**Clear** deletes all entries in the current history, including records hidden by a
+filter. Twitch rewards and local recovery backups remain available.
+
+On startup, TDM moves an invalid or unsupported history file to
+`data/drop_history.json.bad` or the next numbered backup and starts an empty history.
+Keep the backup for recovery. If TDM cannot read or move the file, it leaves the
+original in place and disables history writes until restart. Alerts for sitewide
+rewards earned during that period can be skipped. A failed **Clear** keeps the
+current history available.
 
 ## Refreshing and clearing cache
 

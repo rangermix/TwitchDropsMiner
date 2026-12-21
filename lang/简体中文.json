@@ -34,6 +34,18 @@
         "no_connection": "无法连接到Twitch,{seconds} 秒后重试,请确保已经开启VPN添加了代理并查阅教程..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "自动领取奖励",
+            "global_help": "关闭后，可在 Twitch 手动领取已获得的奖励。游戏和活动的单独设置仍然优先。",
+            "game": "游戏的领取方式",
+            "campaign": "活动的领取方式",
+            "inherit": "继承上级设置（{mode}）",
+            "automatic": "自动领取",
+            "manual": "手动领取",
+            "held": "可在 Twitch 领取",
+            "waiting": "等待领取前置奖励",
+            "save_error": "无法保存领取设置，请重试。"
+        },
         "auth": {
             "title": "控制面板密码",
             "help": "使用一个密码保护控制面板。修改密码会使其他会话退出登录。关闭保护会清除密码。",
@@ -254,6 +266,9 @@
             "prefer_followed_channels": "优先观看我关注的频道",
             "prefer_followed_channels_help": "当直播频道的优先级相同、可获得的掉宝也相同时，优先观看你在 Twitch 上关注的频道。",
             "prefer_followed_channels_save_error": "无法保存关注频道选项。请重试。",
+            "prefer_small_streamers": "优先观看小主播",
+            "prefer_small_streamers_help": "在优先级相同的直播频道中，观看观众最少而不是最多的频道。",
+            "prefer_small_streamers_save_error": "无法保存小主播选项。请重试。",
             "dump_diagnostics": "导出诊断数据",
             "diagnostics_help": "将去标识化的矿工状态和已清理敏感信息的近期 API 响应保存到挂载数据卷中的 data/diagnostics。",
             "diagnostics_saving": "正在保存诊断数据…",
@@ -273,6 +288,8 @@
                 "help": "在下方设置 Discord 或 Telegram 后生效。",
                 "drop_claimed": "已领取的掉宝",
                 "new_release": "TwitchDropsMiner 新版本(每 6 小时检查一次)",
+                "mining_problems": "问题：需要登录 Twitch 已达 30 分钟，或 15 分钟内没有成功观看（以及问题解决时）",
+                "campaign_ending": "24 小时内结束且仍有未领取掉宝的目标活动",
                 "save_error": "无法保存通知选项,请重试。"
             },
             "discord": {

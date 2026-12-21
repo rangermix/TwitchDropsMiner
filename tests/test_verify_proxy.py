@@ -2,7 +2,16 @@ import asyncio
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from aiohttp import ClientTimeout
+
 from src.web.app import ProxyVerifyRequest, verify_proxy
+
+
+UNSUPPORTED_PROXY = (
+    "Use one http:// or https:// proxy URL (host and optional port, no path), "
+    "or socks5:// or socks5h:// with a port and no user name or password; "
+    "percent-encode special characters in the user name and password"
+)
 
 
 class MockResponseContext:
@@ -47,6 +56,11 @@ class TestVerifyProxy(unittest.TestCase):
         # Run async function
         result = asyncio.run(verify_proxy(request))
 
+        self.mock_session.get.assert_called_once_with(
+            "https://www.twitch.tv",
+            proxy="http://valid-proxy:8080",
+            timeout=ClientTimeout(total=10),
+        )
         self.assertTrue(result["success"])
         self.assertIn("Connected!", result["message"])
         self.assertIn("latency", result)
@@ -86,6 +100,15 @@ class TestVerifyProxy(unittest.TestCase):
         result = asyncio.run(verify_proxy(request))
         self.assertFalse(result["success"])
         self.assertEqual(result["message"], "Proxy URL is empty")
+
+    def test_verify_proxy_rejects_url_renewal_cannot_use(self):
+        # Verify must not report success for a URL that server renewal rejects.
+        for proxy in ("socks5://user:pass@example.com:1080", "socks4://proxy.test:1080",
+                      "socks5://proxy.test", "http://proxy.test:8080/path"):
+            with self.subTest(proxy=proxy):
+                result = asyncio.run(verify_proxy(ProxyVerifyRequest(proxy=proxy)))
+                self.assertEqual(result, {"success": False, "message": UNSUPPORTED_PROXY})
+        self.mock_session_cls.assert_not_called()
 
 
 if __name__ == "__main__":

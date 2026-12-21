@@ -9,6 +9,8 @@ from datetime import timedelta
 from enum import Enum, auto
 from typing import TYPE_CHECKING, Any, Literal, NewType
 
+from src.exceptions import RequestInvalid
+
 
 if TYPE_CHECKING:
     from collections import abc  # noqa
@@ -42,6 +44,10 @@ GQLRequest: TypeAlias = "GQLOperation | GQLQuery | GQLRawQuery"
 # Core constants
 MAX_INT = sys.maxsize
 MAX_EXTRA_MINUTES = 15
+# A hold on a drop or reward goal Twitch did not credit through two extra-minute cutoffs
+# ends after this, so a short crediting outage never locks it out for good.
+UNCREDITED_RETRY = timedelta(hours=6)
+MINING_LOOKAHEAD = timedelta(hours=1)
 BASE_TOPICS = 2
 MAX_WEBSOCKETS = 8
 WS_TOPICS_LIMIT = 50
@@ -76,6 +82,7 @@ class GQLOperation(JsonType):
 
     # Local transport policy on the operation copy. It is never part of the JSON body.
     single_attempt: bool = False
+    dispatch_allowed: abc.Callable[[], bool] | None = None
 
     def __init__(self, name: str, sha256: str, *, variables: JsonType | None = None):
         super().__init__(
@@ -101,6 +108,23 @@ class GQLOperation(JsonType):
         else:
             modified["variables"] = variables
         return modified
+
+
+def gql_dispatch_guard(operations: GQLRequest | list[GQLRequest]) -> abc.Callable[[], None] | None:
+    """Build a live check for requests that can be withdrawn before dispatch."""
+    checks = [
+        operation.dispatch_allowed
+        for operation in (operations if isinstance(operations, list) else [operations])
+        if isinstance(operation, GQLOperation) and operation.dispatch_allowed is not None
+    ]
+    if not checks:
+        return None
+
+    def check() -> None:
+        if not all(allowed() for allowed in checks):
+            raise RequestInvalid()
+
+    return check
 
 
 class GQLQuery(JsonType):
