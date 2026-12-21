@@ -15,7 +15,7 @@ from time import monotonic
 from typing import TYPE_CHECKING, NoReturn
 
 from src.config import CALL, GQL_OPERATIONS, WATCH_INTERVAL
-from src.exceptions import GQLException
+from src.exceptions import RequestException
 from src.i18n import _
 from src.models import RewardCampaign
 from src.services.drop_stall import DropStall
@@ -272,7 +272,7 @@ class WatchService:
                     self.stall.clear()
                     continue
                 drop_data: JsonType | None = None
-                with suppress(GQLException, TimeoutError):
+                with suppress(RequestException, TimeoutError):
                     context = await asyncio.wait_for(
                         self._twitch.gql_request(
                             GQL_OPERATIONS["CurrentDrop"].with_variables({"channelID": str(channel.id)})
