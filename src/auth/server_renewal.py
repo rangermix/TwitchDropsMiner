@@ -466,7 +466,11 @@ class SDKAcquisition:
         acquired = result.get("result", {}).get("value")
         if (result.get("exceptionDetails") or not isinstance(acquired, dict)
                 or acquired.get("failure") or acquired.get("status") != 200):
-            raise SessionError("SDK_ISSUANCE")
+            # issuance_fetch covers timeouts, response parsing and network errors.
+            # Only report a specific cause for an unambiguous browser signal.
+            failure = acquired.get("failure") if isinstance(acquired, dict) else None
+            reason = "sdk_script" if failure == "sdk_script" else "timeout" if failure == "sdk_timeout" else "unknown"
+            raise SessionError("SDK_ISSUANCE", reason=reason)
         data = acquired.get("data")
         observed = await exchange.proof
         if (not isinstance(data, dict) or not isinstance(observed, dict)

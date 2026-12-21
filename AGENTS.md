@@ -311,6 +311,8 @@ lang/                # Translation JSON files (20 languages)
   768 pixels also group account controls and allow account text to wrap. Desktop
   account/renewal text may shorten with ellipsis, but its full translated text remains
   in the DOM and title.
+  A prior browser error must not override renewal status. Show a disconnected
+  viewer warning only during interactive sign-in, not over a server failure.
   Update both titles on state changes, including logout and renewal errors. Check all
   20 locales, dashboard logout controls, keyboard tab navigation and narrow viewports
   in a rendered browser. `test_header_frontend.py` and `test_browser_login_panel.py`
@@ -480,6 +482,13 @@ lang/                # Translation JSON files (20 languages)
   claim. A claim-ready websocket event preserves the claim ID and updates completion
   without triggering post-claim polling, history or notifications. A later linked
   inventory can claim the reward within the existing automatic-claim window.
+- For regular drops, keep in-flight and confirmed claims keyed by campaign and drop
+  across inventory replacements, never across accounts. Reconcile before publishing
+  and after an outstanding claim finishes. Only direct CurrentDrop or websocket
+  readings start the 60-second wait for a missing claim event. A later correction,
+  real claim ID, sign-out or shutdown cancels it. Request fresh inventory, never
+  construct a claim ID from minutes. Estimates, siblings and repeatable reward
+  grants are not proof of completion. See `tests/test_drop_claim_correctness.py`.
 - Auto-claim defaults on. Resolve the campaign override first, then the game
   override, then the global setting. An explicit false overrides true. Key
   overrides by Twitch IDs and remove them when the user selects Inherit.

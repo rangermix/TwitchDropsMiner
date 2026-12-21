@@ -43,6 +43,15 @@ fail campaign integrity validation even after a successful browser login. Updati
 a build containing this correction can recover an existing renewable session without
 another sign-in; TDM still verifies the account and campaign access before accepting it.
 
+If sign-in reports `SDK_ISSUANCE` with reason `sdk_script`, the server browser
+could not load a required Twitch script. Check connectivity and filtering for
+`k.twitchcdn.net` from the container. This message alone does not identify the cause.
+A `REQUEST` error with reason `dns` means name resolution failed; check the
+container's DNS settings.
+
+The signed-in dashboard shows renewal status separately from earlier sign-in
+attempts. An old browser failure is not evidence that renewal failed.
+
 ## Docker and timezone
 
 Use the `rangermix/twitch-drops-miner:2.9.0` image or build a [Docker image from source](installation.md#build-a-source-checkout).
