@@ -350,8 +350,10 @@ lang/                # Translation JSON files (20 languages)
 - `tests/test_priority_fallback.py` and `tests/test_priority_fallback_frontend.py`
   cover both modes and their boundaries.
 - Games can also be added manually from the web settings search box. Exact and
-  unique partial matches resolve to available game names; ambiguous matches do not
-  add a game. Confirmations support keyboard focus and Escape. Select All preserves
+  unique fragment matches resolve to available game names. If the only match extends
+  a typed title at a word boundary, offer the typed and available names rather than
+  silently selecting a sequel. Do not add ambiguous matches. Keep game labels as text.
+  Confirmations support keyboard focus and Escape. Select All preserves
   priority order and manual entries, and manual confirmation uses current settings.
 - The Main page Wanted Drops Queue offers a temporary, runtime-only order:
   `TemporaryGameOrder` (`src/services/game_order.py`) owned by `Twitch.game_order`,

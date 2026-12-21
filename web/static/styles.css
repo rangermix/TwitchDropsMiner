@@ -2144,6 +2144,10 @@ header h1 {
     justify-content: flex-end;
     gap: 12px;
 }
+.game-choice { max-height: 90vh; overflow: auto; overflow-wrap: anywhere; }
+.game-choice .modal-buttons { flex-direction: column; }
+.game-choice button { min-height: 40px; white-space: normal; overflow-wrap: anywhere; }
+
 :root .browser-login-screen {
     max-width: 1440px;
     padding-bottom: 24px;
