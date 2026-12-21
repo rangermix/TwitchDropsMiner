@@ -143,7 +143,7 @@ async def test_failed_inventory_fetch_keeps_the_miner_running(tmp_path, monkeypa
     client.change_state = record
     client.fetch_inventory = AsyncMock(side_effect=GQLException("Inventory returned no currentUser"))
     await _run(client)
-    assert states[0] is (State.GAMES_UPDATE if loaded else State.IDLE)
+    assert states[0] is (State.CHANNEL_SWITCH if loaded else State.IDLE)
 
 
 INVENTORY_OK = {"data": {"currentUser": {
@@ -303,3 +303,21 @@ async def test_no_increase_to_mutation_retry_budget():
     with pytest.raises(GQLException):
         await client.request(claim)
     assert browser.gql.await_count == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [GQLException("502: Bad Gateway"), SessionError("REQUEST")])
+async def test_outage_at_campaign_boundary_keeps_other_channels(tmp_path, monkeypatch, error):
+    from tests.test_watched_channel_recovery import LIVE
+
+    client, watched = _reloading_miner(tmp_path, monkeypatch, discovered=[], stream_status=[LIVE])
+    acl = _channel(client, 3)
+    acl._stream = None
+    acl.acl_based = True
+    client.inventory[0].allowed_channels = [acl]
+    client.bulk_check_online = AsyncMock(side_effect=error)
+    client._state_change.wait = AsyncMock(side_effect=client.close)
+    await _run(client)
+    client.bulk_check_online.assert_awaited_once_with({acl})
+    assert set(client.channels) == {watched.id, acl.id}
+    assert client.watching_channel.get_with_default(None) is watched

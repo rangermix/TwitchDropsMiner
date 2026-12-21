@@ -646,14 +646,15 @@ class Twitch:
                     # Leave selections, offline events and shutdown queued during the read alone.
                     if self._state is State.INVENTORY_FETCH:
                         current = self.watching_channel.get_with_default(None)
-                        if self._inventory_loaded and current is not None and self.can_keep_watching(current):
-                            self.change_state(State.CHANNEL_SWITCH)
-                            # The refresh may also have overtaken a queued dashboard pick.
-                            if not self.gui.has_channel_selection():
-                                self._show_watching_status(current)
-                                self._state_change.clear()
-                        else:
-                            self.change_state(State.GAMES_UPDATE if self._inventory_loaded else State.IDLE)
+                        # Do not immediately issue claims or start discovery against the same
+                        # failing service. An offline channel can fail over to a tracked one.
+                        self.change_state(State.CHANNEL_SWITCH if self._inventory_loaded else State.IDLE)
+                        if (
+                            self._inventory_loaded and current is not None
+                            and self.can_keep_watching(current) and not self.gui.has_channel_selection()
+                        ):
+                            self._show_watching_status(current)
+                            self._state_change.clear()
                 else:
                     self._inventory_loaded = True
                     self.gui.set_games({campaign.game for campaign in self.inventory})
@@ -795,7 +796,12 @@ class Twitch:
                 # remove all ACL channels that already exist from the other set
                 acl_channels.difference_update(new_channels)
                 # use the other set to set them online if possible
-                await self.bulk_check_online(acl_channels)
+                try:
+                    await self.bulk_check_online(acl_channels)
+                except (RequestException, aiohttp.ClientError, TimeoutError):
+                    # A scheduled campaign boundary can coincide with an inventory outage.
+                    # Keep tracking these channels for later stream updates.
+                    logger.warning("Campaign channel status is temporarily unavailable")
                 # finally, add them as new channels
                 new_channels.update(acl_channels)
                 for game in no_acl:
