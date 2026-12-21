@@ -119,6 +119,15 @@ attempt time. This separates browser-side symptoms from original-session validat
 server issuance, reissued-session validation and transport/storage failures. It does
 not establish why Twitch rejected a browser or guarantee that a new login will work.
 
+## Unreadable settings
+
+If TDM cannot read `settings.json`, it stops rather than starting with a different
+proxy or automatic-claim policy. Stop the container, make a private backup of the
+file in the data volume, then restore a known-good copy or repair the JSON object.
+Save it as UTF-8 (with or without a byte order mark). Check the proxy and claim
+settings before restarting. Do not post the file: it may contain credentials.
+A missing file starts with defaults, so do not delete it just to get past the error.
+
 ## Startup fails while reading web_auth.json
 
 A traceback from `WebAuth.__init__` ending in `JSONDecodeError` identifies malformed
