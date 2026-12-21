@@ -1305,8 +1305,10 @@ protocol rejection; preserve rejection and target-cleanup assertions.
   and authentication guides. Prepare versioned frontend cache keys through the
   authorized release workflow before deployment.
   Keep current Docker/helper examples and Settings-tab paths aligned in release
-  documentation. Distinguish historical release behavior from current features and
-  disclose host-name migration requirements without claiming live Twitch acceptance.
+  documentation. Check that the release notes heading, Docker pins and all four
+  helper archive names refer to the same release, including patch updates.
+  Distinguish historical release behavior from current features and disclose host-name
+  migration requirements without claiming live Twitch acceptance.
   When a feature ships, replace its source-only or Unreleased labels in public guides;
   retain accurate version-of-introduction statements for historical features.
 - `.github/workflows/github-release.yml` verifies the existing tag against the
