@@ -81,19 +81,16 @@ const content=id=>document.getElementById('inventory-rewards-'+id);
 
 def run_inventory(body, with_settings=False):
     source = APP_JS.read_text(encoding='utf-8')
-    functions = '\n'.join(extract_javascript_function(source, name) for name in (
+    names = (
         'makeElement', 'dropPercent', 'makeDropProgressBar', 'canAddInventoryGame', 'renderInventory', 'applyGameWatchEdit',
         'reconcileGameWatchSettings', 'queueSettingsWrite', 'parseDropNameBlacklist',
         'applyInventoryViewMode', 'setInventoryViewMode', 'inventoryColumnCount', 'reportSettingsError',
-        'displayedAutoClaim', 'updateAutoClaimControl', 'acceptAutoClaimSettings', 'makeClaimModeSelect'))
+        'displayedAutoClaim', 'updateAutoClaimControl', 'acceptAutoClaimSettings', 'makeClaimModeSelect')
     if with_settings:
-        functions = '\n'.join(extract_javascript_function(source, name) for name in (
-            'makeElement', 'dropPercent', 'makeDropProgressBar', 'canAddInventoryGame', 'renderInventory', 'applyGameWatchEdit',
-            'reconcileGameWatchSettings', 'queueSettingsWrite', 'parseDropNameBlacklist',
-            'applyInventoryViewMode', 'setInventoryViewMode', 'inventoryColumnCount', 'reportSettingsError',
-            'displayedAutoClaim', 'updateAutoClaimControl', 'acceptAutoClaimSettings', 'makeClaimModeSelect',
+        names += (
             'reconcileNotificationEvents', 'renderNotificationEvents', 'reconcileMiningOptIns',
-            'updateSettingsUI', 'toggleMiningHoursRange'))
+            'updateSettingsUI', 'toggleMiningHoursRange')
+    functions = '\n'.join(extract_javascript_function(source, name) for name in names)
     functions += '\nasync ' + extract_javascript_function(source, 'addInventoryGame')
     functions += '\nasync ' + extract_javascript_function(source, 'saveSettings')
     functions += '\nasync ' + extract_javascript_function(source, 'saveAutoClaimSettings')
@@ -221,6 +218,25 @@ assert.ok(grid.textContent.includes('<img onerror=bad()>'));
 assert.equal(walk(grid).filter(node=>node.tag==='img' && node.attrs.onerror).length,0);
 assert.ok(grid.textContent.includes('Item'));assert.ok(!grid.textContent.includes('DIRECT_ENTITLEMENT'));
 """)
+
+
+def test_unlinked_shortcut_handles_disappearing_campaign_and_reserves_localized_actions():
+    run_inventory(r"""
+state.settings.allow_unlinked_campaigns=true;
+state.campaigns={one:campaign('one',{linked:false}),two:campaign('two',{game_name:'First'})};
+renderInventory();
+const actions=document.querySelectorAll('.campaign-actions');
+assert.equal(actions[1].children.length,0);
+assert.equal(actions[1].getAttribute('data-add-label'),actions[0].children[0].textContent);
+assert.equal(actions[1].getAttribute('data-link-label'),actions[0].children[1].textContent);
+assert.equal(canAddInventoryGame(null),false);
+const button=buttons()[0];delete state.campaigns.one;
+await addInventoryGame('one',button);
+assert.equal(requests.length,0);
+""")
+    css = (ROOT / 'web/static/styles.css').read_text(encoding='utf-8')
+    assert ':has(.inventory-add-game + .link-account-btn)' in css
+    assert 'content: attr(data-add-label)' in css and 'content: attr(data-link-label)' in css
 
 
 def test_unlinked_shortcut_follows_override_and_saves_only_the_watch_list():

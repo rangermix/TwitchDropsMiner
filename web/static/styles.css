@@ -845,6 +845,22 @@ header h1 {
 .campaign-actions { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 6px; min-width: 0; }
 .campaign-actions > button, .campaign-actions > a { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
 .campaign-actions .link-account-btn { width: auto; margin: 0; text-decoration: none; }
+/* In a mixed grid, missing actions reserve exactly the space of their translated
+   labels. No hidden links, fixed line counts or layout reads are needed. */
+.inventory-grid:has(.inventory-add-game + .link-account-btn) .campaign-actions:not(:has(> button))::before {
+    content: attr(data-add-label);
+}
+.inventory-grid:has(.inventory-add-game + .link-account-btn) .campaign-actions:not(:has(> a))::after {
+    content: attr(data-link-label);
+}
+.campaign-actions::before, .campaign-actions::after {
+    visibility: hidden;
+    overflow-wrap: anywhere;
+    padding: 9px 12px;
+    border: 1px solid transparent;
+    font-size: 13px;
+    line-height: 1.4;
+}
 .inventory-add-game {
     padding: 9px 12px; border: 1px solid var(--accent-color); border-radius: 5px;
     background: transparent; color: var(--accent-color); font: inherit; font-size: 13px;
