@@ -1,3 +1,43 @@
+# Release Notes - v2.9.0
+
+### When drop progress stops
+
+If Twitch reports the same watched minutes for a regular drop for ten minutes, TDM
+can try another eligible channel. It keeps your manual picks and only switches if
+the new channel can progress the same drops. Missing readings and local estimates
+do not count. If three consecutive watch attempts fail on the replacement, TDM can
+return to the original broadcast while it is still eligible.
+
+Separately, if TDM reaches its 15-minute estimate limit twice within six hours
+and Twitch still shows no change, it can pause the drop for up to six hours.
+This leaves time for a final attempt when possible.
+
+### New options (off by default)
+
+- **Settings → Mining → Prefer small streamers** favors fewer viewers among otherwise
+  equal candidates. Viewer counts alone do not interrupt the current stream.
+- **Settings → Notifications** can alert you through Telegram or Discord when a wanted
+  campaign with unclaimed drops ends within 24 hours. **Problems** can alert you
+  after 30 minutes logged out or 15 minutes without a successful watch request on
+  the same broadcast during mining hours.
+
+### Other changes
+
+- TDM rechecks known campaign and drop windows between inventory refreshes. Manual
+  Mode looks for another eligible channel in the selected game first.
+- TDM records confirmed claims before sending notifications. Open Reward Campaigns
+  can use alternative artwork when a reward thumbnail is missing.
+- **Settings → General** now supports SOCKS5 proxies without credentials. Include
+  the port and use `socks5://` or `socks5h://`. If your proxy port only accepts HTTP,
+  use `http://` instead. The embedded sign-in browser still uses the container network.
+
+### Updating
+
+Docker is the only supported miner deployment. Follow the
+[update guide](https://github.com/rangermix/TwitchDropsMiner/wiki/Installation)
+and reuse your existing data mount. If you use the optional desktop helper, download
+the matching v2.9.0 archive from this release.
+
 # Release Notes - v2.8.0
 
 This update introduces powerful new granular control over auto-claiming and significantly improves the stability and reliability of the miner. We’ve hardened the system against crashes and errors to ensure your mining runs smoother than ever.

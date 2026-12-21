@@ -266,6 +266,9 @@
             "prefer_followed_channels": "Takip ettiğim kanalları tercih et",
             "prefer_followed_channels_help": "Canlı kanalların önceliği ve sunduğu droplar aynıysa Twitch'te takip ettiğin kanallara öncelik ver.",
             "prefer_followed_channels_save_error": "Takip edilen kanallar seçeneği kaydedilemedi. Lütfen tekrar dene.",
+            "prefer_small_streamers": "Küçük yayıncıları tercih et",
+            "prefer_small_streamers_help": "Aynı önceliğe sahip canlı kanallar arasında en çok değil, en az izleyicisi olanı izle.",
+            "prefer_small_streamers_save_error": "Küçük yayıncılar seçeneği kaydedilemedi. Lütfen tekrar deneyin.",
             "dump_diagnostics": "Tanılama verilerini kaydet",
             "diagnostics_help": "Kimlik bilgileri kaldırılmış madenci durumunu ve temizlenmiş son API yanıtlarını bağlı veri birimindeki data/diagnostics klasörüne kaydeder.",
             "diagnostics_saving": "Tanılama verileri kaydediliyor…",
@@ -285,6 +288,8 @@
                 "help": "Aşağıda biri ayarlandığında Discord ve Telegram için geçerlidir.",
                 "drop_claimed": "Alınan droplar",
                 "new_release": "Yeni TwitchDropsMiner sürümleri (6 saatte bir kontrol edilir)",
+                "mining_problems": "Sorunlar: 30 dakikadır Twitch girişi gerekiyor veya 15 dakikadır başarılı izleme yok (ve çözüldüklerinde)",
+                "campaign_ending": "24 saat içinde sona eren, alınmamış drop'ları olan istenen kampanyalar",
                 "save_error": "Bildirim seçimleri kaydedilemedi. Lütfen tekrar deneyin."
             },
             "discord": {

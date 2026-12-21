@@ -274,6 +274,8 @@ class GUINotificationEventSettings(TypedDict):
     help: str
     drop_claimed: str
     new_release: str
+    campaign_ending: str
+    mining_problems: str
     save_error: str
 
 
@@ -309,6 +311,9 @@ class GUISettings(TypedDict):
     prefer_followed_channels: str
     prefer_followed_channels_help: str
     prefer_followed_channels_save_error: str
+    prefer_small_streamers: str
+    prefer_small_streamers_help: str
+    prefer_small_streamers_save_error: str
     general: GUISettingsGeneral
     tab_mining: str
     tab_games: str

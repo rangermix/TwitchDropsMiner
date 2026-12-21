@@ -353,3 +353,30 @@ def test_completion_extension_observes_twitch_domain_cookies_with_narrow_permiss
     manifest = json.loads((ROOT / 'src/auth/login_completion/manifest.json').read_text())
     assert set(manifest['host_permissions']) == {'*://twitch.tv/*', '*://www.twitch.tv/*'}
     assert manifest['permissions'] == ['cookies']
+
+
+@pytest.mark.skipif(NODE is None, reason="Node required")
+def test_browser_failure_does_not_replace_renewal_status_or_its_tooltip():
+    run_panel(r"""
+const data = {...status('error',true), browser:{state:'error',attempt:1,error:'LOGIN_MISSING'}};
+for (const [renewal_error,renewal_available,expected] of [
+    ['REQUEST',true,t.renewal_retry], [null,true,t.renewal_ready], [null,false,''],
+]) {
+    panel.updateStatus({...data,renewal_error,renewal_available});
+    assert.equal(el('dashboard').hidden,false);
+    assert.equal(el('twitch-renewal-status').textContent,expected);
+    assert.equal(el('twitch-renewal-status').title,expected);
+}
+""")
+
+
+@pytest.mark.skipif(NODE is None, reason="Node required")
+def test_closed_viewer_no_longer_offers_retry_during_verification():
+    run_panel(r"""
+panel.updateStatus(status('sign_in'));await tick();
+viewers[0].events.disconnect();
+assert.equal(el('twitch-login-retry').hidden,false);
+panel.updateStatus(status('verifying'));await tick();
+assert.equal(el('twitch-login-retry').hidden,true);
+assert.notEqual(el('twitch-login-status').textContent,t.viewer_closed);
+""")

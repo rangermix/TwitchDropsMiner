@@ -142,7 +142,7 @@ async def sdk_peer(*, fault=None, sdk_started=None, transport="pipe" if os.name 
             assert len(headers['client-request-id']) == 32
             assert 'accept-language' not in headers
             assert 'device-id' not in headers
-            if fault in ("sdk_timeout", "sdk_script"):
+            if fault in ("sdk_timeout", "sdk_script", "issuance_fetch"):
                 result = {"result": {"value": {"failure": fault}}}
             else:
                 body = {**issued}
@@ -275,9 +275,11 @@ async def test_sdk_issuer_rejects_false_proof_and_cleans_up(fault):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("fault", "reason"), [("sdk_script", "sdk_script"), ("sdk_timeout", "timeout")])
+@pytest.mark.parametrize(("fault", "reason"), [
+    ("sdk_script", "sdk_script"), ("sdk_timeout", "timeout"), ("issuance_fetch", "unknown"),
+])
 async def test_sdk_issuance_failure_names_its_reason(fault, reason):
-    """A DNS-blocked k.twitchcdn.net must not be reported as an unknown failure."""
+    """Only unambiguous failures get a specific reason."""
     from src.auth.server_renewal import SDKIssuer
 
     seed = ServerSeed.from_dict(seed_data(), now=1000)

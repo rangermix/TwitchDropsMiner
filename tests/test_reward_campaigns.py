@@ -1040,9 +1040,10 @@ async def test_loading_batches_progress_and_campaigns_into_one_request():
     twitch = _twitch()
     twitch.gql_request = _gql(_progress_response({"status": "IN_PROGRESS", "currentMinutesWatched": 5}))
     assert len(await InventoryService(twitch).fetch_reward_campaigns()) == 1
-    batch, hints, completed = (call.args[0] for call in twitch.gql_request.await_args_list)
+    batch, hints, completed, artwork = (call.args[0] for call in twitch.gql_request.await_args_list)
     assert [op["query"].split()[1] for op in batch] == ["RewardCampaignProgress", "RewardCampaigns"]
-    assert "RewardCampaignHints" in hints["query"] and twitch.gql_request.await_count == 3
+    assert "RewardCampaignHints" in hints["query"] and twitch.gql_request.await_count == 4
+    assert "RewardCampaignArtwork" in artwork["query"]
     assert "CompletedRewardCampaigns" in completed["query"]
 
 
@@ -1274,6 +1275,34 @@ async def test_fetch_inventory_reload_announces_a_grant_rise_once():
     assert twitch.print.call_count == 1 and _history_ids(twitch) == [f"{GROUP_ID}#2"]
     await service.fetch_inventory()  # unchanged
     assert twitch.print.call_count == 1
+    await twitch._mnt_task
+
+@pytest.mark.asyncio
+async def test_fetch_inventory_leaves_reward_groups_to_their_own_uncredited_hold():
+    from collections import deque
+
+    twitch = _twitch()
+    twitch._drops, twitch.inventory, twitch._mnt_triggers, twitch._mnt_task = {}, [], deque(), None
+    twitch._state = State.IDLE
+    twitch.gui.inv.add_campaign = AsyncMock()
+    twitch._maintenance_service = SimpleNamespace(run_maintenance_task=AsyncMock())
+    twitch.gql_request = AsyncMock(side_effect=lambda op: (
+        {"data": {"currentUser": {"inventory": {"dropCampaignsInProgress": [], "gameEventDrops": []}}}}
+        if op is GQL_OPERATIONS["Inventory"] else {"data": {"currentUser": {"dropCampaigns": []}}}
+    ))
+    service = InventoryService(twitch)
+    ledger = service._reward_ledger
+    service.fetch_reward_campaigns = AsyncMock(
+        side_effect=lambda: [_uncredited_build(twitch, ledger, BELOW)]
+    )
+    await service.fetch_inventory()
+    for _ in range(2):
+        # A cutoff the ledger never saw: only the regular-drop hold could act on it.
+        twitch._drops[GROUP_ID].extra_current_minutes = MAX_EXTRA_MINUTES - 1
+        assert twitch._drops[GROUP_ID]._bump_minutes(None)
+        await service.fetch_inventory()
+    assert twitch._drops[GROUP_ID]._uncredited_until is None
+    assert twitch._drops[GROUP_ID].can_earn()
     await twitch._mnt_task
 
 
@@ -2083,3 +2112,105 @@ async def test_a_completed_campaign_leaves_the_inventory_and_the_wanted_games():
     assert twitch.inventory == [] and CAMPAIGN_ID not in twitch._campaigns
     assert StreamSelector().get_wanted_games(settings, twitch.inventory) == []
     await twitch._mnt_task
+
+
+THUMB = {"image1xURL": "https://static-cdn.jtvnw.net/thumb.png"}
+BANNER = {"image1xURL": "https://static-cdn.jtvnw.net/banner.png"}
+EVENT = {"image1xURL": "https://static-cdn.jtvnw.net/event.png"}
+
+
+@pytest.mark.parametrize(
+    ("reward", "event", "expected"),
+    [
+        ({"thumbnailImage": THUMB, "bannerImage": BANNER}, EVENT, THUMB["image1xURL"]),
+        ({"thumbnailImage": None, "bannerImage": BANNER}, EVENT, BANNER["image1xURL"]),
+        ({"thumbnailImage": {"image1xURL": ""}, "bannerImage": None}, EVENT, EVENT["image1xURL"]),
+        ({"thumbnailImage": {"image1xURL": " "}, "bannerImage": {"image1xURL": " "}}, EVENT, EVENT["image1xURL"]),
+        ({"thumbnailImage": None, "bannerImage": "bad"}, {"image1xURL": 5}, None),
+        ({"thumbnailImage": None}, None, None),
+    ],
+)
+def test_reward_image_falls_back_to_banner_then_event_image(reward, event, expected):
+    group = _group()
+    group["rewards"][0].update(reward)
+    data = {**_data([group]), "image": event}
+    benefit = next(iter(_drop(_pick(data)).benefits))
+    assert benefit.image_url == expected
+
+
+def test_reward_query_keeps_fallback_images_out_of_the_essential_batch():
+    from src.config.operations import REWARD_ARTWORK_QUERY, REWARD_CAMPAIGNS_QUERY
+
+    assert "image {" not in REWARD_CAMPAIGNS_QUERY and "bannerImage" not in REWARD_CAMPAIGNS_QUERY
+    assert "thumbnailImage { image1xURL }" in REWARD_CAMPAIGNS_QUERY
+    assert "image { image1xURL }" in REWARD_ARTWORK_QUERY
+    assert "bannerImage { image1xURL }" in REWARD_ARTWORK_QUERY
+
+
+@pytest.mark.parametrize("value", [
+    "notaurl", "//static-cdn.jtvnw.net/relative.png", "http://static-cdn.jtvnw.net/banner.png",
+    "https://user@static-cdn.jtvnw.net/banner.png", "https://static-cdn.jtvnw.net.evil.test/banner",
+    "https://static-cdn.jtvnw.net/banner?token=private", "https://[invalid/banner.png",
+])
+def test_unusable_banner_does_not_mask_valid_campaign_image(value):
+    reward = {"bannerImage": {"image1xURL": value}}
+    assert RewardCampaign.reward_image(reward, {"image": EVENT}) == EVENT["image1xURL"]
+
+
+@pytest.mark.asyncio
+async def test_no_artwork_lookup_when_reward_already_has_a_thumbnail():
+    twitch = _twitch()
+    data = _data()
+    data["rewardGroups"][0]["rewards"][0]["thumbnailImage"] = THUMB
+    twitch.gql_request = _gql(_progress_response({"status": "IN_PROGRESS", "currentMinutesWatched": 5}), campaigns={
+        "data": {"rewardCampaignsAvailableToUser": [data]},
+    })
+    campaign, = await InventoryService(twitch).fetch_reward_campaigns()
+    assert _drop(campaign).benefits[0].image_url == THUMB["image1xURL"]
+    assert twitch.gql_request.await_count == 3
+
+
+@pytest.mark.asyncio
+async def test_slow_catalog_does_not_risk_its_remaining_budget_on_artwork(monkeypatch):
+    twitch = _twitch()
+    twitch.gql_request = _gql(_progress_response({"status": "IN_PROGRESS", "currentMinutesWatched": 5}))
+    # At 12 seconds, another five-second lookup could exhaust the 15-second load budget.
+    monkeypatch.setattr("src.services.inventory_service.monotonic", iter([0.0, 12.0]).__next__)
+    campaign, = await InventoryService(twitch).fetch_reward_campaigns()
+    assert _drop(campaign).current_minutes == 5
+    assert twitch.gql_request.await_count == 3
+    assert not any("RewardCampaignArtwork" in str(call) for call in twitch.gql_request.await_args_list)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["banner", "event", "rejected", "timeout", "malformed", "mismatch"])
+async def test_optional_artwork_joins_by_ids_and_cannot_erase_progress(mode):
+    twitch = _twitch()
+    plain = _gql(_progress_response({"status": "IN_PROGRESS", "currentMinutesWatched": 5}))
+
+    async def request(op):
+        if "query" not in op or "RewardCampaignArtwork" not in op["query"]:
+            return await plain(op)
+        if mode == "rejected":
+            raise GQLException("unknown field bannerImage")
+        if mode == "timeout":
+            raise TimeoutError
+        if mode == "malformed":
+            return {"data": {"rewardCampaignsAvailableToUser": [None, {"id": []}]}}
+        group = {"id": GROUP_ID, "rewards": [
+            {"id": "other", "bannerImage": THUMB},
+            {"id": "r1", "bannerImage": BANNER if mode == "banner" else None},
+        ]}
+        entries = [
+            {"id": "other", "image": THUMB, "rewardGroups": [group]},
+            {"id": CAMPAIGN_ID, "image": EVENT, "rewardGroups": [
+                {**group, "id": "different"}, *([] if mode == "mismatch" else [group]),
+            ]},
+        ]
+        return {"data": {"rewardCampaignsAvailableToUser": entries}}
+
+    twitch.gql_request = request
+    campaign, = await InventoryService(twitch).fetch_reward_campaigns()
+    assert _drop(campaign).current_minutes == 5
+    expected = {"banner": BANNER["image1xURL"], "event": EVENT["image1xURL"]}.get(mode)
+    assert _drop(campaign).benefits[0].image_url == expected

@@ -1,10 +1,9 @@
 # Twitch login
 
 TDM shows an interactive browser inside its dashboard by default when no valid
-Twitch session is available. Current source builds prefer Firefox for sign-in, avoiding
-Twitch's unsupported-browser rejection observed with Alpine Chromium. Chromium still
-handles server verification and renewal. The published v2.7.0 image uses Chromium for
-both. Build from current source to use Firefox for sign-in.
+Twitch session is available. Since v2.7.1, the Docker image has preferred
+Firefox for sign-in to avoid the unsupported-browser rejection seen with Alpine
+Chromium. Chromium still handles server verification and renewal.
 The browser runs in the miner’s Docker container. An optional
 [desktop helper](#desktop-helper-fallback) lets you sign in on your own computer if
 Twitch rejects the embedded browser. Both paths use the dashboard port and the same
@@ -44,30 +43,23 @@ fail campaign integrity validation even after a successful browser login. Updati
 a build containing this correction can recover an existing renewable session without
 another sign-in; TDM still verifies the account and campaign access before accepting it.
 
-A Linux source installation without `xvfb-run` still uses the headless fallback. The
-miner logs a warning to install `xvfb` and `xauth` each time it starts that browser,
-and reports an integrity rejection of its proof as reason `headless_fallback` instead
-of `integrity`. Install both packages, or use Docker. Automatic renewal retries pick up
-the change; a failed sign-in needs a new attempt.
+If sign-in reports `SDK_ISSUANCE` with reason `sdk_script`, the server browser
+could not load a required Twitch script. Check connectivity and filtering for
+`k.twitchcdn.net` from the container. This message alone does not identify the cause.
+A `REQUEST` error with reason `dns` means name resolution failed; check the
+container's DNS settings.
 
-`SDK_ISSUANCE` with reason `sdk_script` means the server browser could not load
-Twitch's integrity script from `k.twitchcdn.net`. DNS ad blockers (for example
-AdGuard Home or Pi-hole with HaGeZi blocklists) often block that host. Allow
-`k.twitchcdn.net` for the miner host, then select Retry or sign in again.
-
-`REQUEST` with reason `dns` means the miner could not resolve Twitch's hostname, so
-check the DNS servers of the miner host or container rather than the computer running
-the desktop helper. Restart the container if the host's DNS was not ready when it started.
+The signed-in dashboard shows renewal status separately from earlier sign-in
+attempts. An old browser failure is not evidence that renewal failed.
 
 ## Docker and timezone
 
-Use the `rangermix/twitch-drops-miner:2.7.0` image or build the current source.
-Both include Chromium, Xvfb, a window manager and noVNC. The current source image
-also includes Firefox. A home server or NAS can run either image without a display.
+Use the `rangermix/twitch-drops-miner:2.9.0` image or build a [Docker image from source](installation.md#build-a-source-checkout).
+Both include Firefox, Chromium, Xvfb, a window manager and noVNC. A home server or
+NAS can run either image without a display.
 Only the dashboard port is published. VNC and login-browser control remain on container
-loopback addresses. Docker images since v2.5.0 and Linux/macOS source builds control
-the session-renewal browser over a private pipe. Windows source builds use loopback; the older 2.3.2 image also uses a loopback
-control port.
+loopback addresses or a private pipe. Docker images since v2.5.0 control the
+session-renewal browser over a private pipe.
 
 Set `TZ` to match the timezone of your home internet connection, for example
 `TZ=Australia/Sydney`. A mismatched timezone can cause Twitch to reject the browser.
@@ -83,17 +75,17 @@ not guarantee successful sign-in.
 
 Download the helper matching your **miner version** from the sign-in screen or its
 [GitHub release](https://github.com/rangermix/TwitchDropsMiner/releases). The
-[v2.7.0 release](https://github.com/rangermix/TwitchDropsMiner/releases/tag/v2.7.0)
+[v2.9.0 release](https://github.com/rangermix/TwitchDropsMiner/releases/tag/v2.9.0)
 includes the archives below.
 Choose the platform of the computer where you will run the helper, which may differ
 from your miner server:
 
-| Computer | v2.7.0 archive |
+| Computer | v2.9.0 archive |
 | --- | --- |
-| Windows x64 | `tdm-login-helper-2.7.0-windows-x64.tar.gz` |
-| Linux x64 | `tdm-login-helper-2.7.0-linux-x64.tar.gz` |
-| macOS Apple silicon (arm64) | `tdm-login-helper-2.7.0-macos-arm64.tar.gz` |
-| macOS Intel (x64) | `tdm-login-helper-2.7.0-macos-x64.tar.gz` |
+| Windows x64 | `tdm-login-helper-2.9.0-windows-x64.tar.gz` |
+| Linux x64 | `tdm-login-helper-2.9.0-linux-x64.tar.gz` |
+| macOS Apple silicon (arm64) | `tdm-login-helper-2.9.0-macos-arm64.tar.gz` |
+| macOS Intel (x64) | `tdm-login-helper-2.9.0-macos-x64.tar.gz` |
 
 Extract the archive to a folder before running it. Install a native Chrome, Chromium,
 or Firefox 143+ browser on that computer; the helper does not include a browser.
@@ -269,17 +261,31 @@ their temporary profiles; an abrupt host crash cannot guarantee profile cleanup.
 
 ## Proxy routing
 
-Current source builds use the proxy saved under **Settings → General** for server
-verification and automatic renewal. Enter one HTTP or HTTPS proxy URL. If your
-proxy requires Basic authentication, include the username and password in the URL.
-TDM supplies these credentials only when that proxy requests authentication. Use a
-proxy you trust. New settings apply the next time the server browser starts.
+TDM uses the proxy saved under **Settings → General** for server verification
+and automatic renewal. Enter one HTTP, HTTPS or SOCKS5 proxy URL. If
+an HTTP or HTTPS proxy requires Basic authentication, include the username and
+password in the URL. TDM supplies these credentials only when that proxy requests
+authentication. Use a proxy you trust. New settings apply the next time the server
+browser starts.
+
+Starting with v2.9.0, enter a SOCKS5 proxy as `socks5://host:port` or
+`socks5h://host:port`. Both forms let the proxy resolve Twitch's hostnames, so the miner host's
+DNS is not used for Twitch. SOCKS proxies with a username or password are not
+supported: the miner's own requests would authenticate, but the server browser
+cannot, so **Verify** rejects such a URL and renewal reports `CONFIG` with reason
+`proxy`. SOCKS4 is not supported. A SOCKS or mixed inbound without
+authentication, such as a local Xray, v2rayN or Clash inbound, fits these rules.
+A `socks5://` URL is now spoken to as SOCKS: if it points at an HTTP-only port,
+change the scheme to `http://`.
+
+TDM's own Twitch requests (mining, websocket) do not read the `HTTP_PROXY` or
+`HTTPS_PROXY` environment variables; set the proxy under **Settings → General**.
 
 The embedded sign-in browser follows the container’s network. The desktop helper
 signs in using its computer’s network. Keep the sign-in and miner routes to Twitch
 consistent.
 
-## Dashboard access and source installations
+## Dashboard access and container isolation
 
 Expand **Dashboard password** on the sign in screen to configure protection before
 entering Twitch credentials. The same controls remain in **Settings → Account &
@@ -290,19 +296,11 @@ password protection, same-origin checks and session expiry. Protect access to th
 dashboard on shared networks. A reverse proxy must support WebSocket upgrades for
 `/api/session/vnc` as well as Socket.IO. See [Dashboard access](dashboard-access.md).
 
-Docker is recommended for new login. The container runs the interactive desktop as
-a separate unprivileged user, protects the miner’s data and logs with private directory
-permissions, and omits miner secrets from browser environment variables. If a bind
+The container runs the interactive desktop as a separate unprivileged user,
+protects the miner’s data and logs with private directory permissions, and omits
+miner secrets from browser environment variables. If a bind
 mount cannot enforce private permissions, login fails with `BROWSER_ISOLATION`; use
 a Linux filesystem or a Docker named volume for data/logs.
-
-A source installation using the embedded browser additionally needs Linux, a root miner process with a separate
-`tdm-browser` system user, `chromium`, `Xvfb`, `openbox`, `x11vnc` and `xdotool`, noVNC
-at `/usr/share/novnc`, and timezone data. The desktop helper is an alternative for
-interactive sign-in, but the miner host still needs Chromium for server-side
-verification and renewal. See [source installation](installation.md#run-from-source).
-Install Firefox 143 or newer (`firefox` or `firefox-esr` on `PATH`) to use it for
-embedded sign-in. Chromium handles sign-in when a compatible Firefox is unavailable.
 
 [All guides](README.md) · [Next: Games and drops](usage.md)
 

@@ -102,9 +102,9 @@ class BrowserLoginPanel {
         if (helper?.state === 'waiting' && expired) helperMessage = t.helper_expired || '';
         if (helper?.state === 'error' && helper.error) helperMessage += ' (' + helper.error + ')';
         if (helperActive) message = helperMessage;
+        const viewerClosed = this.viewerError && browser?.state === 'sign_in';
         if (this.statusError) message = t.action_failed || '';
-        // A closed viewer matters only while signing in; never mask a reported failure code.
-        else if (this.viewerError && !helperActive && browser?.state === 'sign_in') message = t.viewer_closed || '';
+        else if (viewerClosed && !helperActive) message = t.viewer_closed || '';
         this.element('twitch-login-status').textContent = message;
         this.element('twitch-login-error').textContent = t[this.actionError] || '';
         this.element('twitch-logout-result').textContent = t[this.actionError] || '';
@@ -112,11 +112,11 @@ class BrowserLoginPanel {
         this.element('twitch-login-finish').hidden = helperActive || browser?.state !== 'sign_in';
         this.element('twitch-login-finish').disabled = this.busy || this.statusError;
         this.element('twitch-login-retry').hidden = helperActive
-            || !(this.viewerError || this.statusError || browser?.state === 'error');
+            || !(viewerClosed || this.statusError || browser?.state === 'error');
         this.element('twitch-login-retry').disabled = this.busy;
         this.element('twitch-logout').disabled = this.busy || !normal;
-        this.element('twitch-renewal-status').textContent = browser?.state === 'error' ? (t.error || '')
-            : this.data?.renewal_error ? (t.renewal_retry || '')
+        // A previous interactive sign-in can fail even when renewal succeeds.
+        this.element('twitch-renewal-status').textContent = this.data?.renewal_error ? (t.renewal_retry || '')
             : this.data?.renewal_available ? (t.renewal_ready || '') : '';
         this.element('twitch-renewal-status').title = this.element('twitch-renewal-status').textContent;
         this.element('twitch-vnc').hidden = helperActive || browser?.state !== 'sign_in';

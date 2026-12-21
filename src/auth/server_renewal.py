@@ -33,6 +33,7 @@ from src.auth.session_helper import BrowserExporter, CaptureProtocol, DevToolsPi
 from src.auth.session_renewal import RenewalConnection, RenewalLoop, RenewalSender
 from src.config import ClientType
 from src.i18n import _
+from src.utils.proxy import SOCKS_SCHEMES
 
 
 if TYPE_CHECKING:
@@ -79,9 +80,13 @@ class BrowserProxy:
                 raise ValueError
             url = URL(value)
             host, port = url.raw_host, url.port
-            if (url.scheme not in ("http", "https") or not host or port is None
+            socks = url.scheme in SOCKS_SCHEMES
+            if (url.scheme not in ("http", "https", *SOCKS_SCHEMES) or not host or port is None
                     or not 1 <= port <= 65535 or url.raw_path != "/"
                     or url.raw_authority.endswith(":")):
+                raise ValueError
+            if socks and (url.user is not None or url.password is not None):
+                # Chromium cannot authenticate to a SOCKS proxy.
                 raise ValueError
             if ":" in host:
                 # Reject scoped IPv6, which has different proxy URL handling.
@@ -91,9 +96,11 @@ class BrowserProxy:
             elif not re.fullmatch(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?", host):
                 # Chromium's flag accepts proxy lists and a direct:// fallback.
                 raise ValueError
-            return cls(str(url.origin()), url.user, url.password or "")
+            # Chromium's SOCKS5 already resolves hostnames at the proxy, as socks5h asks.
+            origin = url.origin().with_scheme("socks5") if socks else url.origin()
+            return cls(str(origin), url.user, url.password or "")
         except (ValueError, UnicodeError):
-            raise SessionError("CONFIG") from None
+            raise SessionError("CONFIG", reason="proxy") from None
 
 
 class OwnedChromium:
@@ -459,10 +466,10 @@ class SDKAcquisition:
         acquired = result.get("result", {}).get("value")
         if (result.get("exceptionDetails") or not isinstance(acquired, dict)
                 or acquired.get("failure") or acquired.get("status") != 200):
-            # A blocked SDK host (e.g. DNS ad blocking of k.twitchcdn.net) surfaces as sdk_script.
-            failure = str(acquired.get("failure")) if isinstance(acquired, dict) else ""
-            reason = {"sdk_script": "sdk_script", "sdk_timeout": "timeout",
-                      "issuance_fetch": "connection"}.get(failure, "unknown")
+            # issuance_fetch covers timeouts, response parsing and network errors.
+            # Only report a specific cause for an unambiguous browser signal.
+            failure = acquired.get("failure") if isinstance(acquired, dict) else None
+            reason = "sdk_script" if failure == "sdk_script" else "timeout" if failure == "sdk_timeout" else "unknown"
             raise SessionError("SDK_ISSUANCE", reason=reason)
         data = acquired.get("data")
         observed = await exchange.proof
