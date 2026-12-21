@@ -82,8 +82,8 @@ wrap on narrow screens.
 
 **Settings → Games → Mining list** marks each game as **LINKED** or **NOT LINKED** from your
 inventory, lists linked games first in **Available Games**, can filter by link status,
-and offers **Select Linked** to add every linked game at once. Selection controls wrap
-on narrow screens. See
+and offers **Select Linked** to add every linked game at once. If a search matches
+only a longer title, you can choose the original instead of the sequel. See
 [Choose games and priorities](docs/usage.md#choose-games-and-priorities).
 
 TDM ignores progress-poll responses superseded by newer campaign observations
