@@ -1242,7 +1242,8 @@ function makeClaimModeSelect(campaign, scope, policy) {
 }
 
 function canAddInventoryGame(campaign) {
-    return campaign?.linked === true && typeof campaign.game_name === 'string'
+    const linkAllowsMining = campaign?.linked === true || state.settings.allow_unlinked_campaigns === true;
+    return linkAllowsMining && typeof campaign?.game_name === 'string'
         && campaign.game_name.trim().length > 0
         && Array.isArray(state.settings.games_to_watch)
         && !state.settings.games_to_watch.some(
@@ -1445,11 +1446,18 @@ function renderInventory() {
         controls.appendChild(linkStatusBadge);
         controls.appendChild(toggle);
         overview.appendChild(controls);
-        const actions = makeElement('div', { class: 'campaign-actions' });
-        if (canAddInventoryGame(campaign) || (campaign.linked === true && campaign.game_name === inventoryWatchPendingGame)) {
+        const addLabel = t.gui?.inventory?.add_game || 'Add to mining list';
+        const linkLabel = t.gui?.inventory?.link_account || 'Link account';
+        const actions = makeElement('div', {
+            class: 'campaign-actions', 'data-add-label': addLabel, 'data-link-label': linkLabel,
+        });
+        const pendingAddition = inventoryWatchPendingGame !== null
+            && (campaign.linked === true || state.settings.allow_unlinked_campaigns === true)
+            && campaign.game_name === inventoryWatchPendingGame;
+        if (canAddInventoryGame(campaign) || pendingAddition) {
             const add = makeElement('button', { type: 'button', class: 'inventory-add-game' },
-                campaign.game_name === inventoryWatchPendingGame ? (t.gui?.inventory?.adding_game || 'Adding…')
-                    : (t.gui?.inventory?.add_game || 'Add to mining list'));
+                pendingAddition ? (t.gui?.inventory?.adding_game || 'Adding…')
+                    : addLabel);
             add.disabled = inventoryWatchSavePending;
             add.id = `inventory-add-${encodeURIComponent(campaign.id)}`;
             add.addEventListener('click', () => addInventoryGame(campaign.id, add));
@@ -1457,7 +1465,7 @@ function renderInventory() {
         }
         if (!campaign.linked && campaign.link_url) {
             const link = makeElement('a', { id: `inventory-link-${encodeURIComponent(campaign.id)}`, href: campaign.link_url, target: '_blank', rel: 'noopener noreferrer', class: 'link-account-btn' },
-                t.gui?.inventory?.link_account || 'Link account');
+                linkLabel);
             actions.appendChild(link);
         }
         overview.appendChild(actions);

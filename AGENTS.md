@@ -484,6 +484,13 @@ lang/                # Translation JSON files (20 languages)
   claim. A claim-ready websocket event preserves the claim ID and updates completion
   without triggering post-claim polling, history or notifications. A later linked
   inventory can claim the reward within the existing automatic-claim window.
+- For regular drops, keep in-flight and confirmed claims keyed by campaign and drop
+  across inventory replacements, never across accounts. Reconcile before publishing
+  and after an outstanding claim finishes. Only direct CurrentDrop or websocket
+  readings start the 60-second wait for a missing claim event. A later correction,
+  real claim ID, sign-out or shutdown cancels it. Request fresh inventory, never
+  construct a claim ID from minutes. Estimates, siblings and repeatable reward
+  grants are not proof of completion. See `tests/test_drop_claim_correctness.py`.
 - Auto-claim defaults on. Resolve the campaign override first, then the game
   override, then the global setting. An explicit false overrides true. Key
   overrides by Twitch IDs and remove them when the user selects Inherit.
@@ -1474,7 +1481,11 @@ offsets, and translated UI behavior.
 - Inventory campaign names/dates appear once in the overview; equal campaign/drop
   headings are not repeated. The native disclosure button has an accessible campaign
   name and sits below the static linkage badge in card mode. Actions share the dates
-  row. Reserve equal overview geometry for linked/unlinked/no-action campaigns; never
+  row. With the unlinked mining override on, allow the same Add shortcut on unlinked
+  cards; do not change badges, filters, account-link actions or claim eligibility.
+  Stack Add above Link account, reserving the actual wrapped, translated label space
+  on other cards when both appear. Recheck eligibility if a campaign disappears.
+  Reserve equal overview geometry for linked/unlinked/no-action campaigns; never
   animate or imply clickability on the linkage status badge. Clicking non-interactive
   overview space toggles the card; links and buttons keep their own actions. Card mode
   deals cards round-robin into fixed column stacks (`inventoryColumnCount()` uses the
