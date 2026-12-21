@@ -311,6 +311,8 @@ lang/                # Translation JSON files (20 languages)
   768 pixels also group account controls and allow account text to wrap. Desktop
   account/renewal text may shorten with ellipsis, but its full translated text remains
   in the DOM and title.
+  A prior browser error must not override renewal status. Show a disconnected
+  viewer warning only during interactive sign-in, not over a server failure.
   Update both titles on state changes, including logout and renewal errors. Check all
   20 locales, dashboard logout controls, keyboard tab navigation and narrow viewports
   in a rendered browser. `test_header_frontend.py` and `test_browser_login_panel.py`

@@ -179,8 +179,8 @@ Set Docker’s `TZ` to match your home internet connection’s timezone; change
 included in the image. TDM prefers Firefox for sign-in and uses Chromium
 for renewal. Your everyday browser profile is separate.
 TDM renews the session automatically using a private verification browser, separate
-from the sign-in viewer.
-See [session renewal](docs/authentication.md).
+from the sign-in viewer. The dashboard shows [renewal status](docs/authentication.md)
+separately from sign-in errors.
 The saved proxy also applies to verification and renewal. See
 [proxy routing](docs/authentication.md#proxy-routing) for SOCKS5 support in v2.9.0.
 **Settings → Account & Maintenance → Log out of Twitch** clears this miner’s session

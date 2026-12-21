@@ -4,10 +4,13 @@ import ast
 import json
 from dataclasses import FrozenInstanceError
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
+import aiohttp
 import pytest
 
-from src.auth.imported_session import _TransientRequest
+from src.auth.imported_session import SessionTransport, _TransientRequest
 from src.auth.session_bundle import SessionError
 from src.auth.session_diagnostics import SessionDiagnostic
 
@@ -89,6 +92,22 @@ def test_annotation_preserves_transient_retry_subclass_and_redacts_unknown_conte
     assert error.diagnostic == SessionDiagnostic("REQUEST", "captured_validation", "connection",
                                                 upstream_status=503)
     assert "private" not in json.dumps(error.diagnostic.to_dict())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("failure", "reason"), [
+    (aiohttp.ClientConnectorDNSError(None, OSError("secret-host")), "dns"),
+    (aiohttp.ClientConnectorError(None, OSError("secret-host")), "connection"),
+    (TimeoutError("secret-host"), "timeout"),
+])
+async def test_identity_transport_failure_names_dns_and_stays_retryable(failure, reason):
+    """A miner without working DNS must not look like a general connection failure."""
+    transport = SessionTransport()
+    transport._http = SimpleNamespace(closed=False, request=MagicMock(side_effect=failure))
+    with pytest.raises(_TransientRequest) as error:
+        await transport.validate_token("test-token")
+    assert error.value.diagnostic == SessionDiagnostic("REQUEST", reason=reason, operation="identity")
+    assert "secret" not in json.dumps(error.value.diagnostic.to_dict())
 
 
 def test_allowlist_covers_statically_emitted_authentication_error_codes():
