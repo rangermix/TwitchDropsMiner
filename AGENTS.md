@@ -311,6 +311,8 @@ lang/                # Translation JSON files (20 languages)
   768 pixels also group account controls and allow account text to wrap. Desktop
   account/renewal text may shorten with ellipsis, but its full translated text remains
   in the DOM and title.
+  A prior browser error must not override renewal status. Show a disconnected
+  viewer warning only during interactive sign-in, not over a server failure.
   Update both titles on state changes, including logout and renewal errors. Check all
   20 locales, dashboard logout controls, keyboard tab navigation and narrow viewports
   in a rendered browser. `test_header_frontend.py` and `test_browser_login_panel.py`
@@ -421,7 +423,10 @@ lang/                # Translation JSON files (20 languages)
 - Language selection
 - Proxy support (including verification)
 - Logging and dump flags from command-line arguments
-- Persistence to JSON file (`settings.json`) in DATA_DIR
+- Persistence to JSON file (`settings.json`) in DATA_DIR. Read UTF-8 with or without a BOM.
+  Flush and fsync the temporary file before replacement. Missing files use defaults;
+  unreadable settings must not be overwritten, moved, or silently reset. Preserve
+  startup validation of mining hours, proxy and automatic-claim preferences.
 - `SettingsManager.update_settings()` validates every field before writing any: a
   `ValueError` leaves settings unchanged, prints no change lines, and skips save,
   broadcast and refresh. `InventoryFilterSettings.validate_update()` is shared with
