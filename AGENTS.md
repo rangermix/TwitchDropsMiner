@@ -421,7 +421,10 @@ lang/                # Translation JSON files (20 languages)
 - Language selection
 - Proxy support (including verification)
 - Logging and dump flags from command-line arguments
-- Persistence to JSON file (`settings.json`) in DATA_DIR
+- Persistence to JSON file (`settings.json`) in DATA_DIR. Read UTF-8 with or without a BOM.
+  Flush and fsync the temporary file before replacement. Missing files use defaults;
+  unreadable settings must not be overwritten, moved, or silently reset. Preserve
+  startup validation of mining hours, proxy and automatic-claim preferences.
 - `SettingsManager.update_settings()` validates every field before writing any: a
   `ValueError` leaves settings unchanged, prints no change lines, and skips save,
   broadcast and refresh. `InventoryFilterSettings.validate_update()` is shared with

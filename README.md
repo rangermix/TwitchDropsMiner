@@ -50,6 +50,7 @@ with Python, third-party hosting, and services operated for other users are not 
   Reconnecting to the same running miner keeps its latest pause state.
 
 Rejected settings requests and failed saves keep your previous settings.
+If startup stops, [repair unreadable settings](docs/troubleshooting.md#unreadable-settings) before restarting.
 TDM rechecks known drop windows between [inventory refreshes](docs/usage.md#connection-and-refresh-settings).
 New campaigns still need a refresh.
 
