@@ -12,6 +12,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from src.config import CALL, GQL_OPERATIONS, State
+from src.exceptions import RequestException
 from src.i18n import _
 from src.utils import task_wrapper
 
@@ -235,15 +236,19 @@ class MessageHandlerService:
 
             if watching_channel is not None:
                 for _attempt in range(8):
-                    context = await self._twitch.gql_request(
-                        GQL_OPERATIONS["CurrentDrop"].with_variables(
-                            {"channelID": str(watching_channel.id)}
+                    try:
+                        context = await asyncio.wait_for(
+                            self._twitch.gql_request(
+                                GQL_OPERATIONS["CurrentDrop"].with_variables(
+                                    {"channelID": str(watching_channel.id)}
+                                )
+                            ),
+                            timeout=5,
                         )
-                    )
-                    drop_data: JsonType | None = context["data"]["currentUser"][
-                        "dropCurrentSession"
-                    ]
-                    if drop_data is None or drop_data["dropID"] != drop.id:
+                        drop_data = context["data"]["currentUser"]["dropCurrentSession"]
+                    except (RequestException, TimeoutError, KeyError, TypeError):
+                        break
+                    if not isinstance(drop_data, dict) or drop_data.get("dropID") != drop.id:
                         break
                     await asyncio.sleep(2)
 
