@@ -350,8 +350,10 @@ lang/                # Translation JSON files (20 languages)
 - `tests/test_priority_fallback.py` and `tests/test_priority_fallback_frontend.py`
   cover both modes and their boundaries.
 - Games can also be added manually from the web settings search box. Exact and
-  unique partial matches resolve to available game names; ambiguous matches do not
-  add a game. Confirmations support keyboard focus and Escape. Select All preserves
+  unique fragment matches resolve to available game names. If the only match extends
+  a typed title after whitespace, a colon or a dash, offer both names rather than
+  silently selecting a sequel. Do not add ambiguous matches. Keep game labels as text.
+  Confirmations support keyboard focus and Escape. Select All preserves
   priority order and manual entries, and manual confirmation uses current settings.
 - The Main page Wanted Drops Queue offers a temporary, runtime-only order:
   `TemporaryGameOrder` (`src/services/game_order.py`) owned by `Twitch.game_order`,
@@ -1481,7 +1483,11 @@ offsets, and translated UI behavior.
 - Inventory campaign names/dates appear once in the overview; equal campaign/drop
   headings are not repeated. The native disclosure button has an accessible campaign
   name and sits below the static linkage badge in card mode. Actions share the dates
-  row. Reserve equal overview geometry for linked/unlinked/no-action campaigns; never
+  row. With the unlinked mining override on, allow the same Add shortcut on unlinked
+  cards; do not change badges, filters, account-link actions or claim eligibility.
+  Stack Add above Link account, reserving the actual wrapped, translated label space
+  on other cards when both appear. Recheck eligibility if a campaign disappears.
+  Reserve equal overview geometry for linked/unlinked/no-action campaigns; never
   animate or imply clickability on the linkage status badge. Clicking non-interactive
   overview space toggles the card; links and buttons keep their own actions. Card mode
   deals cards round-robin into fixed column stacks (`inventoryColumnCount()` uses the

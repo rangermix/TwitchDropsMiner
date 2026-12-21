@@ -46,9 +46,12 @@ reorder it, or enter a whole-number priority. **1** is highest. Numbers beyond t
 list's bounds move the game to the nearest end; blank or fractional values leave its
 position unchanged.
 
-Search for a game and press **Enter** or select **Add Game**. An exact name or unique
-partial match selects an available game. If several names match, use a more specific
-search. You can also confirm adding a manually entered name. Select **Reload Campaigns**
+Search for a game and press **Enter** or select **Add Game**. An exact name or a
+unique fragment selects the matching game. If the only match extends your title
+after a space, colon or dash, choose the typed name or the longer one. For example,
+you can add **Path of Exile** even if only **Path of Exile 2** is available.
+If several names match, use a more specific search. You can also confirm adding
+a manually entered name. Select **Reload Campaigns**
 beside **Add Game** after adding games to refresh the miner's selection.
 
 **Select All** keeps your existing priority order and manual entries, then adds missing
@@ -158,10 +161,12 @@ column stacks its own cards, so opening a card only moves the cards below it. On
 phone-width screens game and campaign names can use two lines.
 
 For linked games not already selected, **Add to mining list** appends the game at
-the end of your saved priority list. Existing priorities and manual entries keep their
-order. The button disappears after the settings save succeeds; a failed save shows an
-error and leaves the list unchanged. Linking and adding a game do not bypass reward
-eligibility or guarantee progress. Use **Settings → Games** to reorder or remove selected games.
+the end of your saved priority list. With **Allow mining campaigns reported as Not
+Linked** enabled, unlinked cards offer the same action while keeping their **Not Linked**
+badge, filter status, and **Link account** shortcut. Existing priorities and manual entries
+keep their order. The button disappears after the settings save succeeds; a failed save
+shows an error and leaves the list unchanged. Adding a game does not change its reported
+link status or guarantee progress. Use **Settings → Games** to reorder or remove selected games.
 
 Inventory's **Active**, **Upcoming**, and **Expired** filters include campaigns with
 any selected status. **Account link → All / Linked / Not Linked** narrows those

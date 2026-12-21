@@ -30,15 +30,21 @@ class Element {
   const matches=part=>part.startsWith('.')?(node.className||'').split(' ').includes(part.slice(1)):node.tag===part;
   while(node){if(parts.some(matches))return node;node=node.parentElement;}return null;}
 }
-const body=new Element('body');const grid=new Element('div');grid.id='inventory-grid';grid.classList={toggle(name,on){this[name]=on;},contains(name){return this[name]===true;}};grid.dataset={};grid.clientWidth=0;body.appendChild(grid);
+const body=new Element('body');body.classList={add(){},remove(){}};const grid=new Element('div');grid.id='inventory-grid';grid.classList={toggle(name,on){this[name]=on;},contains(name){return this[name]===true;}};grid.dataset={};grid.clientWidth=0;body.appendChild(grid);
 function getComputedStyle(){return {getPropertyValue:name=>name==='--inventory-card-min'?'350px':'',columnGap:'20px'};}
 for(const id of ['inventory-view-cards','inventory-view-list'])body.appendChild(Object.assign(new Element('button'),{id}));
-for(const id of ['dark-mode','language','connection-quality','minimum-refresh-interval','drop-name-blacklist']) {
+for(const id of ['dark-mode','language','connection-quality','minimum-refresh-interval','drop-name-blacklist',
+ 'priority-list-only','allow-unlinked-campaigns','prefer-followed-channels','prefer-small-streamers',
+ 'mining-hours-always','mining-hours-range','mining-hours-start','mining-hours-end',
+ 'notify-drop_claimed','notify-new_release','notify-campaign_ending','notify-mining_problems',
+ 'filter-active','filter-upcoming','filter-expired','filter-finished','filter-benefit-item',
+ 'filter-benefit-badge','filter-benefit-emote','filter-benefit-other','filter-link-status']) {
  const control=new Element('input');control.id=id;control.value=id==='connection-quality'?'1':id==='minimum-refresh-interval'?'30':'';
  if(id==='connection-quality')Object.assign(control,{min:'1',max:'6'});
  if(id==='minimum-refresh-interval')Object.assign(control,{min:'1',max:'1440'});
  body.appendChild(control);
 }
+body.appendChild(Object.assign(new Element('div'),{id:'allow-unlinked-error',hidden:true}));
 body.appendChild(Object.assign(new Element('input'),{id:'auto-claim-global',disabled:true,checked:true}));
 function walk(root){return [root,...root.children.flatMap(walk)];}
 const document={body,activeElement:body,createElement:tag=>new Element(tag),
@@ -60,6 +66,7 @@ function getInventoryFilters(){return {};}
 function campaignMatchesFilters(){return true;}
 function renderGamesToWatch(){} function renderChannels(){}
 function updateSettingsUI(settings){state.settings=reconcileGameWatchSettings(settings);renderInventory();}
+function renderWantedOrderInfo(){}
 function makeImageElement(src,alt,className){return makeElement('img',{src,alt,class:className});}
 function campaign(id='one',changes={}){return {id,name:'Quadra Paintjobs',game_name:'Cyberpunk 2077',
  game_box_art_url:'https://example.test/{width}x{height}.jpg',linked:true,active:true,
@@ -72,16 +79,24 @@ const content=id=>document.getElementById('inventory-rewards-'+id);
 """
 
 
-def run_inventory(body):
+def run_inventory(body, with_settings=False):
     source = APP_JS.read_text(encoding='utf-8')
-    functions = '\n'.join(extract_javascript_function(source, name) for name in (
+    names = (
         'makeElement', 'dropPercent', 'makeDropProgressBar', 'canAddInventoryGame', 'renderInventory', 'applyGameWatchEdit',
         'reconcileGameWatchSettings', 'queueSettingsWrite', 'parseDropNameBlacklist',
         'applyInventoryViewMode', 'setInventoryViewMode', 'inventoryColumnCount', 'reportSettingsError',
-        'displayedAutoClaim', 'updateAutoClaimControl', 'acceptAutoClaimSettings', 'makeClaimModeSelect'))
+        'displayedAutoClaim', 'updateAutoClaimControl', 'acceptAutoClaimSettings', 'makeClaimModeSelect')
+    if with_settings:
+        names += (
+            'reconcileNotificationEvents', 'renderNotificationEvents', 'reconcileMiningOptIns',
+            'updateSettingsUI', 'toggleMiningHoursRange')
+    functions = '\n'.join(extract_javascript_function(source, name) for name in names)
     functions += '\nasync ' + extract_javascript_function(source, 'addInventoryGame')
     functions += '\nasync ' + extract_javascript_function(source, 'saveSettings')
     functions += '\nasync ' + extract_javascript_function(source, 'saveAutoClaimSettings')
+    if with_settings:
+        functions += '\nasync ' + extract_javascript_function(source, 'saveBooleanSetting')
+        functions += '\n' + extract_javascript_function(source, 'onUnlinkedMiningChange')
     result = subprocess.run([NODE, '-'], input=HARNESS + '\n' + functions + '\n(async()=>{\nreconcileGameWatchSettings(state.settings);\n' + body
         + '\n})().catch(error=>{console.error(error);process.exit(1)});', text=True, capture_output=True)
     assert result.returncode == 0, result.stderr
@@ -203,6 +218,124 @@ assert.ok(grid.textContent.includes('<img onerror=bad()>'));
 assert.equal(walk(grid).filter(node=>node.tag==='img' && node.attrs.onerror).length,0);
 assert.ok(grid.textContent.includes('Item'));assert.ok(!grid.textContent.includes('DIRECT_ENTITLEMENT'));
 """)
+
+
+def test_unlinked_shortcut_handles_disappearing_campaign_and_reserves_localized_actions():
+    run_inventory(r"""
+state.settings.allow_unlinked_campaigns=true;
+state.campaigns={one:campaign('one',{linked:false}),two:campaign('two',{game_name:'First'})};
+renderInventory();
+const actions=document.querySelectorAll('.campaign-actions');
+assert.equal(actions[1].children.length,0);
+assert.equal(actions[1].getAttribute('data-add-label'),actions[0].children[0].textContent);
+assert.equal(actions[1].getAttribute('data-link-label'),actions[0].children[1].textContent);
+assert.equal(canAddInventoryGame(null),false);
+const button=buttons()[0];delete state.campaigns.one;
+await addInventoryGame('one',button);
+assert.equal(requests.length,0);
+""")
+    css = (ROOT / 'web/static/styles.css').read_text(encoding='utf-8')
+    assert ':has(.inventory-add-game + .link-account-btn)' in css
+    assert 'content: attr(data-add-label)' in css and 'content: attr(data-link-label)' in css
+
+
+def test_unlinked_shortcut_follows_override_and_saves_only_the_watch_list():
+    run_inventory(r"""
+state.settings.allow_unlinked_campaigns=true;
+state.campaigns={one:campaign('one',{linked:false}),two:campaign('two',{game_name:'Other game',linked:false}),
+ three:campaign('three',{linked:false,game_name:'FIRST'}),four:campaign('four',{linked:false,game_name:'  '}),
+ five:campaign('five',{linked:false,game_name:''})};
+renderInventory();
+assert.equal(buttons().length,2);
+assert.ok(buttons().every(control=>control.textContent==='Add to Games to Watch'));
+assert.equal(document.querySelectorAll('.campaign-badge').filter(node=>node.className==='campaign-badge not-linked').length,5);
+assert.equal(document.querySelectorAll('.link-account-btn').length,5);
+const button=buttons()[0];button.focus();let release;
+responder=()=>new Promise(resolve=>{release=resolve;});
+const pending=addInventoryGame('one',button);
+await new Promise(resolve=>setImmediate(resolve));
+assert.ok(buttons().every(control=>control.disabled));
+assert.equal(buttons()[0].textContent,'Adding');
+assert.equal(requests.length,1);assert.equal(requests[0].url,'/api/settings');
+assert.deepEqual(JSON.parse(requests[0].options.body),{games_to_watch:['First','Manual','Cyberpunk 2077']});
+release({ok:true,json:async()=>({success:true,settings:{games_to_watch:['First','Manual','Cyberpunk 2077']}})});
+await pending;
+assert.equal(buttons().length,1);assert.equal(buttons()[0].id,'inventory-add-two');
+assert.deepEqual(state.settings.games_to_watch,['First','Manual','Cyberpunk 2077']);
+assert.equal(state.settings.allow_unlinked_campaigns,true);
+assert.equal(document.activeElement,toggle('one'));assert.equal(toasts.length,0);
+""")
+
+
+def test_unlinked_shortcut_disappears_when_override_is_turned_off():
+    run_inventory(r"""
+const unlinked=campaign('one',{linked:false});
+state.settings.allow_unlinked_campaigns=true;state.campaigns={one:unlinked};
+renderInventory();assert.equal(buttons().length,1);
+updateSettingsUI({...state.settings,allow_unlinked_campaigns:false});
+assert.equal(buttons().length,0);
+assert.equal(document.querySelectorAll('.link-account-btn').length,1);
+await addInventoryGame('one',null);assert.equal(requests.length,0);
+""")
+
+
+def test_pending_shortcut_stays_off_unlinked_cards_without_override_or_a_name():
+    run_inventory(r"""
+state.campaigns={linked:campaign('linked'),unlinked:campaign('unlinked',{linked:false}),
+ nameless:campaign('nameless',{linked:true,game_name:null})};
+renderInventory();
+assert.deepEqual(buttons().map(control=>control.id),['inventory-add-linked']);
+let release;
+responder=()=>new Promise(resolve=>{release=resolve;});
+const pending=addInventoryGame('linked',buttons()[0]);
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(requests.length,1);
+assert.deepEqual(buttons().map(control=>control.id),['inventory-add-linked']);
+assert.equal(buttons()[0].textContent,'Adding');assert.equal(buttons()[0].disabled,true);
+assert.equal(document.getElementById('inventory-add-unlinked'),null);
+assert.equal(document.getElementById('inventory-add-nameless'),null);
+release({ok:true,json:async()=>({success:true,settings:{games_to_watch:['First','Manual','Cyberpunk 2077']}})});
+await pending;
+assert.equal(buttons().length,0);assert.equal(toasts.length,0);
+""")
+
+
+def test_override_toggle_shows_hides_unlinked_shortcut_and_failed_save_keeps_it_visible():
+    run_inventory(r"""
+const toggleInput=document.getElementById('allow-unlinked-campaigns');
+const toggleError=document.getElementById('allow-unlinked-error');
+state.translations.gui.settings={allow_unlinked_campaigns_save_error:'Override save failed'};
+state.settings.allow_unlinked_campaigns=false;state.settings.mining_opt_ins_revision=0;
+state.campaigns={one:campaign('one',{linked:false})};
+renderInventory();assert.equal(buttons().length,0);
+let release;
+responder=()=>new Promise(resolve=>{release=resolve;});
+toggleInput.checked=true;
+const enabling=onUnlinkedMiningChange();
+assert.equal(toggleInput.disabled,true);assert.equal(requests.length,1);
+assert.equal(requests[0].url,'/api/settings');
+assert.deepEqual(JSON.parse(requests[0].options.body),{allow_unlinked_campaigns:true});
+release({ok:true,json:async()=>({success:true,settings:{allow_unlinked_campaigns:true,
+ prefer_followed_channels:false,prefer_small_streamers:false,mining_opt_ins_revision:1}})});
+await enabling;
+assert.equal(toggleInput.disabled,false,'enable: disabled');assert.equal(toggleInput.checked,true,'enable: checked');
+assert.equal(buttons().length,1,'enable: buttons');assert.equal(toggleError.hidden,true,'enable: error hidden');
+responder=async()=>({ok:false,json:async()=>({success:false})});
+toggleInput.checked=false;
+await onUnlinkedMiningChange();
+assert.equal(toggleInput.disabled,false,'failure: disabled');assert.equal(toggleInput.checked,true,'failure: checked');
+assert.equal(toggleError.hidden,false,'failure: error shown');assert.equal(toggleError.textContent,'Override save failed','failure: error text');
+assert.equal(buttons().length,1,'failure: buttons');assert.equal(state.settings.allow_unlinked_campaigns,true,'failure: setting kept');
+responder=async()=>({ok:true,json:async()=>({success:true,settings:{allow_unlinked_campaigns:false,
+ prefer_followed_channels:false,prefer_small_streamers:false,mining_opt_ins_revision:2}})});
+toggleInput.checked=false;
+await onUnlinkedMiningChange();
+assert.equal(toggleInput.checked,false,'disable: checked');assert.equal(toggleError.hidden,true,'disable: error hidden');
+assert.equal(state.settings.allow_unlinked_campaigns,false,'disable: setting');
+assert.equal(buttons().length,0,'disable: buttons');
+assert.deepEqual(requests.map(request=>JSON.parse(request.options.body)),[
+ {allow_unlinked_campaigns:true},{allow_unlinked_campaigns:false},{allow_unlinked_campaigns:false}]);
+""", with_settings=True)
 
 
 def test_rows_expand_and_keep_state_and_focus_through_progress_renders():
@@ -426,6 +559,39 @@ def test_card_grid_keeps_columns_stable_and_titles_single_line():
     assert 'id="inventory-view-cards"' in html and 'id="inventory-view-list"' in html
 
 
+def test_campaign_actions_stack_add_above_link_account():
+    css = (ROOT / 'web/static/styles.css').read_text(encoding='utf-8')
+    actions_rule = css.split('.campaign-actions {', 1)[1].split('}', 1)[0]
+    assert 'display: flex' in actions_rule
+    assert 'flex-direction: column' in actions_rule
+    assert 'align-items: stretch' in actions_rule
+    assert 'gap: 6px' in actions_rule
+    run_inventory(r"""
+state.settings.allow_unlinked_campaigns=true;
+state.campaigns={one:campaign('one',{linked:false})};
+renderInventory();
+const actions=document.querySelectorAll('.campaign-actions')[0];
+assert.deepEqual(actions.children.map(node=>node.className),['inventory-add-game','link-account-btn']);
+""")
+
+
+def test_inventory_action_columns_are_bounded_and_labels_wrap():
+    css = (ROOT / 'web/static/styles.css').read_text(encoding='utf-8')
+    overview_rule = css.split('.campaign-overview {', 1)[1].split('}', 1)[0]
+    assert 'grid-template-columns: minmax(0, 1fr) 128px;' in overview_rule
+    assert 'max-content' not in overview_rule
+    action_item_rule = css.split('.campaign-actions > button, .campaign-actions > a {', 1)[1].split('}', 1)[0]
+    assert 'white-space: normal' in action_item_rule
+    assert 'overflow-wrap: anywhere' in action_item_rule
+    assert 'nowrap' not in action_item_rule
+    list_rule = css.split('.inventory-grid.list-view .campaign-overview {', 1)[1].split('}', 1)[0]
+    assert 'grid-template-columns: minmax(0, 1fr) auto 180px;' in list_rule
+    assert 'max-content' not in list_rule
+    compact = css.split('@media (max-width: 900px) {', 1)[1].split('\n}\n', 1)[0]
+    assert 'grid-template-columns: minmax(0, 1fr) 128px;' in compact
+    assert 'max-content' not in compact
+
+
 def test_view_button_before_settings_load_applies_without_saving_defaults():
     run_inventory(r"""
 state.settings={};setInventoryViewMode(true);await gameWatchWrites.tail;
@@ -437,6 +603,7 @@ def test_narrow_cards_keep_badge_top_right_and_allow_two_line_names():
     css = (ROOT / 'web/static/styles.css').read_text(encoding='utf-8')
     narrow = css.split('@media (max-width: 480px) {\n    /* Narrow cards', 1)[1].split('\n}\n', 1)[0]
     assert 'grid-template-columns: minmax(0, 1fr) 104px' in narrow
+    assert 'max-content' not in narrow
     assert 'grid-template-rows: minmax(84px, auto) minmax(96px, auto)' in narrow
     assert 'display: contents' not in narrow  # badge and arrow stay together top-right
     assert 'white-space: normal' in narrow.split('.campaign-badge {', 1)[1].split('}', 1)[0]
