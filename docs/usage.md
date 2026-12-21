@@ -158,10 +158,12 @@ column stacks its own cards, so opening a card only moves the cards below it. On
 phone-width screens game and campaign names can use two lines.
 
 For linked games not already selected, **Add to mining list** appends the game at
-the end of your saved priority list. Existing priorities and manual entries keep their
-order. The button disappears after the settings save succeeds; a failed save shows an
-error and leaves the list unchanged. Linking and adding a game do not bypass reward
-eligibility or guarantee progress. Use **Settings → Games** to reorder or remove selected games.
+the end of your saved priority list. With **Allow mining campaigns reported as Not
+Linked** enabled, unlinked cards offer the same action while keeping their **Not Linked**
+badge, filter status, and **Link account** shortcut. Existing priorities and manual entries
+keep their order. The button disappears after the settings save succeeds; a failed save
+shows an error and leaves the list unchanged. Adding a game does not change its reported
+link status or guarantee progress. Use **Settings → Games** to reorder or remove selected games.
 
 Inventory's **Active**, **Upcoming**, and **Expired** filters include campaigns with
 any selected status. **Account link → All / Linked / Not Linked** narrows those

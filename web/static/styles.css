@@ -842,9 +842,25 @@ header h1 {
     transform: rotate(45deg); transition: transform .15s;
 }
 .campaign-toggle[aria-expanded="true"] .campaign-chevron { transform: rotate(225deg); }
-.campaign-actions { grid-column: 2; grid-row: 2; display: flex; align-items: center; justify-content: flex-end; min-width: 0; }
+.campaign-actions { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 6px; min-width: 0; }
 .campaign-actions > button, .campaign-actions > a { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
 .campaign-actions .link-account-btn { width: auto; margin: 0; text-decoration: none; }
+/* In a mixed grid, missing actions reserve exactly the space of their translated
+   labels. No hidden links, fixed line counts or layout reads are needed. */
+.inventory-grid:has(.inventory-add-game + .link-account-btn) .campaign-actions:not(:has(> button))::before {
+    content: attr(data-add-label);
+}
+.inventory-grid:has(.inventory-add-game + .link-account-btn) .campaign-actions:not(:has(> a))::after {
+    content: attr(data-link-label);
+}
+.campaign-actions::before, .campaign-actions::after {
+    visibility: hidden;
+    overflow-wrap: anywhere;
+    padding: 9px 12px;
+    border: 1px solid transparent;
+    font-size: 13px;
+    line-height: 1.4;
+}
 .inventory-add-game {
     padding: 9px 12px; border: 1px solid var(--accent-color); border-radius: 5px;
     background: transparent; color: var(--accent-color); font: inherit; font-size: 13px;
@@ -895,7 +911,7 @@ header h1 {
 }
 @media (max-width: 480px) {
     /* Narrow cards keep the badge top-right with the arrow under it; names use two lines. */
-    /* Rows fit a two-line badge above the arrow and a four-line translated action, so heights stay equal. */
+    /* Rows grow for a two-line badge above the arrow and wrapped stacked actions. */
     .campaign-overview, .inventory-grid.list-view .campaign-overview {
         grid-template-columns: minmax(0, 1fr) 104px;
         grid-template-rows: minmax(84px, auto) minmax(96px, auto);
