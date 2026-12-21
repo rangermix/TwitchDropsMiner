@@ -224,7 +224,7 @@ async def test_claim_follow_up_survives_a_null_or_failed_current_drop(reply):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("during_fetch", ["none", "pick", "offline", "exit"])
+@pytest.mark.parametrize("during_fetch", ["none", "queued", "pick", "offline", "exit"])
 async def test_failed_refresh_keeps_selection_without_losing_other_events(tmp_path, monkeypatch, during_fetch):
     client, watched = _reloading_miner(tmp_path, monkeypatch, discovered=[], stream_status=[])
     client._state = State.INVENTORY_FETCH
@@ -233,6 +233,11 @@ async def test_failed_refresh_keeps_selection_without_losing_other_events(tmp_pa
     client.channels.update({2: other, 1: watched})
     client._channel_service.record_watch(watched, picked=True)
     client.should_switch = MagicMock(return_value=True)
+    client.gui.has_channel_selection.return_value = during_fetch == "queued"
+    if during_fetch == "queued":
+        client.gui.channels.get_selection.return_value = other
+        client._inventory_refresh_pending = True
+        client.change_state(State.CHANNEL_SWITCH)
 
     async def fail():
         if during_fetch == "exit":
@@ -255,7 +260,7 @@ async def test_failed_refresh_keeps_selection_without_losing_other_events(tmp_pa
 
     client._state_change.wait = wait
     await _run(client)
-    expected = other if during_fetch in ("offline", "pick") else watched
+    expected = other if during_fetch in ("offline", "pick", "queued") else watched
     assert client.watching_channel.get_with_default(None) is expected
     client.get_live_streams.assert_not_awaited()
     if during_fetch in ("none", "exit"):

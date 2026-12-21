@@ -648,8 +648,10 @@ class Twitch:
                         current = self.watching_channel.get_with_default(None)
                         if self._inventory_loaded and current is not None and self.can_keep_watching(current):
                             self.change_state(State.CHANNEL_SWITCH)
-                            self._show_watching_status(current)
-                            self._state_change.clear()
+                            # The refresh may also have overtaken a queued dashboard pick.
+                            if not self.gui.has_channel_selection():
+                                self._show_watching_status(current)
+                                self._state_change.clear()
                         else:
                             self.change_state(State.GAMES_UPDATE if self._inventory_loaded else State.IDLE)
                 else:
