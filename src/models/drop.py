@@ -49,11 +49,14 @@ class DropClaimLedger:
         self.confirmed: set[ClaimKey] = set()
         self.in_flight: set[ClaimKey] = set()
         self.waiting: dict[ClaimKey, asyncio.TimerHandle] = {}
+        self.completed_at: dict[ClaimKey, float] = {}
+        self.uncertain_at: dict[ClaimKey, float] = {}
 
     def wait_for_event(self, twitch: Twitch, key: ClaimKey) -> None:
         """Re-read Twitch state once after the event grace period; never guess a claim ID."""
-        if key in self.waiting:
+        if key in self.completed_at:
             return
+        self.completed_at[key] = monotonic()
 
         def refresh() -> None:
             self.waiting.pop(key, None)
@@ -67,6 +70,7 @@ class DropClaimLedger:
         self.waiting[key] = asyncio.get_running_loop().call_later(CLAIM_EVENT_GRACE, refresh)
 
     def cancel_wait(self, key: ClaimKey) -> None:
+        self.completed_at.pop(key, None)
         if (timer := self.waiting.pop(key, None)) is not None:
             timer.cancel()
 
@@ -74,6 +78,8 @@ class DropClaimLedger:
         for timer in self.waiting.values():
             timer.cancel()
         self.waiting.clear()
+        self.completed_at.clear()
+        self.uncertain_at.clear()
         self.in_flight.clear()
         self.confirmed.clear()
 
@@ -262,7 +268,7 @@ class BaseDrop:
         if not self.auto_claim_enabled or self.is_claimed:
             return self.is_claimed
         if ledger is not None:
-            if key in ledger.in_flight:
+            if key in ledger.in_flight or key in ledger.uncertain_at:
                 return False
             ledger.in_flight.add(key)
         try:
@@ -272,7 +278,10 @@ class BaseDrop:
         except SessionError as exc:
             if exc.code not in ("REQUEST", "RESPONSE"):
                 raise
-            # No confirmation: do not mark, announce or replay a possibly sent mutation.
+            # Only a new inventory request can reconcile an ambiguous write. A queued
+            # policy update, duplicate websocket event or already-running read cannot.
+            if ledger is not None:
+                ledger.uncertain_at[key] = monotonic()
             result = False
         finally:
             if ledger is not None:
@@ -420,26 +429,44 @@ class TimedDrop(BaseDrop):
         """Return whether this drop can be earned by watching a stream."""
         return self.required_minutes > 0
 
-    def reconcile_claim(self) -> None:
+    def reconcile_claim(self, fetch_started_at: float | None = None) -> None:
         """Reconcile after the last inventory-fetch await, before publishing this model."""
-        if self._ledger is None:
+        ledger, key = self._ledger, self._claim_key
+        if ledger is None:
             return
-        if self._claim_key in self._ledger.confirmed:
+        uncertain = ledger.uncertain_at.get(key)
+        if (
+            uncertain is not None and fetch_started_at is not None and fetch_started_at > uncertain
+            and (self.is_claimed or self.claim_id is not None)
+        ):
+            del ledger.uncertain_at[key]
+            if self.is_claimed:
+                ledger.confirmed.add(key)
+        if key in ledger.confirmed:
             self.is_claimed = True
             self.real_current_minutes = self.required_minutes
             self.extra_current_minutes = 0
             self.campaign.progress_revision += 1
+        observed = ledger.completed_at.get(key)
+        if observed is not None and not self.is_claimed:
+            # A replacement can carry the claim ID but still have stale minutes.
+            if (
+                key not in ledger.waiting and fetch_started_at is not None
+                and fetch_started_at > observed and self.real_current_minutes < self.required_minutes
+                and self.claim_id is None
+            ):
+                ledger.cancel_wait(key)
+            else:
+                self._claim_completion_observed = True
+                self.real_current_minutes = self.required_minutes
+                self.extra_current_minutes = 0
         if self.is_claimed or self.claim_id is not None:
-            self._ledger.cancel_wait(self._claim_key)
-        elif self.completion_reported:
-            self._claim_completion_observed = True
-            self.real_current_minutes = self.required_minutes
-            self.extra_current_minutes = 0
+            ledger.cancel_wait(key)
 
     @property
     def completion_reported(self) -> bool:
         return (
-            self._ledger is not None and self._claim_key in self._ledger.waiting
+            self._ledger is not None and self._claim_key in self._ledger.completed_at
             and self.claim_id is None and not self.is_claimed
         )
 

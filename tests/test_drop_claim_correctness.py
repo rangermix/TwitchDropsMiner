@@ -260,6 +260,58 @@ async def test_transport_failure_never_confirms_or_replays_or_masks_login_errors
             await drop.claim()
     else:
         assert not await drop.claim()
+        assert not await drop.claim()
+        stale = _campaign(twitch, _drop("drop", minutes=60, instance="claim-1")).timed_drops["drop"]
+        stale.reconcile_claim(0.0)
+        assert not await stale.claim()
     assert not drop.is_claimed and not twitch.drop_claims.in_flight and not twitch.drop_claims.confirmed
     twitch.gql_request.assert_awaited_once()
     twitch.drop_history.record.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_new_authoritative_read_reconciles_an_ambiguous_write():
+    twitch = _twitch()
+    drop = _campaign(twitch, _drop("drop", minutes=60, instance="claim-1")).timed_drops["drop"]
+    twitch.gql_request.side_effect = SessionError("REQUEST")
+    with patch("src.models.drop.monotonic", return_value=10.0):
+        assert not await drop.claim()
+    payload = _drop("drop", minutes=60, instance="claim-1")
+    payload["self"]["isClaimed"] = True
+    replacement = _campaign(twitch, payload).timed_drops["drop"]
+    replacement.reconcile_claim(11.0)
+    assert not twitch.drop_claims.uncertain_at
+    assert await replacement.claim()
+    twitch.gql_request.assert_awaited_once()
+    twitch.print.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_completion_stays_correctable_after_refresh_failure_on_unlinked_drop():
+    twitch = _twitch()
+    twitch.settings.allow_unlinked_campaigns = True
+    drop = _campaign(twitch, _drop("drop", minutes=59), linked=False).timed_drops["drop"]
+    twitch._drops, twitch.watching_channel = {"drop": drop}, AwaitableValue()
+    with patch("src.models.drop.asyncio.get_running_loop") as loop:
+        drop.report_twitch_minutes(60)
+    loop.return_value.call_later.call_args.args[1]()
+    twitch.request_inventory_refresh.assert_called_once()
+    assert drop.awaiting_account_link
+    await MessageHandlerService(twitch).process_drops(1, {"type": "drop-progress", "data": {
+        "drop_id": "drop", "current_progress_min": 58, "required_progress_min": 60,
+    }})
+    assert not drop.awaiting_account_link and drop.current_minutes == 58 and drop.can_earn()
+
+
+@pytest.mark.asyncio
+async def test_stale_minutes_with_new_real_claim_id_preserve_manual_completion():
+    twitch = _twitch()
+    twitch.settings.auto_claim = AutoClaimPolicy.merge({"enabled": False})
+    drop = _campaign(twitch, _drop("drop", minutes=59)).timed_drops["drop"]
+    drop.report_twitch_minutes(60)
+    replacement = _campaign(twitch, _drop("drop", minutes=59, instance="real-id")).timed_drops["drop"]
+    replacement.reconcile_claim(0.0)
+    assert replacement.current_minutes == 60 and replacement.claim_held
+    assert not replacement.can_earn() and not await replacement.claim()
+    assert not twitch.drop_claims.waiting
+    twitch.gql_request.assert_not_awaited()
