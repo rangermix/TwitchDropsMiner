@@ -58,6 +58,23 @@ def test_settings_io_error_does_not_reset_preferences(tmp_path):
         Settings()
 
 
+def test_unknown_file_status_does_not_select_defaults(tmp_path):
+    path = tmp_path / "settings.json"
+    with patch.object(type(path), "lstat", side_effect=PermissionError), pytest.raises(PermissionError):
+        json_load(path, {})
+
+
+def test_dangling_link_does_not_select_defaults(tmp_path):
+    path = tmp_path / "settings.json"
+    try:
+        path.symlink_to(tmp_path / "missing.json")
+    except OSError:
+        pytest.skip("OS does not allow symlink creation")
+    with pytest.raises(FileNotFoundError):
+        json_load(path, {})
+    assert path.is_symlink()
+
+
 def test_fsync_failure_preserves_previous_settings(tmp_path):
     path = tmp_path / "settings.json"
     path.write_text("{}", encoding="utf-8")
