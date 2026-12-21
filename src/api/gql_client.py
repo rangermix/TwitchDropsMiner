@@ -204,8 +204,11 @@ class GQLClient:
                                 "context deadline exceeded",
                             ):
                                 if inventory_read:
-                                    # The inventory maintenance task owns the next attempt.
-                                    raise GQLException("Inventory service unavailable")
+                                    # Recover brief timeouts in place; return longer outages
+                                    # to the maintenance timer instead of blocking selection.
+                                    if not retries_left:
+                                        raise GQLException("Inventory service unavailable")
+                                    retries_left -= 1
                                 force_retry = True
                                 break
                     else:

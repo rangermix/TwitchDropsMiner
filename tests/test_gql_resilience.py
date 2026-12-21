@@ -281,7 +281,6 @@ async def test_shutdown_and_auth_failures_are_not_retried(failure):
 @pytest.mark.parametrize("reply", [
     {"extensions": None, "errors": [{"message": "server error"}]},
     {"errors": [{"message": "502: Bad Gateway"}]},
-    {"errors": [{"message": "service unavailable"}]},
     {"errors": [None]}, {"errors": None}, None,
 ])
 async def test_bad_inventory_response_returns_control_to_maintenance(reply):
@@ -321,3 +320,15 @@ async def test_outage_at_campaign_boundary_keeps_other_channels(tmp_path, monkey
     client.bulk_check_online.assert_awaited_once_with({acl})
     assert set(client.channels) == {watched.id, acl.id}
     assert client.watching_channel.get_with_default(None) is watched
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("message", ["service timeout", "service unavailable", "context deadline exceeded"])
+async def test_inventory_timeouts_retry_briefly_then_return_to_maintenance(message):
+    error = {"errors": [{"message": message}]}
+    client, browser = _gql([error, OK, error, error, error, error])
+    with patch("src.api.gql_client.asyncio.sleep", AsyncMock()):
+        assert await client.request(GQL_OPERATIONS["Inventory"]) == OK
+        with pytest.raises(GQLException):
+            await client.request(GQL_OPERATIONS["Inventory"])
+    assert browser.gql.await_count == 6
