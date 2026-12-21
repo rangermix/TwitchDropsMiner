@@ -26,7 +26,8 @@ with Python, third-party hosting, and services operated for other users are not 
   this order among campaigns the channel can earn. In v2.5.0, queue rows also show
   reward artwork and live drop progress.
   Starting in v2.6.0, the queue's information button explains which ordering rules apply.
-- Track campaigns and rewards, and ignore drops you do not want.
+- Track campaigns and rewards, and ignore drops you do not want. If Twitch cannot
+  refresh the inventory, TDM keeps the last complete list and retries automatically.
 - In images with this feature, keep the default automatic claiming or
   [choose when to claim drops yourself](docs/usage.md#choose-when-to-claim-drops).
 - Starting in v2.7.0, track [watch-based Open Reward Campaigns](docs/troubleshooting.md#no-campaigns-or-no-progress)

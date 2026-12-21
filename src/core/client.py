@@ -32,6 +32,7 @@ from src.diagnostics import Diagnostics
 from src.drop_history import DropHistory
 from src.exceptions import (
     ExitRequest,
+    GQLException,
     RequestException,
 )
 from src.i18n import _
@@ -636,13 +637,31 @@ class Twitch:
                     self._inventory_service.clear_cached_state()
                 # ensure the websocket is running
                 await self.websocket.start()
-                await self.fetch_inventory()
-                self._inventory_loaded = True
-                self.gui.set_games({campaign.game for campaign in self.inventory})
-                # Broadcast unwanted items (based on settings)
-                self.gui.broadcast_wanted_items()
-                # Save state on every inventory fetch
-                self.change_state(State.GAMES_UPDATE)
+                try:
+                    await self.fetch_inventory()
+                except GQLException:
+                    # The maintenance task retries shortly; keep any inventory we already have.
+                    logger.warning("Inventory fetch failed; retrying in a few minutes")
+                    # A failed refresh must not rerank a user's healthy channel.
+                    # Leave selections, offline events and shutdown queued during the read alone.
+                    if self._state is State.INVENTORY_FETCH:
+                        current = self.watching_channel.get_with_default(None)
+                        # Do not immediately issue claims or start discovery against the same
+                        # failing service. An offline channel can fail over to a tracked one.
+                        self.change_state(State.CHANNEL_SWITCH if self._inventory_loaded else State.IDLE)
+                        if (
+                            self._inventory_loaded and current is not None
+                            and self.can_keep_watching(current) and not self.gui.has_channel_selection()
+                        ):
+                            self._show_watching_status(current)
+                            self._state_change.clear()
+                else:
+                    self._inventory_loaded = True
+                    self.gui.set_games({campaign.game for campaign in self.inventory})
+                    # Broadcast unwanted items (based on settings)
+                    self.gui.broadcast_wanted_items()
+                    # Save state on every inventory fetch
+                    self.change_state(State.GAMES_UPDATE)
             elif self._state is State.GAMES_UPDATE:
                 refresh_policy_ui = self._games_update_pending
                 self._games_update_pending = False
@@ -777,7 +796,12 @@ class Twitch:
                 # remove all ACL channels that already exist from the other set
                 acl_channels.difference_update(new_channels)
                 # use the other set to set them online if possible
-                await self.bulk_check_online(acl_channels)
+                try:
+                    await self.bulk_check_online(acl_channels)
+                except (RequestException, aiohttp.ClientError, TimeoutError):
+                    # A scheduled campaign boundary can coincide with an inventory outage.
+                    # Keep tracking these channels for later stream updates.
+                    logger.warning("Campaign channel status is temporarily unavailable")
                 # finally, add them as new channels
                 new_channels.update(acl_channels)
                 for game in no_acl:
@@ -945,13 +969,7 @@ class Twitch:
                     self._state_change.clear()
                 elif watching_channel is not None and self.can_keep_watching(watching_channel):
                     # Continue watching current channel
-                    if self.is_manual_mode() and self._manual_target_game:
-                        status_text = f"🎯 Manual Mode: Watching {watching_channel.name} for {self._manual_target_game.name}"
-                    else:
-                        status_text = _.t["status"]["watching"].format(
-                            channel=watching_channel.name
-                        )
-                    self.gui.status.update(status_text)
+                    self._show_watching_status(watching_channel)
                     self._state_change.clear()
                 else:
                     # No channels available to watch
@@ -967,6 +985,13 @@ class Twitch:
             self._activate_pending_inventory_refresh()
             self._activate_pending_games_update()
             await self._state_change.wait()
+
+    def _show_watching_status(self, channel: Channel) -> None:
+        if self.is_manual_mode() and self._manual_target_game:
+            status_text = f"🎯 Manual Mode: Watching {channel.name} for {self._manual_target_game.name}"
+        else:
+            status_text = _.t["status"]["watching"].format(channel=channel.name)
+        self.gui.status.update(status_text)
 
     def can_watch(self, channel: Channel) -> bool:
         """Delegate to WatchService."""
