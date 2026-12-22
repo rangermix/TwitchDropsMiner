@@ -43,9 +43,18 @@ fail campaign integrity validation even after a successful browser login. Updati
 a build containing this correction can recover an existing renewable session without
 another sign-in; TDM still verifies the account and campaign access before accepting it.
 
+If sign-in reports `SDK_ISSUANCE` with reason `sdk_script`, the server browser
+could not load a required Twitch script. Check connectivity and filtering for
+`k.twitchcdn.net` from the container. This message alone does not identify the cause.
+A `REQUEST` error with reason `dns` means name resolution failed; check the
+container's DNS settings.
+
+The signed-in dashboard shows renewal status separately from earlier sign-in
+attempts. An old browser failure is not evidence that renewal failed.
+
 ## Docker and timezone
 
-Use the `rangermix/twitch-drops-miner:2.9.0` image or build a [Docker image from source](installation.md#build-a-source-checkout).
+Use the `rangermix/twitch-drops-miner:2.9.1` image or build a [Docker image from source](installation.md#build-a-source-checkout).
 Both include Firefox, Chromium, Xvfb, a window manager and noVNC. A home server or
 NAS can run either image without a display.
 Only the dashboard port is published. VNC and login-browser control remain on container
@@ -66,17 +75,17 @@ not guarantee successful sign-in.
 
 Download the helper matching your **miner version** from the sign-in screen or its
 [GitHub release](https://github.com/rangermix/TwitchDropsMiner/releases). The
-[v2.9.0 release](https://github.com/rangermix/TwitchDropsMiner/releases/tag/v2.9.0)
+[v2.9.1 release](https://github.com/rangermix/TwitchDropsMiner/releases/tag/v2.9.1)
 includes the archives below.
 Choose the platform of the computer where you will run the helper, which may differ
 from your miner server:
 
-| Computer | v2.9.0 archive |
+| Computer | v2.9.1 archive |
 | --- | --- |
-| Windows x64 | `tdm-login-helper-2.9.0-windows-x64.tar.gz` |
-| Linux x64 | `tdm-login-helper-2.9.0-linux-x64.tar.gz` |
-| macOS Apple silicon (arm64) | `tdm-login-helper-2.9.0-macos-arm64.tar.gz` |
-| macOS Intel (x64) | `tdm-login-helper-2.9.0-macos-x64.tar.gz` |
+| Windows x64 | `tdm-login-helper-2.9.1-windows-x64.tar.gz` |
+| Linux x64 | `tdm-login-helper-2.9.1-linux-x64.tar.gz` |
+| macOS Apple silicon (arm64) | `tdm-login-helper-2.9.1-macos-arm64.tar.gz` |
+| macOS Intel (x64) | `tdm-login-helper-2.9.1-macos-x64.tar.gz` |
 
 Extract the archive to a folder before running it. Install a native Chrome, Chromium,
 or Firefox 143+ browser on that computer; the helper does not include a browser.

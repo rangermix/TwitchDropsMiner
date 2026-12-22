@@ -59,7 +59,7 @@ function reportSettingsError(element, message) {
     }
 }
 
-function showConfirmModal(message, onConfirm) {
+function showConfirmModal(message, onConfirm, choice = null) {
     if (document.querySelector('.modal-overlay')) return;
     const previousFocus = document.activeElement;
     const overlay = document.createElement('div');
@@ -81,9 +81,17 @@ function showConfirmModal(message, onConfirm) {
     cancelBtn.textContent = t.gui?.settings?.cancel_btn || 'Cancel';
     const confirmBtn = document.createElement('button');
     confirmBtn.className = 'primary-btn';
-    confirmBtn.textContent = t.gui?.settings?.confirm_btn || 'Confirm';
-    btnContainer.appendChild(cancelBtn);
-    btnContainer.appendChild(confirmBtn);
+    confirmBtn.textContent = choice?.typed || t.gui?.settings?.confirm_btn || 'Confirm';
+    const buttons = [cancelBtn, confirmBtn];
+    if (choice) {
+        modal.className += ' game-choice';
+        const matchBtn = document.createElement('button');
+        matchBtn.className = confirmBtn.className = 'small-btn';
+        matchBtn.textContent = choice.match;
+        matchBtn.onclick = () => close(choice.onMatch);
+        buttons.push(matchBtn);
+    }
+    buttons.forEach(button => btnContainer.appendChild(button));
     modal.appendChild(text);
     modal.appendChild(btnContainer);
     overlay.appendChild(modal);
@@ -94,22 +102,24 @@ function showConfirmModal(message, onConfirm) {
         modal.style.transform = 'scale(1)';
     });
     let closed = false;
-    const close = (confirmed = false) => {
+    const close = (action = null) => {
         if (closed) return;
         closed = true;
         overlay.remove();
         if (previousFocus?.isConnected) previousFocus.focus();
-        if (confirmed) onConfirm();
+        if (action) action();
     };
     cancelBtn.onclick = () => close();
-    confirmBtn.onclick = () => close(true);
+    confirmBtn.onclick = () => close(onConfirm);
     overlay.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
             event.preventDefault();
             close();
         } else if (event.key === 'Tab') {
             event.preventDefault();
-            (document.activeElement === cancelBtn ? confirmBtn : cancelBtn).focus();
+            const current = buttons.indexOf(document.activeElement);
+            const step = event.shiftKey ? -1 : 1;
+            buttons[(current + step + buttons.length) % buttons.length].focus();
         }
     });
 }
@@ -1285,7 +1295,8 @@ function makeClaimModeSelect(campaign, scope, policy) {
 }
 
 function canAddInventoryGame(campaign) {
-    return campaign?.linked === true && typeof campaign.game_name === 'string'
+    const linkAllowsMining = campaign?.linked === true || state.settings.allow_unlinked_campaigns === true;
+    return linkAllowsMining && typeof campaign?.game_name === 'string'
         && campaign.game_name.trim().length > 0
         && Array.isArray(state.settings.games_to_watch)
         && !state.settings.games_to_watch.some(
@@ -1488,11 +1499,18 @@ function renderInventory() {
         controls.appendChild(linkStatusBadge);
         controls.appendChild(toggle);
         overview.appendChild(controls);
-        const actions = makeElement('div', { class: 'campaign-actions' });
-        if (canAddInventoryGame(campaign) || (campaign.linked === true && campaign.game_name === inventoryWatchPendingGame)) {
+        const addLabel = t.gui?.inventory?.add_game || 'Add to mining list';
+        const linkLabel = t.gui?.inventory?.link_account || 'Link account';
+        const actions = makeElement('div', {
+            class: 'campaign-actions', 'data-add-label': addLabel, 'data-link-label': linkLabel,
+        });
+        const pendingAddition = inventoryWatchPendingGame !== null
+            && (campaign.linked === true || state.settings.allow_unlinked_campaigns === true)
+            && campaign.game_name === inventoryWatchPendingGame;
+        if (canAddInventoryGame(campaign) || pendingAddition) {
             const add = makeElement('button', { type: 'button', class: 'inventory-add-game' },
-                campaign.game_name === inventoryWatchPendingGame ? (t.gui?.inventory?.adding_game || 'Adding…')
-                    : (t.gui?.inventory?.add_game || 'Add to mining list'));
+                pendingAddition ? (t.gui?.inventory?.adding_game || 'Adding…')
+                    : addLabel);
             add.disabled = inventoryWatchSavePending;
             add.id = `inventory-add-${encodeURIComponent(campaign.id)}`;
             add.addEventListener('click', () => addInventoryGame(campaign.id, add));
@@ -1500,7 +1518,7 @@ function renderInventory() {
         }
         if (!campaign.linked && campaign.link_url) {
             const link = makeElement('a', { id: `inventory-link-${encodeURIComponent(campaign.id)}`, href: campaign.link_url, target: '_blank', rel: 'noopener noreferrer', class: 'link-account-btn' },
-                t.gui?.inventory?.link_account || 'Link account');
+                linkLabel);
             actions.appendChild(link);
         }
         overview.appendChild(actions);
@@ -2187,20 +2205,23 @@ function addGameFromSearch() {
 
     let gameToAdd = searchInput.value.trim();
     let isManualAdd = true;
-    
-    // Find matching games from availableGames
+    let longerTitle = null;
     const matches = Array.from(availableGames).filter(g => g.toLowerCase().includes(searchLower));
-    
-    // 1. Check for exact case-insensitive match
     const exactMatch = matches.find(g => g.toLowerCase() === searchLower);
-    
+
     if (exactMatch) {
         gameToAdd = exactMatch;
         isManualAdd = false;
     } else if (matches.length === 1) {
-        // 2. Check for a single partial match
-        gameToAdd = matches[0];
-        isManualAdd = false;
+        // A whole title may also start a sequel or edition name. Never silently
+        // substitute that longer title; ordinary fragments still resolve directly.
+        const name = matches[0].toLowerCase();
+        if (name.startsWith(searchLower) && /^[\s:–—-]/u.test(name.slice(searchLower.length))) {
+            longerTitle = matches[0];
+        } else {
+            gameToAdd = matches[0];
+            isManualAdd = false;
+        }
     } else if (matches.length > 1) {
         // Multiple matches found and no exact match. Don't add to avoid ambiguity.
         const t = state.translations;
@@ -2238,8 +2259,13 @@ function addGameFromSearch() {
     if (isManualAdd) {
         const t = state.translations;
         let msg = t.gui?.settings?.manual_game_warning || '\"{game}\" is not in the available campaign list. Add it to mining list anyway?';
-        msg = msg.replace('{game}', gameToAdd);
-        showConfirmModal(msg, () => finishAdding(gameToAdd));
+        msg = msg.replace('{game}', () => gameToAdd);
+        const offerMatch = longerTitle && !games.some(game => game.toLowerCase() === longerTitle.toLowerCase());
+        showConfirmModal(msg, () => finishAdding(gameToAdd), offerMatch ? {
+            typed: gameToAdd,
+            match: longerTitle,
+            onMatch: () => finishAdding(longerTitle),
+        } : null);
     } else {
         finishAdding(gameToAdd);
     }

@@ -38,15 +38,14 @@ class MaintenanceService:
         self._twitch = twitch
 
     @task_wrapper(critical=True)
-    async def run_maintenance_task(self) -> None:
+    async def run_maintenance_task(self, retry_after: timedelta | None = None) -> None:
         """
         Queue game updates at known boundaries without moving the inventory deadline.
         Fetching inventory replaces the triggers and restarts this task.
         """
         now = datetime.now(UTC)
-        next_period = now + timedelta(
-            minutes=self._twitch.settings.minimum_refresh_interval_minutes
-        )
+        interval = retry_after or timedelta(minutes=self._twitch.settings.minimum_refresh_interval_minutes)
+        next_period = now + interval
 
         triggers = self._twitch._mnt_triggers
         while True:

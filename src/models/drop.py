@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from datetime import UTC, datetime, timedelta
@@ -8,6 +9,7 @@ from typing import TYPE_CHECKING, cast
 
 from dateutil.parser import isoparse
 
+from src.auth.session_bundle import SessionError
 from src.config.constants import MAX_EXTRA_MINUTES, UNCREDITED_RETRY
 from src.config.operations import GQL_OPERATIONS
 from src.config.settings import AutoClaimPolicy
@@ -34,6 +36,52 @@ DIMS_PATTERN = re.compile(r"-\d+x\d+(?=\.(?:jpg|png|gif)$)", re.I)
 def remove_dimensions(url: str) -> str:
     """Remove dimension suffix from Twitch image URLs (e.g., -285x380.jpg)."""
     return DIMS_PATTERN.sub("", url)
+
+
+CLAIM_EVENT_GRACE = 60
+ClaimKey = tuple[str, str]
+
+
+class DropClaimLedger:
+    """Account-local state for one-time drops, independent of inventory replacement."""
+
+    def __init__(self) -> None:
+        self.confirmed: set[ClaimKey] = set()
+        self.in_flight: set[ClaimKey] = set()
+        self.waiting: dict[ClaimKey, asyncio.TimerHandle] = {}
+        self.completed_at: dict[ClaimKey, float] = {}
+        self.uncertain_at: dict[ClaimKey, float] = {}
+
+    def wait_for_event(self, twitch: Twitch, key: ClaimKey) -> None:
+        """Re-read Twitch state once after the event grace period; never guess a claim ID."""
+        if key in self.completed_at:
+            return
+        self.completed_at[key] = monotonic()
+
+        def refresh() -> None:
+            self.waiting.pop(key, None)
+            current = twitch._drops.get(key[1])
+            if (
+                current is not None and current.campaign.id == key[0]
+                and not current.is_claimed and current.claim_id is None
+            ):
+                twitch.request_inventory_refresh()
+
+        self.waiting[key] = asyncio.get_running_loop().call_later(CLAIM_EVENT_GRACE, refresh)
+
+    def cancel_wait(self, key: ClaimKey) -> None:
+        self.completed_at.pop(key, None)
+        if (timer := self.waiting.pop(key, None)) is not None:
+            timer.cancel()
+
+    def clear(self) -> None:
+        for timer in self.waiting.values():
+            timer.cancel()
+        self.waiting.clear()
+        self.completed_at.clear()
+        self.uncertain_at.clear()
+        self.in_flight.clear()
+        self.confirmed.clear()
 
 
 class BaseDrop:
@@ -73,6 +121,12 @@ class BaseDrop:
         ):
             self.is_claimed = True
         self.precondition_drops: list[str] = [d["id"] for d in (data["preconditionDrops"] or [])]
+        self._claim_key = (self.campaign.id, self.id)
+        ledger = getattr(self._twitch, "drop_claims", None)
+        # Daily sitewide reward grants reuse IDs and have their own ledger.
+        self._ledger = ledger if not self.quiet_claim and isinstance(ledger, DropClaimLedger) else None
+        if self._ledger is not None and self._claim_key in self._ledger.confirmed:
+            self.is_claimed = True
 
     def __repr__(self) -> str:
         if self.is_claimed:
@@ -180,6 +234,8 @@ class BaseDrop:
     def update_claim(self, claim_id: str) -> None:
         """Update the claim ID for this drop."""
         self.claim_id = claim_id
+        if self._ledger is not None:
+            self._ledger.cancel_wait(self._claim_key)
 
     async def generate_claim(self) -> None:
         # claim IDs now appear to be constructed from other IDs we have access to
@@ -205,14 +261,40 @@ class BaseDrop:
     single_attempt_claim: bool = False
 
     async def claim(self) -> bool:
-        if not self.auto_claim_enabled:
+        ledger, key = self._ledger, self._claim_key
+        if ledger is not None and key in ledger.confirmed:
+            self.is_claimed = True
+            return True
+        if not self.auto_claim_enabled or self.is_claimed:
             return self.is_claimed
+        if ledger is not None:
+            if key in ledger.in_flight or key in ledger.uncertain_at:
+                return False
+            ledger.in_flight.add(key)
         try:
             result = await self._claim()
         except RequestInvalid:
             return self.is_claimed
+        except SessionError as exc:
+            if exc.code not in ("REQUEST", "RESPONSE"):
+                raise
+            # Only a new inventory request can reconcile an ambiguous write. A queued
+            # policy update, duplicate websocket event or already-running read cannot.
+            if ledger is not None:
+                ledger.uncertain_at[key] = monotonic()
+            result = False
+        finally:
+            if ledger is not None:
+                ledger.in_flight.discard(key)
         if result and not self.is_claimed:
             self.is_claimed = True
+            if ledger is not None:
+                ledger.confirmed.add(key)
+                ledger.cancel_wait(key)
+                # A reload may have installed another object while the request was pending.
+                current = self._twitch._drops.get(self.id)
+                if current is not None and current is not self and current._claim_key == key:
+                    current.reconcile_claim()
             self.campaign.progress_revision += 1
             # A mixed campaign can still earn unwanted rewards after its last
             # wanted claim. Rebuild policy so fallback can take over promptly.
@@ -347,6 +429,69 @@ class TimedDrop(BaseDrop):
         """Return whether this drop can be earned by watching a stream."""
         return self.required_minutes > 0
 
+    def reconcile_claim(self, fetch_started_at: float | None = None) -> None:
+        """Reconcile after the last inventory-fetch await, before publishing this model."""
+        ledger, key = self._ledger, self._claim_key
+        if ledger is None:
+            return
+        uncertain = ledger.uncertain_at.get(key)
+        if (
+            uncertain is not None and fetch_started_at is not None and fetch_started_at > uncertain
+            and (self.is_claimed or self.claim_id is not None)
+        ):
+            del ledger.uncertain_at[key]
+            if self.is_claimed:
+                ledger.confirmed.add(key)
+        if key in ledger.confirmed:
+            self.is_claimed = True
+            self.real_current_minutes = self.required_minutes
+            self.extra_current_minutes = 0
+            self.campaign.progress_revision += 1
+        observed = ledger.completed_at.get(key)
+        if observed is not None and not self.is_claimed:
+            # A replacement can carry the claim ID but still have stale minutes.
+            if (
+                key not in ledger.waiting and fetch_started_at is not None
+                and fetch_started_at > observed and self.real_current_minutes < self.required_minutes
+                and self.claim_id is None
+            ):
+                ledger.cancel_wait(key)
+            else:
+                self._claim_completion_observed = True
+                self.real_current_minutes = self.required_minutes
+                self.extra_current_minutes = 0
+        if self.is_claimed or self.claim_id is not None:
+            ledger.cancel_wait(key)
+
+    @property
+    def completion_reported(self) -> bool:
+        return (
+            self._ledger is not None and self._claim_key in self._ledger.completed_at
+            and self.claim_id is None and not self.is_claimed
+        )
+
+    def report_twitch_minutes(self, minutes: int) -> None:
+        """Only direct readings can start or correct a live completion, never estimates."""
+        if type(minutes) is not int or minutes < 0 or self.is_claimed:
+            return
+        if self.completion_reported and minutes < self.required_minutes:
+            assert self._ledger is not None
+            self._ledger.cancel_wait(self._claim_key)
+            self._claim_completion_observed = False
+            self._twitch.request_games_update()
+        self.update_minutes(minutes)
+        if (
+            self._ledger is None or not self.is_watch_drop or minutes < self.required_minutes
+            or self.completion_reported or not self.preconditions_met
+            or self._claim_completion_observed and self.claim_id is not None
+        ):
+            return
+        self._claim_completion_observed = True
+        if self.claim_id is None:
+            self._ledger.wait_for_event(self._twitch, self._claim_key)
+        self._twitch.request_games_update()
+        self._on_state_changed()
+
     @property
     def awaiting_account_link(self) -> bool:
         """Return whether a watch drop finished earning and must wait for linking."""
@@ -437,6 +582,7 @@ class TimedDrop(BaseDrop):
             super()._base_earn_conditions()
             and self.is_watch_drop
             and not self.awaiting_account_link
+            and not self.completion_reported
             and not self.claim_held
             # NOTE: This may be a bad idea, as it invalidates the can_earn status
             # and provides no way to recover from this state until the next reload
@@ -556,7 +702,10 @@ class TimedDrop(BaseDrop):
         if result:
             self.real_current_minutes = self.required_minutes
             self.extra_current_minutes = 0
-        self._on_state_changed()
+        # Never broadcast an older campaign over a replacement installed during the claim.
+        current = self._twitch._drops.get(self.id) if self._ledger is not None else self
+        if current is not None and current._claim_key == self._claim_key:
+            current._on_state_changed()
         return result
 
     async def _announce_claim(self, progress: str | None = None) -> None:
