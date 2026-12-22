@@ -114,6 +114,30 @@ async def test_completion_replans_only_when_no_automatic_claim_unlocks_a_next_dr
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("reply, claimed", [
+    (CLAIMED, True),
+    ({"data": {"claimDropRewards": {"status": "NOPE"}}}, False),
+    (SessionError("REQUEST"), False),
+])
+async def test_failed_claim_reloads_inventory_instead_of_watching_a_finished_drop(reply, claimed):
+    # The claim ID makes the finished drop look earnable again, but watching it earns nothing.
+    twitch = _twitch()
+    following = _drop("b") | {"preconditionDrops": [{"id": "a"}]}
+    first = _campaign(twitch, _drop("a", minutes=59), following).timed_drops["a"]
+    twitch._drops, twitch.watching_channel = {"a": first}, AwaitableValue()
+    twitch.restart_watching = MagicMock()
+    twitch.gql_request.side_effect = [reply]
+    first.report_twitch_minutes(60)
+    with patch("src.services.message_handlers.asyncio.sleep", AsyncMock()):
+        await MessageHandlerService(twitch).process_drops(1, {
+            "type": "drop-claim", "data": {"drop_id": "a", "drop_instance_id": "from-twitch"},
+        })
+    assert first.is_claimed is claimed
+    assert twitch.restart_watching.called is claimed
+    assert twitch.request_inventory_refresh.called is not claimed
+
+
+@pytest.mark.asyncio
 async def test_real_event_cancels_refresh_and_respects_disabled_auto_claim():
     twitch = _twitch()
     twitch.settings.auto_claim = AutoClaimPolicy.merge({"enabled": False})

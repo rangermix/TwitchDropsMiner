@@ -252,7 +252,8 @@ class MessageHandlerService:
                         break
                     await asyncio.sleep(2)
 
-            if campaign.can_earn(watching_channel):
+            # An unclaimed finished drop counts as earnable; only a reload can retry its claim.
+            if claimed and campaign.can_earn(watching_channel):
                 self._twitch.restart_watching()
             else:
                 self._twitch.request_inventory_refresh()
