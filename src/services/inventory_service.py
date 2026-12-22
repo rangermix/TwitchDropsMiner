@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from time import monotonic
 from typing import TYPE_CHECKING, Any, TypeVar
@@ -19,6 +19,7 @@ from dateutil.parser import isoparse
 
 from src.api import GQLClient
 from src.api.gql_client import private_gql_discovery
+from src.auth.session_bundle import SessionError
 from src.config import GQL_OPERATIONS
 from src.config.constants import GQLRawQuery
 from src.config.operations import (
@@ -29,7 +30,13 @@ from src.config.operations import (
     REWARD_PROGRESS_QUERY,
 )
 from src.config.reward_priority import RewardPriority
-from src.exceptions import ExitRequest, MinerException
+from src.exceptions import (
+    ExitRequest,
+    GQLException,
+    LoginException,
+    MinerException,
+    RequestException,
+)
 from src.i18n import _
 from src.models import DropsCampaign, RewardCampaign
 from src.models.reward_campaign import RewardLedger
@@ -65,6 +72,9 @@ REWARD_OPTIONAL_TIMEOUT = 5
 ARTWORK_START_LIMIT = REWARD_LOAD_TIMEOUT - REWARD_OPTIONAL_TIMEOUT - 1
 
 
+# Delay before retrying an inventory fetch that Twitch rejected.
+INVENTORY_RETRY_DELAY = timedelta(minutes=2)
+
 # Failures a malformed or slow reward reply can raise; none may block regular drops.
 REWARD_ERRORS = (MinerException, aiohttp.ClientError, KeyError, IndexError, TypeError,
                  ValueError, AttributeError, TimeoutError)
@@ -89,6 +99,8 @@ class InventoryService:
             twitch: The Twitch client instance
         """
         self._twitch = twitch
+        # Consecutive failed inventory fetches; sets the retry backoff.
+        self._failed_fetches = 0
         # Reward grants, claims and stale readings per group; outlives reloads and failed ones.
         self._reward_ledger = RewardLedger()
 
@@ -103,6 +115,8 @@ class InventoryService:
     def clear_cached_state(self) -> None:
         """Clear local derived miner state while preserving credentials and settings."""
         logger.info("Clearing local derived campaign and channel state")
+        self._failed_fetches = 0
+        self._twitch._inventory_loaded = False
 
         self._twitch.stop_watching()
         self._twitch.restart_watching()
@@ -161,11 +175,17 @@ class InventoryService:
             response_list_raw if isinstance(response_list_raw, list) else [response_list_raw]
         )
 
-        fetched_data: dict[str, JsonType] = {
-            (campaign_data := response_json["data"]["user"]["dropCampaign"])["id"]: campaign_data
-            for response_json in response_list
-        }
-
+        fetched_data: dict[str, JsonType] = {}
+        for response_json in response_list:
+            # A summary lacks eligibility and drops. Never substitute it for a failed read.
+            data = self._response_data(response_json)
+            user = data.get("user")
+            details = user.get("dropCampaign") if isinstance(user, dict) else None
+            if not isinstance(details, dict) or not _has_id(details):
+                raise GQLException("Missing campaign details")
+            fetched_data[details["id"]] = details
+        if fetched_data.keys() != campaign_ids.keys():
+            raise GQLException("Incomplete campaign details")
         return GQLClient.merge_data(campaign_ids, fetched_data)
 
     @staticmethod
@@ -429,23 +449,76 @@ class InventoryService:
         """
         status_update = self._twitch.gui.status.update
         status_update(_.t["gui"]["status"]["fetching_inventory"])
-
-        # fetch in-progress campaigns (inventory)
         inventory_fetch_started_at = monotonic()
+        try:
+            campaigns = await self._read_campaigns()
+        except (RequestException, aiohttp.ClientError, TimeoutError) as exc:
+            if isinstance(exc, LoginException) and not (
+                isinstance(exc, SessionError) and exc.code in ("REQUEST", "RESPONSE")
+            ):
+                raise
+            # Retry soon through the maintenance task, backing off while failures continue.
+            self._failed_fetches += 1
+            interval = timedelta(minutes=self._twitch.settings.minimum_refresh_interval_minutes)
+            delay = INVENTORY_RETRY_DELAY * 2 ** min(self._failed_fetches - 1, 10)
+            self._restart_maintenance(retry_after=min(delay, interval))
+            raise GQLException("Inventory read failed") from exc
+        self._failed_fetches = 0
+        await self._publish_inventory(campaigns, inventory_fetch_started_at)
+
+    def _restart_maintenance(self, *, retry_after: timedelta | None = None) -> None:
+        """(Re)start the maintenance task, which requests the next inventory reload."""
+        if self._twitch._mnt_task is not None and not self._twitch._mnt_task.done():
+            self._twitch._mnt_task.cancel()
+        self._twitch._mnt_task = asyncio.create_task(
+            self._twitch._maintenance_service.run_maintenance_task(retry_after)
+        )
+
+    @staticmethod
+    def _response_data(response: JsonType) -> JsonType:
+        if not isinstance(response, dict) or response.get("errors") or not isinstance(response.get("data"), dict):
+            raise GQLException("Missing inventory response data")
+        return response["data"]
+
+    @classmethod
+    def _current_user(cls, response: JsonType, operation: str) -> JsonType:
+        current_user = cls._response_data(response).get("currentUser")
+        if not isinstance(current_user, dict):
+            raise GQLException(f"{operation} returned no currentUser")
+        return current_user
+
+    async def _read_campaigns(self) -> list[DropsCampaign]:
+        """Build the required snapshot before touching current inventory or selection."""
+        # fetch in-progress campaigns (inventory)
         response = await self._twitch.gql_request(GQL_OPERATIONS["Inventory"])
-        inventory: JsonType = response["data"]["currentUser"]["inventory"]
-        ongoing_campaigns: list[JsonType] = inventory["dropCampaignsInProgress"] or []
+        inventory = self._current_user(response, "Inventory").get("inventory")
+        # A "server error" can also null just the inventory or its claimed benefits.
+        if not isinstance(inventory, dict) or not isinstance(inventory.get("gameEventDrops"), list):
+            raise GQLException("Inventory returned no inventory data")
+        ongoing = inventory.get("dropCampaignsInProgress", ())
+        if ongoing is not None and not isinstance(ongoing, list):
+            raise GQLException("Invalid in-progress campaign list")
+        ongoing_campaigns: list[JsonType] = ongoing or []
+        if not all(_has_id(row) for row in ongoing_campaigns):
+            raise GQLException("Invalid in-progress campaign")
 
         # this contains claimed benefit edge IDs, not drop IDs
-        claimed_benefits: dict[str, datetime] = {
-            b["id"]: isoparse(b["lastAwardedAt"]) for b in inventory["gameEventDrops"]
-        }
+        try:
+            claimed_benefits: dict[str, datetime] = {
+                b["id"]: isoparse(b["lastAwardedAt"]) for b in inventory["gameEventDrops"]
+            }
+        except (KeyError, TypeError, ValueError, OverflowError):
+            raise GQLException("Invalid inventory benefit") from None
 
         inventory_data: dict[str, JsonType] = {c["id"]: c for c in ongoing_campaigns}
 
         # fetch general available campaigns data (campaigns)
         response = await self._twitch.gql_request(GQL_OPERATIONS["Campaigns"])
-        available_list: list[JsonType] = response["data"]["currentUser"]["dropCampaigns"] or []
+        available_list = self._current_user(response, "Campaigns").get("dropCampaigns")
+        if not isinstance(available_list, list) or not all(
+            _has_id(row) and isinstance(row.get("status"), str) for row in available_list
+        ):
+            raise GQLException("Invalid available campaign list")
         applicable_statuses = ("ACTIVE", "UPCOMING")
         available_campaigns: dict[str, JsonType] = {
             c["id"]: c
@@ -454,7 +527,7 @@ class InventoryService:
         }
 
         # fetch detailed data for each campaign, in chunks
-        status_update(_.t["gui"]["status"]["fetching_campaigns"])
+        self._twitch.gui.status.update(_.t["gui"]["status"]["fetching_campaigns"])
         fetch_campaigns_tasks: list[asyncio.Task[Any]] = [
             asyncio.create_task(self.fetch_campaigns(campaigns_chunk))
             for campaigns_chunk in chunk(available_campaigns.items(), 20)
@@ -463,7 +536,6 @@ class InventoryService:
         try:
             for coro in asyncio.as_completed(fetch_campaigns_tasks):
                 chunk_campaigns_data = await coro
-                # merge the inventory and campaigns datas together
                 inventory_data = GQLClient.merge_data(inventory_data, chunk_campaigns_data)
         finally:
             # as_completed does not own children, including on parent cancellation.
@@ -471,19 +543,24 @@ class InventoryService:
                 task.cancel()
             await asyncio.gather(*fetch_campaigns_tasks, return_exceptions=True)
 
-        # filter out invalid campaigns
-        for campaign_id in list(inventory_data.keys()):
-            if inventory_data[campaign_id]["game"] is None:
-                del inventory_data[campaign_id]
+        # A missing game value is valid for retired campaigns. Missing fields
+        # inside an otherwise present campaign must not replace a good snapshot.
+        try:
+            return [
+                DropsCampaign(self._twitch, data, claimed_benefits)
+                for data in inventory_data.values() if data["game"] is not None
+            ]
+        except (KeyError, TypeError, ValueError, AttributeError, IndexError, OverflowError):
+            raise GQLException("Invalid campaign data") from None
 
-        # use the merged data to create campaign objects
-        campaigns: list[DropsCampaign] = [
-            DropsCampaign(self._twitch, campaign_data, claimed_benefits)
-            for campaign_data in inventory_data.values()
-        ]
+    async def _publish_inventory(
+        self, campaigns: list[DropsCampaign], inventory_fetch_started_at: float
+    ) -> None:
+        status_update = self._twitch.gui.status.update
         campaigns.extend(await self.fetch_reward_campaigns())
         for campaign in campaigns:
             for drop in campaign.drops:
+                drop.reconcile_claim(inventory_fetch_started_at)
                 if (previous := self._twitch._drops.get(drop.id)) is not None:
                     drop.retain_deferred_claim(previous, inventory_fetch_started_at)
                     # Reward groups keep their own hold (RewardLedger.uncredited).
@@ -541,11 +618,7 @@ class InventoryService:
             self._twitch._mnt_triggers.popleft()
 
         # NOTE: maintenance task is restarted at the end of each inventory fetch
-        if self._twitch._mnt_task is not None and not self._twitch._mnt_task.done():
-            self._twitch._mnt_task.cancel()
-        self._twitch._mnt_task = asyncio.create_task(
-            self._twitch._maintenance_service.run_maintenance_task()
-        )
+        self._restart_maintenance()
 
         # Announced only now, so the GUI and notification awaits cannot interleave with the rebuild.
         for campaign in campaigns:

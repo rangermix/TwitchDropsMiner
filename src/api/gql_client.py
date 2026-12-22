@@ -14,7 +14,7 @@ from itertools import chain
 from typing import TYPE_CHECKING, overload
 
 from src.config.constants import GQLOperation, GQLRawQuery, gql_dispatch_guard
-from src.exceptions import GQLException, GQLServerError, MinerException
+from src.exceptions import GQLException, GQLServerError
 from src.utils import ExponentialBackoff, RateLimiter
 
 
@@ -119,8 +119,13 @@ class GQLClient:
         if not private:
             gql_logger.debug("GQL Request: %s", ops)
         backoff = ExponentialBackoff(maximum=60)
-        # Flag to retry the request once for specific errors
-        single_retry: bool = True
+        # Only these idempotent reads share the larger, bounded retry budget.
+        inventory_read = all(
+            isinstance(op, GQLOperation)
+            and op["operationName"] in ("Inventory", "ViewerDropsDashboard", "DropCampaignDetails")
+            for op in (ops if isinstance(ops, list) else [ops])
+        )
+        retries_left = 3 if inventory_read else 1
 
         for delay in backoff:
             async with self._qgl_limiter:
@@ -167,42 +172,56 @@ class GQLClient:
             force_retry: bool = False
             for response_json in response_list:
                 # GQL error handling
+                if not isinstance(response_json, dict):
+                    raise GQLException("Invalid GraphQL response")
                 if "errors" in response_json:
+                    if not isinstance(response_json["errors"], list):
+                        raise GQLException("Invalid GraphQL errors")
                     for error_dict in response_json["errors"]:
-                        if "message" in error_dict:
-                            if single_retry and error_dict["message"] in (
+                        if isinstance(error_dict, dict) and "message" in error_dict:
+                            if retries_left > 0 and error_dict["message"] in (
                                 "service error",
                                 "PersistedQueryNotFound",
                             ):
                                 if private:
                                     logger.debug("Retrying account-specific discovery request")
                                 else:
-                                    logger.error(
-                                        f"Retrying a {error_dict['message']} for "
-                                        f"{response_json['extensions']['operationName']}"
-                                    )
-                                single_retry = False
+                                    logger.error("Retrying a %s", error_dict["message"])
+                                retries_left -= 1
                                 if delay < 5:
                                     # Overwrite delay if too short
                                     delay = 5
                                 force_retry = True
                                 break
                             elif error_dict["message"] == "server error":
-                                # Nullify the key the error path points to
-                                data_dict: JsonType = response_json["data"]
-                                path: list[str] = error_dict.get("path", [])
-                                for key in path[:-1]:
-                                    data_dict = data_dict[key]
-                                data_dict[path[-1]] = None
+                                if inventory_read:
+                                    raise GQLException("Incomplete inventory response")
+                                # Nullify the key only when the partial reply has a usable path.
+                                path = error_dict.get("path")
+                                if not isinstance(path, list) or not path:
+                                    raise GQLException("Missing GraphQL error path")
+                                try:
+                                    data_dict = response_json["data"]
+                                    for key in path[:-1]:
+                                        data_dict = data_dict[key]
+                                    data_dict[path[-1]] = None
+                                except (KeyError, TypeError, IndexError):
+                                    raise GQLException("Invalid GraphQL error path") from None
                                 break
                             elif error_dict["message"] in TIMEOUT_ERRORS:
+                                if inventory_read:
+                                    # Recover brief timeouts in place; return longer outages
+                                    # to the maintenance timer instead of blocking selection.
+                                    if not retries_left:
+                                        raise GQLException("Inventory service unavailable")
+                                    retries_left -= 1
                                 force_retry = True
                                 break
                     else:
-                        raise GQLException(response_json["errors"])
+                        raise GQLException(str(response_json["errors"]))
                 # Other error handling
                 elif "error" in response_json:
-                    raise GQLException(f"{response_json['error']}: {response_json['message']}")
+                    raise GQLException(f"{response_json['error']}: {response_json.get('message', '')}")
 
                 if force_retry:
                     break
@@ -252,7 +271,7 @@ class GQLClient:
 
         Raises
         ------
-        MinerException
+        GQLException
             If data types are inconsistent between sources
         """
         merged = {}
@@ -262,7 +281,7 @@ class GQLClient:
                 vp = primary_data[key]
                 vs = secondary_data[key]
                 if not isinstance(vp, type(vs)) or not isinstance(vs, type(vp)):
-                    raise MinerException("Inconsistent merge data")
+                    raise GQLException("Inconsistent merge data")
                 if isinstance(vp, dict):  # Both are dicts
                     merged[key] = GQLClient.merge_data(vp, vs)
                 else:

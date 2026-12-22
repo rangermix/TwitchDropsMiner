@@ -143,13 +143,19 @@ def json_load(path: Path, defaults: _JSON_T, *, merge: bool = True) -> _JSON_T:
         Loaded and optionally merged JSON data
     """
     defaults_dict: JsonType = dict(defaults)
-    if path.exists():
-        with open(path, encoding="utf8") as file:
-            combined: JsonType = _remove_missing(json.load(file, object_hook=_deserialize))
-        if merge:
-            merge_json(combined, defaults_dict)
-    else:
-        combined = defaults_dict
+    # Only an absent path is a first run. A broken link or an inaccessible file
+    # must not silently select defaults, including a different proxy or claim policy.
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return cast(_JSON_T, defaults_dict)
+    with open(path, encoding="utf-8-sig") as file:
+        loaded = json.load(file, object_hook=_deserialize)
+    if not isinstance(loaded, dict):
+        raise ValueError(f"{path.name} does not contain a JSON object")
+    combined: JsonType = _remove_missing(loaded)
+    if merge:
+        merge_json(combined, defaults_dict)
     return cast(_JSON_T, combined)
 
 
@@ -168,6 +174,8 @@ def json_save(path: Path, contents: Mapping[Any, Any], *, sort: bool = False) ->
     try:
         with os.fdopen(descriptor, "w", encoding="utf8") as file:
             json.dump(contents, file, default=_serialize, sort_keys=sort, indent=4)
+            file.flush()
+            os.fsync(file.fileno())
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)

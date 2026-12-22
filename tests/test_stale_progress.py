@@ -11,6 +11,7 @@ import pytest
 from src.config.constants import MAX_EXTRA_MINUTES, UNCREDITED_RETRY
 from src.exceptions import GQLException
 from src.models.campaign import DropsCampaign
+from src.models.drop import DropClaimLedger
 from src.services.watch_service import WatchService
 from src.utils.async_helpers import AwaitableValue
 
@@ -65,7 +66,7 @@ def mining_state():
         is_mining_time=lambda: True,
         watching_channel=selected,
         request_games_update=MagicMock(),
-        print=MagicMock(),
+        print=MagicMock(), drop_claims=DropClaimLedger(),
         drop_history=MagicMock(), inventory=[], wanted_games=[],
     )
     twitch.gui.broadcast_wanted_items_now = AsyncMock()
@@ -87,6 +88,9 @@ async def poll(twitch, on_request, *, until=30, returned_minutes=10, response="s
             raise GQLException("Test query failure")
         if response == "timeout":
             raise TimeoutError
+        if response == "no_user":
+            # A "server error" nulls the whole currentUser field.
+            return {"data": {"currentUser": None}}
         return {"data": {"currentUser": {"dropCurrentSession": {
             "dropID": "drop", "currentMinutesWatched": returned_minutes,
         } if response == "session" else None}}}
@@ -105,6 +109,19 @@ async def poll(twitch, on_request, *, until=30, returned_minutes=10, response="s
     ):
         await service.watch_loop()
     return requests
+
+
+@pytest.mark.asyncio
+async def test_current_drop_completion_and_lower_correction_do_not_promote_siblings(mining_state):
+    twitch, _, campaign = mining_state
+    drop, sibling = campaign.timed_drops.values()
+    drop.claim_id = sibling.claim_id = None
+    await poll(twitch, AsyncMock(), returned_minutes=60)
+    assert drop.completion_reported and not drop.can_earn()
+    assert not sibling.completion_reported and sibling.can_earn()
+    await poll(twitch, AsyncMock(), returned_minutes=58)
+    assert not drop.completion_reported and drop.can_earn()
+    assert drop.real_current_minutes == 58 and not twitch.drop_claims.waiting
 
 
 @pytest.mark.asyncio
@@ -263,7 +280,7 @@ async def test_repeated_claim_does_not_suppress_fresh_poll(mining_state):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("response", ["null", "error", "timeout"])
+@pytest.mark.parametrize("response", ["null", "no_user", "error", "timeout"])
 @pytest.mark.parametrize("change", ["none", "observation", "unchanged", "replacement", "claim"])
 async def test_fallback_uses_only_unchanged_campaign_state(mining_state, response, change):
     twitch, channel, campaign = mining_state

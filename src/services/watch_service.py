@@ -15,7 +15,7 @@ from time import monotonic
 from typing import TYPE_CHECKING, NoReturn
 
 from src.config import CALL, GQL_OPERATIONS, WATCH_INTERVAL
-from src.exceptions import GQLException
+from src.exceptions import RequestException
 from src.i18n import _
 from src.models import RewardCampaign
 from src.services.drop_stall import DropStall
@@ -272,7 +272,7 @@ class WatchService:
                     self.stall.clear()
                     continue
                 drop_data: JsonType | None = None
-                with suppress(GQLException, TimeoutError):
+                with suppress(RequestException, TimeoutError):
                     context = await asyncio.wait_for(
                         self._twitch.gql_request(
                             GQL_OPERATIONS["CurrentDrop"].with_variables({"channelID": str(channel.id)})
@@ -302,10 +302,13 @@ class WatchService:
                         self.stall.interrupt()
                         continue
                     minutes = drop_data.get("currentMinutesWatched")
-                    if gql_drop is not None and type(minutes) is int and minutes >= 0 and gql_drop.can_earn(channel):
+                    if (
+                        gql_drop is not None and type(minutes) is int and minutes >= 0
+                        and (gql_drop.can_earn(channel) or gql_drop.completion_reported)
+                    ):
                         if minutes != gql_drop.real_current_minutes:
                             self.stall.interrupt()
-                        gql_drop.update_minutes(minutes)
+                        gql_drop.report_twitch_minutes(minutes)
                         alternative = self.stall.alternative(channel, gql_drop, minutes, monotonic())
                         if alternative is not None:
                             # As in a live channel callback, apply the checked target without
