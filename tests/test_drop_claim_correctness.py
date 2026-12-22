@@ -94,6 +94,26 @@ async def test_missing_event_refreshes_inventory_once_without_inventing_a_claim(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("case, replans", [
+    ("chained", False), ("last", True), ("auto claim off", True), ("not linked", True),
+])
+async def test_completion_replans_only_when_no_automatic_claim_unlocks_a_next_drop(case, replans):
+    # A re-plan between completion and claim sees no earnable drop: it ends Manual Mode and switches game.
+    twitch = _twitch()
+    twitch.settings.auto_claim = AutoClaimPolicy.merge({"enabled": case != "auto claim off"})
+    twitch.settings.allow_unlinked_campaigns = True
+    following = _drop("b") | {"preconditionDrops": [] if case == "last" else [{"id": "a"}]}
+    first = _campaign(
+        twitch, _drop("a", minutes=59), following, linked=case != "not linked",
+    ).timed_drops["a"]
+    twitch._drops = {"a": first}
+    first.report_twitch_minutes(60)
+    assert first.completion_reported
+    assert twitch.request_games_update.called is replans
+    twitch.drop_claims.clear()
+
+
+@pytest.mark.asyncio
 async def test_real_event_cancels_refresh_and_respects_disabled_auto_claim():
     twitch = _twitch()
     twitch.settings.auto_claim = AutoClaimPolicy.merge({"enabled": False})

@@ -489,7 +489,13 @@ class TimedDrop(BaseDrop):
         self._claim_completion_observed = True
         if self.claim_id is None:
             self._ledger.wait_for_event(self._twitch, self._claim_key)
-        self._twitch.request_games_update()
+        # An automatic claim unlocks the next drop of the chain within seconds. Re-planning
+        # before it would find nothing to earn here, end Manual Mode and switch game.
+        if (
+            self.claim_id is not None or not self.auto_claim_enabled or self.awaiting_account_link
+            or self.id not in self.campaign.preconditions_chain()
+        ):
+            self._twitch.request_games_update()
         self._on_state_changed()
 
     @property
