@@ -314,11 +314,11 @@ def test_nothing_to_mine_entries_allow_idle_watch():
     src = inspect.getsource(Twitch._run)
     calls = re.findall(r"self\.change_state\(State\.IDLE(?:, idle_watch=True)?\)", src)
     flagged = [c for c in calls if "idle_watch" in c]
-    assert len(flagged) == 2
-    # no-games cleanup branch and the no-channel switch branch carry the flag
+    assert len(flagged) == 3
+    # no-games cleanup, the no-channel switch and a failed reload that interrupted main mode carry the flag
     assert re.search(r'collapse_key="status.no_campaign",\s+\)\s+self\.change_state\(State\.IDLE, idle_watch=True\)', src)
     assert re.search(r'_t\["status"\]\["no_channel"\]\)\s+self\.change_state\(State\.IDLE, idle_watch=True\)', src.replace("_.t", "_t"))
-    assert len(calls) == 3  # the mining-hours close stays unflagged; the schedule loop is another method
+    assert len(calls) == 4  # the mining-hours close stays unflagged; the schedule loop is another method
     assert "self._state = State.IDLE" in inspect.getsource(Twitch)
 
 

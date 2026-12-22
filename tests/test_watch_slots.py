@@ -20,7 +20,7 @@ from src.config import (
     State,
 )
 from src.core.client import Twitch
-from src.exceptions import MinerException
+from src.exceptions import GQLException, MinerException
 from src.models.channel import Channel
 from src.services.message_handlers import MessageHandlerService
 from src.services.points_events import PointsEvents
@@ -30,7 +30,7 @@ from tests.test_idle_points import POINTS_OPTIONS, mine, mined_campaign
 from tests.test_idle_watch import client_stub, fake, loop_service, run_service
 from tests.test_playlist_watch import _make_channel, _playlist, _Transport
 from tests.test_session_lifecycle import miner
-from tests.test_watched_channel_recovery import OFFLINE, _channel, _reloading_miner
+from tests.test_watched_channel_recovery import OFFLINE, _channel, _reloading_miner, _run
 
 
 def chan(cid, login, *, drops=False):
@@ -357,6 +357,44 @@ def test_inventory_fetch_keeps_a_main_loop_events_and_never_starts_side_mode():
     client.change_state(State.INVENTORY_FETCH)
     client.idle_watch.stop.assert_called_once_with(keep_events=True)
     client.idle_watch.enter.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["idle", "minable", "pick"])
+async def test_failed_refresh_resumes_idle_watching_with_its_events(tmp_path, monkeypatch, case):
+    # two failed refreshes in a row: the second must still know that idle watching ran before the first
+    client, tracked = _reloading_miner(tmp_path, monkeypatch, discovered=[], stream_status=[])
+    client.watching_channel.clear()
+    client._state, client._idle_watch_allowed = State.IDLE, True
+    client._inventory_refresh_pending = True
+    client.fetch_inventory = AsyncMock(side_effect=GQLException("502: Bad Gateway"))
+    client.gui.has_channel_selection.return_value = case == "pick"
+    if case == "minable":
+        client.channels[tracked.id] = tracked
+    idle = client.idle_watch = MagicMock(active=True, mode="main")
+    idle.allowed.return_value, idle.side_allowed.return_value = True, False
+    original_wait, waits = client._state_change.wait, []
+
+    async def wait():
+        if not client._state_change.is_set():
+            waits.append(([call.kwargs["keep_events"] for call in idle.stop.call_args_list], client._state))
+            if case == "idle" and len(waits) == 1:
+                client._inventory_refresh_pending = True
+                client._state_change.set()
+            else:
+                client.close()
+        await original_wait()
+
+    client._state_change.wait = wait
+    await _run(client)
+    if case == "idle":
+        assert client.fetch_inventory.await_count == 2
+        assert waits == [([True], State.IDLE), ([True, True], State.IDLE)]
+        assert idle.enter.call_count == 2
+    else:
+        # a channel to mine or a dashboard pick takes over: the kept events end
+        assert waits[0][0][:2] == [True, False]
+        assert client.watching_channel.get_with_default(None) is (tracked if case == "minable" else None)
 
 
 @pytest.mark.parametrize("state", [State.CHANNEL_SWITCH, State.IDLE, State.EXIT])

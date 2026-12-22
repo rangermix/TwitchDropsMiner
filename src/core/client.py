@@ -144,6 +144,8 @@ class Twitch:
             self, DATA_DIR / "idle_visits.json", DATA_DIR / "points_history.json", DATA_DIR / "bets.jsonl",
         )
         self._idle_watch_allowed: bool = False
+        # Main mode ran when the inventory reload began; a failed one then returns to it.
+        self._reload_from_idle_watch: bool = False
         self._stream_selector: StreamSelector = StreamSelector()
         # Drop history
         self.drop_history: DropHistory = DropHistory(DATA_DIR)
@@ -354,6 +356,8 @@ class Twitch:
         """
         if self._state is not State.EXIT:
             # prevent state changing once we switch to exit state
+            if state is State.INVENTORY_FETCH and self._state is not state:
+                self._reload_from_idle_watch = self._idle_watch_allowed
             self._state = state
             self._idle_watch_allowed = idle_watch and state is State.IDLE
             if not self._idle_watch_allowed:
@@ -733,7 +737,15 @@ class Twitch:
                         current = self.watching_channel.get_with_default(None)
                         # Do not immediately issue claims or start discovery against the same
                         # failing service. An offline channel can fail over to a tracked one.
-                        self.change_state(State.CHANNEL_SWITCH if self._inventory_loaded else State.IDLE)
+                        if (
+                            self._inventory_loaded and self._reload_from_idle_watch
+                            and not self.gui.has_channel_selection()
+                            and not any(self.can_watch(channel) for channel in channels.values())
+                        ):
+                            # CHANNEL_SWITCH would end the chat, event topics and armed bets first
+                            self.change_state(State.IDLE, idle_watch=True)
+                        else:
+                            self.change_state(State.CHANNEL_SWITCH if self._inventory_loaded else State.IDLE)
                         if (
                             self._inventory_loaded and current is not None
                             and self.can_keep_watching(current) and not self.gui.has_channel_selection()

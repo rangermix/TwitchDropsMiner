@@ -1501,7 +1501,9 @@ live in `gui.points`, translated in every locale.
   reload (`KEEP_EVENTS_STATES`: INVENTORY_FETCH, GAMES_UPDATE, CHANNELS_CLEANUP) stops
   the loop with `keep_events=True`, so the reload every 30 minutes neither leaves the
   chat nor drops the topics and armed bets; INVENTORY_FETCH never starts side mode (it
-  only keeps a running one), because GAMES_UPDATE pauses it seconds later. Any other
+  only keeps a running one), because GAMES_UPDATE pauses it seconds later. A reload that
+  fails during main mode returns straight to IDLE with idle watching while no tracked
+  channel can be mined and no dashboard pick waits, so it keeps them too. Any other
   state entered while the loop is down (CHANNELS_FETCH, which needs the topic room,
   CHANNEL_SWITCH without a side loop, IDLE without idle watching, EXIT) reaches a full
   `stop()`, which ends them; so do `stop_all()` (auth change) and
