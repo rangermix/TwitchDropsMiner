@@ -23,6 +23,30 @@ simultaneous viewing can disrupt progress.
 Use Left/Right arrows, Home or End to switch Settings sub-tabs from the tab bar.
 If your saved language is unavailable after an update, TDM starts in English.
 
+## Show mining progress on another dashboard
+
+`GET /api/status` returns the miner's status as JSON for dashboard widgets and scripts.
+`current_drop` holds the drop being mined on the watched channel, or `null` when nothing is
+being mined. It can also be `null` for about a minute after a channel switch, a claim, a
+restarted stream or a campaign refresh, until the next progress update:
+
+```json
+"current_drop": {
+  "drop_id": "…", "drop_name": "Drop 1",
+  "campaign_id": "…", "campaign_name": "Winter Drops",
+  "game_name": "Example Game", "channel": "ExampleStreamer",
+  "current_minutes": 120, "required_minutes": 240,
+  "progress": 0.5, "remaining_seconds": 7200
+}
+```
+
+`progress` runs from 0 to 1. The minutes are the ones TDM displays, which can include
+estimated minutes that Twitch has not confirmed yet. `remaining_seconds` is the value of the
+last progress update, not a running countdown. Reading the status does not need the
+`X-TDM-Request` header. With [password protection](dashboard-access.md) it needs a
+dashboard session, and the address the widget uses must be an
+[allowed host name](dashboard-access.md#allowed-host-names).
+
 ## Connection and refresh settings
 
 In **Settings → General**, **Connection Quality** accepts whole numbers from 1 to 6
