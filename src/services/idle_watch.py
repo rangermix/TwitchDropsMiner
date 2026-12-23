@@ -1333,7 +1333,7 @@ class IdleWatchService:
                     self.visit = Visit(channel.id, ids[channel.id], now, recovery=True)
                     return channel
         stay = WatchPriority.stayable(order, options, self.balances)
-        return WatchPriority.first(stay, self.watched, settings.idle_priority, self.balances)
+        return WatchPriority.first(stay, self.watched, settings.idle_priority, self.balances, favorites)
 
     def _note_recovery(self, visit: Visit, full: bool, now: float) -> None:
         """Book an ended visit for streak recovery: a full first visit without the bonus earns recovery visits."""

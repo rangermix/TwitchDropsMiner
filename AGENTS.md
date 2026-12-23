@@ -1577,7 +1577,7 @@ live in `gui.points`, translated in every locale.
   unknown balances last, `subscribed` by multiplier sum). For that pick,
   `WatchPriority.first()` keeps `watched` with `points_low`/`points_high` while it is
   live and the first channel's balance beats its own by at most `SWITCH_MARGIN` (1000),
-  both balances known, so crossing balances do not switch the watch every tick. With `idle_streak_first` off
+  both balances known and both or neither a favorite, so crossing balances do not switch the watch every tick. With `idle_streak_first` off
   no visit is made and a visit in progress is dropped unrecorded. A visit is
   recorded only when it is done, ran its time or the broadcast changed; one cut short
   because its channel left the live list starts again. Banned channels are skipped; a

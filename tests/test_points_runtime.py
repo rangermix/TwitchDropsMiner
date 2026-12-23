@@ -449,6 +449,20 @@ def test_crossing_balances_do_not_switch_the_watch_every_tick(mode):
     assert svc.pick([live[0]], 25).id == 1
 
 
+@pytest.mark.parametrize("mode", ["points_low", "points_high"])
+def test_a_favorite_takes_the_watch_whatever_the_balance_lead(mode):
+    svc, live = priority_service(idle_priority=mode, idle_streak_first=False)
+    live = live[:2]
+    svc._twitch.settings.idle_channel_options = {live[1].login: {"favorite": True}}
+    svc.balances = {1: 5000, 2: 5100} if mode == "points_low" else {1: 5100, 2: 5000}
+    svc.watched = live[0]
+    assert svc.pick(live, 0).id == 2
+    # two favorites: the margin counts between them again
+    svc._twitch.settings.idle_channel_options[live[0].login] = {"favorite": True}
+    svc.balances = {1: 5100, 2: 5000} if mode == "points_low" else {1: 5000, 2: 5100}
+    assert svc.pick(live, 1).id == 1
+
+
 def test_the_margin_applies_only_to_the_balance_orders_and_a_visit_still_takes_over():
     svc, live = priority_service(idle_priority="list", idle_streak_first=False)
     svc.balances = {1: 5000, 2: 5100}
