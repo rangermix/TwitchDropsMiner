@@ -1460,8 +1460,8 @@ Keep the README, public guides, and contribution guidance consistent with this p
 `idle_channels` setting (lowercase logins, at most 20, validated by
 `IdleChannelSettings`) only after the two "nothing to mine" IDLE entries; any state
 change stops it and releases its channel. It never claims, shares or watches for
-points while a drop can be mined: a pick that `can_watch()` accepts goes to
-CHANNEL_SWITCH before it is watched. Claims and shares also need `is_mining_time()`.
+points while a drop can be mined: when `can_watch()` accepts any live listed channel,
+the tick goes to CHANNEL_SWITCH before it watches anything. Claims and shares also need `is_mining_time()`.
 Other code reaches the service through the public `Twitch.idle_watch`. The channel
 points options (`PointsSettings` in `src/config/settings.py`) are read on each step.
 The dashboard side is the `points` tab (between History and Settings): `#points-tab`
@@ -1567,7 +1567,9 @@ live in `gui.points`, translated in every locale.
   call `_end_events()`, which removes them all, cancels open bet timers and leaves the
   chat. New topics never take the slots of the stream topics of listed logins not tracked
   yet (`_room()`); topics that do not fit, or a pool `MinerException`, log
-  `points.log.topic_limit` once until all fit again.
+  `points.log.topic_limit` once until all fit again. When the stream topics of newly
+  tracked channels do not fit, `track()` gives up all event topics first
+  (`events.make_room()`) and calls `sync()` right after, which restores what fits.
 - Every event action re-checks at send time with `may_act(channel, setting)`: loop
   active, not points-paused, the bool option on, the channel live in `live_channels()`
   (listed, not banned), `is_mining_time()` and not `can_watch()`. Raids also need

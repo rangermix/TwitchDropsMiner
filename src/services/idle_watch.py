@@ -1027,6 +1027,8 @@ class IdleWatchService:
             twitch.gui.channels.display(channel, add=True)
         self.events.make_room(TOPICS_PER_CHANNEL * len(new))
         twitch._add_channel_topics(new)
+        # at once: the tick syncs after its balance read, and a bet result in between would be lost
+        self.events.sync()
         by_login = {c.login: c for c in twitch.channels.values()} | resolved
         for login in logins:
             channel = by_login.get(login)

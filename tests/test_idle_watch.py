@@ -165,10 +165,11 @@ async def test_track_makes_room_before_it_adds_the_stream_topics():
     gql = AsyncMock(return_value=[user(1, "a", live=False), user(2, "b", live=False)])
     svc, twitch = service(idle=["a", "b"], gql=gql)
     order = MagicMock()
-    svc.events.make_room = order.make_room
+    svc.events.make_room, svc.events.sync = order.make_room, order.sync
     twitch.websocket.add_topics = order.add_topics
     await svc.track()
-    assert [c[0] for c in order.mock_calls] == ["make_room", "add_topics"]
+    # sync at once: a bet result must not get lost until the tick syncs, after its balance read
+    assert [c[0] for c in order.mock_calls] == ["make_room", "add_topics", "sync"]
     order.make_room.assert_called_once_with(4)
 
 
