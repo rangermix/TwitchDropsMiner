@@ -551,14 +551,15 @@ async def test_unexpected_tick_error_is_logged_and_the_loop_continues(monkeypatc
     svc.track = AsyncMock(side_effect=[KeyError("k"), RuntimeError("r")] + [[a]] * 50)
     with caplog.at_level(logging.INFO, logger="TwitchDrops"):
         svc.enter()
-        await asyncio.sleep(0.1)
+        async with asyncio.timeout(5):  # two failed ticks and a good one, however busy the machine is
+            while not tw.watch.called:
+                await asyncio.sleep(0.01)
         assert svc.active
         task = svc._task
         svc.stop()
         await asyncio.gather(task, return_exceptions=True)
     assert task.cancelled()
     assert svc.track.await_count >= 3
-    tw.watch.assert_called()
     assert len([r for r in caplog.records if r.levelno == logging.ERROR]) == 2
 
 
