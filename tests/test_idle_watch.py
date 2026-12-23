@@ -163,15 +163,18 @@ async def test_track_subscribes_stream_topics_and_respects_cap():
 
 
 @pytest.mark.asyncio
-async def test_track_makes_room_before_it_adds_the_stream_topics():
+@pytest.mark.parametrize(("gave_up", "synced"), [(True, ["sync"]), (False, [])])
+async def test_track_makes_room_before_it_adds_the_stream_topics(gave_up, synced):
     gql = AsyncMock(return_value=[user(1, "a", live=False), user(2, "b", live=False)])
     svc, twitch = service(idle=["a", "b"], gql=gql)
     order = MagicMock()
+    order.make_room.return_value = gave_up
     svc.events.make_room, svc.events.sync = order.make_room, order.sync
     twitch.websocket.add_topics = order.add_topics
     await svc.track()
-    # sync at once: a bet result must not get lost until the tick syncs, after its balance read
-    assert [c[0] for c in order.mock_calls] == ["make_room", "add_topics", "sync"]
+    # topics given up come back at once, not after the tick's balance read; without that the tick syncs,
+    # because the watched channel (raids) is not picked yet
+    assert [c[0] for c in order.mock_calls] == ["make_room", "add_topics", *synced]
     order.make_room.assert_called_once_with(4)
 
 

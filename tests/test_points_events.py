@@ -1912,9 +1912,9 @@ def test_event_topics_give_way_to_the_stream_topics_of_new_channels():
     svc, tw, *_ = setup()
     svc.events.sync()
     fill(tw, MAX_WEBSOCKETS * WS_TOPICS_LIMIT - len(ALL) - 2)
-    svc.events.make_room(2)
+    assert not svc.events.make_room(2)
     assert subscribed(tw) >= ALL  # enough room: nothing changes
-    svc.events.make_room(4)
+    assert svc.events.make_room(4)
     assert not subscribed(tw) & ALL
     tw.websocket.add_topics([WebsocketTopic("Channel", "StreamState", i, AsyncMock()) for i in range(1, 5)])
     svc.events.sync()  # what still fits comes back

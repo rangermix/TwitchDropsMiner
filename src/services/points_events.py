@@ -120,12 +120,14 @@ class PointsEvents:
             self._twitch.gui.points.log("topic_limit")
         self._limited = limited
 
-    def make_room(self, topics: int) -> None:
+    def make_room(self, topics: int) -> bool:
         """Give up the event topics when new channels need the room; the next sync() restores what fits."""
         used = sum(len(ws.topics) for ws in self._twitch.websocket.websockets)
         if self._topics and MAX_WEBSOCKETS * WS_TOPICS_LIMIT - used < topics:
             self._twitch.websocket.remove_topics(list(self._topics))
             self._topics.clear()
+            return True
+        return False
 
     def clear(self) -> None:
         """Unsubscribe every topic and drop the open predictions when the loop stops."""
