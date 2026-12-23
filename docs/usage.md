@@ -341,14 +341,14 @@ that starts mid-stream can go unnoticed for up to 15 minutes, or longer while th
 check keeps failing, because the last answer is kept; while the first check has
 no answer, or failed, the channel is not used, and a failed check is retried after 2
 minutes). Drop mining keeps its channel, and the second watch is designed
-not to take drop progress (the drops checks above); this has not run live. While drop
+not to take drop progress (the drops checks above); a live run has not confirmed that yet. While drop
 mining reloads its channel list (hourly), the second watch pauses and continues after
 it; with 2 slots TDM tracks fewer drop channels, so the listed channels and their
 events still fit. The **Points** tab marks that channel
 **Watching (second slot)**; the channel list and the status line keep showing drop
 mining. Visits, priority, claims, shares, raids, moments, predictions and chat work on
 it as below. When nothing can be mined, idle watching runs as with one slot. Two watches
-double the video traffic. This mode has not been tested against Twitch yet: whether
+double the video traffic. This mode has run against Twitch in one case only: whether
 Twitch credits points and drops for two watches at a time is unknown.
 
 While the second slot watches nothing, the status line of the **Points** tab reads

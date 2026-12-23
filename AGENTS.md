@@ -1568,8 +1568,9 @@ live in `gui.points`, translated in every locale.
   hands a channel to drops (`_hand_to_drops` is main mode only), does not touch the
   status line or the drop panel, and the Points row of `side_channel` has `"side": true`
   ("Watching (second slot)"). It doubles the video requests (playlist, segment HEADs,
-  spade) and has not run live: whether Twitch credits points and drop progress for two
-  concurrent watches is unverified.
+  spade). It has run live in one case only (a stream that listed just a Twitch-wide
+  campaign): whether Twitch credits points and drop progress for two concurrent watches
+  is unverified.
 - Visits: each live listed channel gets one visit of `IDLE_VISIT_SECONDS` per
   broadcast, then the first live channel in priority order is watched.
   `WatchPriority` (`src/services/idle_points.py`) orders live channels by
