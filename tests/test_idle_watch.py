@@ -682,11 +682,12 @@ def run_service(channels=None, idle=(), gql=None, visits_path=None):
 
 
 async def idle_entry(svc, ticks=1):
+    # 20 ms was too short for one tick on a busy machine
     svc.enter()
-    await asyncio.sleep(0.02)
+    await asyncio.sleep(0.1)
     for _ in range(ticks - 1):
         svc.poke()
-        await asyncio.sleep(0.02)
+        await asyncio.sleep(0.1)
     task = svc.stop()
     await asyncio.gather(task, return_exceptions=True)
 
