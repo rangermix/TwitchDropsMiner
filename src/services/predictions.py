@@ -338,7 +338,10 @@ class Predictions:
             "transactionID": secrets.token_hex(16),
         }})
         # sent once: it spends points
-        response, code = await self._send(op, lambda: self._service.may_act(channel, "predictions_enabled"))
+        response, code = await self._send(op, lambda: (
+            # handled anew while it waited: the event ended, or the account bet on it itself
+            self._handled.get(event_id) is attempt and self._service.may_act(channel, "predictions_enabled")
+        ))
         if code == NOT_SENT:
             # Twitch never saw it: its record goes, and a later update of the event may still bet; not when it
             # ended, the account bet on it itself, or another login took the event over

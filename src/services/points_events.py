@@ -155,7 +155,9 @@ class PointsEvents:
         try:
             return await asyncio.wait_for(self._twitch.gql_request(op), MUTATION_TIMEOUT), None
         except ExitRequest:
-            raise
+            if guard.passed:
+                raise
+            return None, NOT_SENT  # shutting down before its turn came
         except (MinerException, aiohttp.ClientError, TimeoutError) as exc:
             if not guard.passed:
                 logger.info("Twitch request %s not sent (%s)", op["operationName"], type(exc).__name__)

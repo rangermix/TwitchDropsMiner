@@ -1849,19 +1849,31 @@ async def test_an_action_that_never_left_the_queue_can_still_run_on_a_later_mess
 
 
 @pytest.mark.asyncio
-async def test_a_withdrawn_bet_stays_handled_when_the_account_bet_on_the_event_meanwhile():
+@pytest.mark.parametrize("why", ["the account bet itself", "locked"])
+async def test_a_queued_bet_is_not_sent_once_the_event_is_handled_otherwise(why):
     svc, tw, *_ = setup()
+    preds = svc.events.predictions
     gate, bodies = held_client(tw)
-    await svc.events.predictions.process_event(1, event())
+    await preds.process_event(1, event())
     await settle()
-    await svc.events.predictions.process_result(42, made())
-    svc.points_paused = True
+    if why == "locked":
+        await preds.process_event(1, event(status="LOCKED"))
+    else:
+        await preds.process_result(42, made())
     gate.set()
     await settle()
-    svc.points_paused = False
+    await preds.process_event(1, event())  # and not on a later update either
+    await settle()
+    assert bodies == [] and logged(tw) == [] and preds._placed == {}
+
+
+@pytest.mark.asyncio
+async def test_a_bet_still_in_the_queue_at_shutdown_leaves_nothing_behind():
+    svc, tw, *_ = setup()
+    tw.gql_request.side_effect = ExitRequest
     await svc.events.predictions.process_event(1, event())
     await settle()
-    assert bodies == []
+    assert svc.events.predictions._placed == {} and logged(tw) == []
 
 
 @pytest.mark.asyncio
