@@ -405,11 +405,12 @@ class IdleWatchService:
             # no response body: the exception type is enough to diagnose
             logger.warning("Idle channel lookup failed (%s), retrying", type(exc).__name__)
         live, now = self.live_channels(), time.monotonic()
+        # any of them, not only the pick: tracking adds channels without a channel event. No watch,
+        # balance read or claim happens on a channel drops can use
+        if any(self._hand_to_drops(c) for c in live):
+            return True
         channel = self.pick(live, now)
         self._save()
-        if self._hand_to_drops(channel):
-            # no watch, balance read or claim on a channel drops can use
-            return True
         if self.visit is not self._last_visit:
             if self._last_visit is not None:
                 logger.info("Idle visit ended: broadcast %s", self._last_visit.broadcast_id)

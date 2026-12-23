@@ -461,6 +461,22 @@ def test_idle_watched_channel_becoming_mineable_pokes_the_loop():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("visited", [False, True])
+async def test_loop_hands_over_when_a_listed_channel_that_is_not_the_pick_is_mineable(visited, monkeypatch):
+    # tracking adds channels without a channel event, so only the loop can notice
+    monkeypatch.setattr(idle_mod, "IDLE_TICK_SECONDS", 0.01)
+    a, drop = fake(1, 10, login="c1"), fake(2, 20, login="c2")
+    svc, tw = loop_service([a, drop], idle=("c1", "c2"))
+    if visited:
+        svc.visited = {10: 1, 20: 2}
+    tw.can_watch.side_effect = lambda c: c is drop
+    svc.enter()
+    await asyncio.wait_for(svc._task, 1)
+    tw.change_state.assert_called_once_with(State.CHANNEL_SWITCH)
+    tw.watch.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_loop_hands_a_mineable_watched_channel_to_drops(monkeypatch, caplog):
     # the loop must not take the watch back from a drop channel
     monkeypatch.setattr(idle_mod, "IDLE_TICK_SECONDS", 0.01)
