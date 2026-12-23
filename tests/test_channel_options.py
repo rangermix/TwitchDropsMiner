@@ -14,8 +14,8 @@ from src.services.idle_points import WatchPriority
 from src.services.idle_watch import Visit
 from src.web.managers.settings import SettingsManager
 from tests.test_idle_points import setup as points_setup
-from tests.test_idle_streak_share import setup as share_setup
 from tests.test_idle_streak_share import milestone, read, shares
+from tests.test_idle_streak_share import setup as share_setup
 from tests.test_points_runtime import priority_service
 from tests.test_wanted_queue_order import client  # noqa: F401 (pytest fixture)
 
