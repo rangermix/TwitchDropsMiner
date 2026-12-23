@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 import aiohttp
 
 from src.api.gql_client import private_gql_discovery
-from src.config import GQL_OPERATIONS, MAX_CHANNELS, GQLRawQuery, State
+from src.config import GQL_OPERATIONS, MAX_CHANNELS, TOPICS_PER_CHANNEL, GQLRawQuery, State
 from src.exceptions import ExitRequest, GQLException, MinerException, RequestInvalid
 from src.i18n import _
 from src.models.channel import READ_ERRORS, STREAM_CHECK_TIMEOUT, Channel
@@ -1023,6 +1023,7 @@ class IdleWatchService:
         for channel in new:
             twitch.channels[channel.id] = channel
             twitch.gui.channels.display(channel, add=True)
+        self.events.make_room(TOPICS_PER_CHANNEL * len(new))
         twitch._add_channel_topics(new)
         by_login = {c.login: c for c in twitch.channels.values()} | resolved
         for login in logins:
