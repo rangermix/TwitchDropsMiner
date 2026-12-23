@@ -1190,7 +1190,8 @@ class IdleWatchService:
 
     async def _points_earned(self, data: JsonType) -> None:
         channel_id = self._channel_id(data.get("channel_id"))
-        if channel_id is None:
+        if channel_id is None or not (self._twitch.settings.idle_channels or self.history.channels):
+            # no listed channels and no history of one: nothing to keep, so no history file either
             return
         gain, balance = data.get("point_gain"), data.get("balance")
         reason = gain.get("reason_code") if isinstance(gain, dict) else None

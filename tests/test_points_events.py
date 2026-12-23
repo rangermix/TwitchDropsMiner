@@ -28,6 +28,7 @@ from src.exceptions import (
 )
 from src.services.chat_presence import ChatPresence
 from src.services.idle_watch import IdleWatchService
+from src.services.points_history import PointsHistory
 from src.services.predictions import PredictionStrategy
 from src.web.managers.settings import SettingsManager
 from src.websocket.pool import WebsocketPool
@@ -1674,6 +1675,24 @@ async def test_points_earned_on_a_listed_channel_records_a_sample_and_a_gain():
 async def test_points_earned_on_an_unlisted_channel_records_nothing():
     svc, tw, a, b = setup()
     await svc.process_points(42, earned(9, "WATCH", 10, 500))
+    assert svc.history.channels == {}
+
+
+@pytest.mark.asyncio
+async def test_without_listed_channels_no_history_file_is_written(tmp_path):
+    svc, tw, *_ = setup()
+    svc._task = None
+    svc.history = PointsHistory(tmp_path / "points_history.json")
+    tw.settings.idle_channels = []
+    await svc.process_points(42, earned(1, "WATCH", 10, 500))
+    svc.save_history()
+    assert list(tmp_path.iterdir()) == []
+    # the last channel left the list: its history goes with the next gain, as before
+    tw.settings.idle_channels = ["a"]
+    await svc.process_points(42, earned(1, "WATCH", 10, 500))
+    assert svc.history.channels
+    tw.settings.idle_channels = []
+    await svc.process_points(42, earned(1, "WATCH", 10, 510))
     assert svc.history.channels == {}
 
 
