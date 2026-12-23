@@ -397,6 +397,40 @@ async def test_failed_refresh_resumes_idle_watching_with_its_events(tmp_path, mo
         assert client.watching_channel.get_with_default(None) is (tracked if case == "minable" else None)
 
 
+@pytest.mark.asyncio
+async def test_a_refresh_requested_during_a_reload_that_fails_keeps_the_events(tmp_path, monkeypatch):
+    # the first fetch works, the second one starts from GAMES_UPDATE with the loop already down
+    client, _ = _reloading_miner(tmp_path, monkeypatch, discovered=[], stream_status=[])
+    client.watching_channel.clear()
+    client._state, client._idle_watch_allowed = State.IDLE, True
+    client._inventory_refresh_pending = True
+    client.gui.has_channel_selection.return_value = False
+    states = []
+
+    async def fetch():
+        states.append(client._state)
+        if len(states) > 1:
+            raise GQLException("502: Bad Gateway")
+        client._inventory_refresh_pending = True
+
+    client.fetch_inventory = fetch
+    idle = client.idle_watch = MagicMock(active=True, mode="main")
+    idle.allowed.return_value, idle.side_allowed.return_value = True, False
+    original_wait = client._state_change.wait
+
+    async def wait():
+        if not client._state_change.is_set():
+            keeps.append([call.kwargs["keep_events"] for call in idle.stop.call_args_list])
+            client.close()
+        await original_wait()
+
+    keeps = []
+    client._state_change.wait = wait
+    await _run(client)
+    assert states == [State.INVENTORY_FETCH] * 2
+    assert keeps and all(keeps[0])
+
+
 @pytest.mark.parametrize("state", [State.CHANNEL_SWITCH, State.IDLE, State.EXIT])
 def test_side_mode_stops_when_it_may_not_run_or_on_exit(state):
     # not allowed: watch_slots 1, points paused, outside mining hours, logged out or an auth change

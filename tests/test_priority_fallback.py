@@ -332,6 +332,7 @@ async def test_final_wanted_claim_recalculates_policy_and_releases_priority(stri
     twitch.gui = MagicMock()
     twitch.drop_history = MagicMock()
     twitch._state = claim_state
+    twitch._idle_watch_allowed = False
     twitch._state_change = asyncio.Event()
     twitch._schedule_changed = asyncio.Event()
     twitch._games_update_pending = False

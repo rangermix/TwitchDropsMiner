@@ -356,7 +356,8 @@ class Twitch:
         """
         if self._state is not State.EXIT:
             # prevent state changing once we switch to exit state
-            if state is State.INVENTORY_FETCH and self._state is not state:
+            if state in KEEP_EVENTS_STATES and self._state not in KEEP_EVENTS_STATES:
+                # only where a reload starts: a refresh requested during one enters INVENTORY_FETCH again
                 self._reload_from_idle_watch = self._idle_watch_allowed
             self._state = state
             self._idle_watch_allowed = idle_watch and state is State.IDLE
