@@ -144,7 +144,7 @@ class Twitch:
             self, DATA_DIR / "idle_visits.json", DATA_DIR / "points_history.json", DATA_DIR / "bets.jsonl",
         )
         self._idle_watch_allowed: bool = False
-        # Main mode ran when the inventory reload began; a failed one then returns to it.
+        # The inventory reload began in IDLE with nothing to mine; a failed one then returns to it.
         self._reload_from_idle_watch: bool = False
         self._stream_selector: StreamSelector = StreamSelector()
         # Drop history

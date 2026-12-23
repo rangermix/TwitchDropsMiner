@@ -630,7 +630,7 @@ progress to an ignored drop while the miner intentionally targets another reward
 6. **CHANNEL_SWITCH** - Select best channel to watch based on priority/ACL
 7. Loop between CHANNEL_SWITCH and periodic INVENTORY_FETCH (hourly)
 
-Only the two "nothing to mine" IDLE entries (`change_state(State.IDLE, idle_watch=True)`: no campaigns, and no channel in CHANNEL_SWITCH) start idle watching. Leaving IDLE must go through `change_state`, never a bare `self._state` assignment, so the idle loop stops and releases its channel. With `watch_slots` 2, `change_state` then runs `_side_watch_step()`, which starts idle watching in side mode next to drop mining (see Idle Watching).
+Only the three "nothing to mine" IDLE entries (`change_state(State.IDLE, idle_watch=True)`: no campaigns, no channel in CHANNEL_SWITCH, and a failed inventory reload that began in such an IDLE) start idle watching. Leaving IDLE must go through `change_state`, never a bare `self._state` assignment, so the idle loop stops and releases its channel. With `watch_slots` 2, `change_state` then runs `_side_watch_step()`, which starts idle watching in side mode next to drop mining (see Idle Watching).
 
 ### Authentication and integrated browser login
 
@@ -1464,7 +1464,7 @@ Keep the README, public guides, and contribution guidance consistent with this p
 `IdleWatchService` (`src/services/idle_watch.py`) watches the channels in the
 `idle_channels` setting (lowercase logins, at most 20, validated by
 `IdleChannelSettings`). In main mode (one slot, `watch_slots` 1) it runs only after
-the two "nothing to mine" IDLE entries; any state change stops it and releases its
+the three "nothing to mine" IDLE entries; any state change stops it and releases its
 channel. With one slot it never claims, shares or watches for points while a drop can
 be mined, and in both modes never on a channel drops can use: in main mode a pick that
 `can_watch()` accepts goes to CHANNEL_SWITCH before it is watched. Claims and shares also need `is_mining_time()`.
