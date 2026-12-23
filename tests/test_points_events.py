@@ -1693,7 +1693,8 @@ async def test_points_earned_on_an_unlisted_channel_records_nothing():
 async def test_without_listed_channels_no_history_file_is_written(tmp_path):
     svc, tw, *_ = setup()
     svc._task = None
-    svc.history = PointsHistory(tmp_path / "points_history.json")
+    path = tmp_path / "points_history.json"
+    svc.history = PointsHistory(path)
     tw.settings.idle_channels = []
     await svc.process_points(42, earned(1, "WATCH", 10, 500))
     svc.save_history()
@@ -1705,6 +1706,8 @@ async def test_without_listed_channels_no_history_file_is_written(tmp_path):
     tw.settings.idle_channels = []
     await svc.process_points(42, earned(1, "WATCH", 10, 510))
     assert svc.history.channels == {}
+    # on disk too, although the last write was seconds ago
+    assert json.loads(path.read_text(encoding="utf8"))["channels"] == {}
 
 
 @pytest.mark.asyncio

@@ -1211,8 +1211,10 @@ class IdleWatchService:
                 self.history.gain(int(channel_id), login, reason, total)
         if not self.active:
             # the idle loop's tick does both while it runs
-            self.history.save(self._twitch.settings.idle_channels)
-            self._twitch.gui.points.refresh_history()
+            # the last channel left the list: nothing saves its removal later, so do it now
+            emptied = not self._twitch.settings.idle_channels
+            self.history.save(self._twitch.settings.idle_channels, force=emptied)
+            self._twitch.gui.points.refresh_history(force=emptied)
             return
         watched = self.idle_watched(channel_id)
         listed = self.listed(channel_id)
