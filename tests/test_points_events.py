@@ -1,6 +1,7 @@
 """Channel points events of idle watching: topics, raids, moments, predictions and chat presence."""
 
 import asyncio
+import contextlib
 import logging
 import re
 from datetime import UTC, datetime, timedelta
@@ -1106,3 +1107,90 @@ async def test_stop_leaves_the_chat():
     svc._chat = MagicMock()
     svc.stop()
     svc._chat.leave.assert_called_once()
+
+
+# --- a request that waits in the queue ---
+
+
+def held_client(tw):
+    """A real GQLClient behind tw.gql_request whose auth check waits for the returned gate."""
+    gate, bodies = asyncio.Event(), []
+
+    class Auth:
+        browser_active = False
+
+        async def validate(self):
+            await gate.wait()
+            return self
+
+        def headers(self, **_kwargs):
+            return {}
+
+    class Http:
+        @contextlib.asynccontextmanager
+        async def request(self, _method, _url, *, json, **_kwargs):
+            bodies.append(json)
+            yield SimpleNamespace(json=AsyncMock(return_value=BET_OK))
+
+    tw.gql_request = GQLClient(Http(), Auth(), ClientType.WEB).request
+    return gate, bodies
+
+
+WITHDRAW = {
+    "points paused": lambda svc, tw: setattr(svc, "points_paused", True),
+    "option off": lambda svc, tw: [
+        setattr(tw.settings, name, False) for name in ("predictions_enabled", "follow_raids", "claim_moments")
+    ],
+    "mining paused": lambda svc, tw: setattr(tw.is_mining_time, "return_value", False),
+    "drops can use the channel": lambda svc, tw: setattr(tw.can_watch, "return_value", True),
+    # the same guards hold again after the new login, so only the login itself can withdraw it
+    "new login": lambda svc, tw: svc.reset(),
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("why", [None, *WITHDRAW])
+@pytest.mark.parametrize("action", ["bet", "raid", "moment"])
+async def test_an_action_waiting_in_the_queue_is_withdrawn_when_it_is_no_longer_allowed(action, why, caplog):
+    svc, tw, *_ = setup()
+    gate, bodies = held_client(tw)
+    start = {
+        "bet": lambda: svc.events.predictions.process_event(1, event()),
+        "raid": lambda: svc.events.process_raid(1, raid()),
+        "moment": lambda: svc.events.process_moment(1, moment()),
+    }[action]
+    task = asyncio.create_task(start())
+    await settle()
+    assert bodies == []
+    if why is not None:
+        WITHDRAW[why](svc, tw)
+    with caplog.at_level(logging.INFO, logger="TwitchDrops"):
+        gate.set()
+        await task
+        await settle()
+    assert len(bodies) == (why is None)
+    if why is not None:
+        # nothing was sent: no "may have been placed" and no failure in the points log
+        assert logged(tw) == []
+        assert "not sent" in caplog.text
+        assert svc.events.predictions._placed == {}
+
+
+@pytest.mark.asyncio
+async def test_a_withdrawn_bet_leaves_the_new_logins_bet_on_the_same_event_alone():
+    svc, tw, *_ = setup()
+    gate, bodies = held_client(tw)
+    await svc.events.predictions.process_event(1, event())
+    await settle()
+    svc.reset()
+    svc.balances = {1: 1000}
+    await svc.events.predictions.process_event(1, event())
+    await settle()
+    gate.set()
+    await settle()
+    await settle()
+    assert len(bodies) == 1
+    assert set(svc.events.predictions._placed) == {"e1"}
+
+
+# --- topic room for new channels ---

@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from src.config import State
+from src.config.constants import gql_dispatch_guard
 from src.services.idle_watch import CLAIM_RETRIES, IdleWatchService, Visit
 
 
@@ -60,6 +61,26 @@ def earned(reason, channel_id="123", balance=1510, gain=10):
 
 def sent(tw):
     return [c.args[0] for c in tw.gql_request.call_args_list]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("why", ["paused", "option off", "new login"])
+async def test_a_queued_bonus_claim_is_withdrawn_when_it_is_no_longer_allowed(why):
+    async def queued(op):
+        assert op.dispatch_allowed()
+        if why == "paused":
+            svc.points_paused = True
+        elif why == "option off":
+            tw.settings.claim_channel_points = False
+        else:
+            svc._logins += 1
+        gql_dispatch_guard(op)()
+
+    svc, tw, _ = setup(gql=AsyncMock(side_effect=queued))
+    await svc.process_points(1, claim_msg())
+    tw.gql_request.assert_awaited_once()
+    assert svc._claimed == set() and svc._claiming == set() and not svc._claim_failed
+    tw.gui.points.log.assert_not_called()
 
 
 @pytest.mark.asyncio

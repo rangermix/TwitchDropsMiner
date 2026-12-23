@@ -15,8 +15,8 @@ from src.config import (
     WS_TOPICS_LIMIT,
     WebsocketTopic,
 )
-from src.exceptions import ExitRequest, MinerException
-from src.services.points_common import error_code, remember
+from src.exceptions import ExitRequest, MinerException, RequestInvalid
+from src.services.points_common import NOT_SENT, error_code, remember
 from src.services.predictions import Predictions
 from src.utils import task_wrapper
 
@@ -24,6 +24,7 @@ from src.utils import task_wrapper
 if TYPE_CHECKING:
     from src.config import GQLOperation, JsonType
     from src.core.client import Twitch
+    from src.models.channel import Channel
     from src.services.idle_watch import IdleWatchService
 
 
@@ -120,13 +121,23 @@ class PointsEvents:
         self._raids.clear()
         self._moments.clear()
 
-    async def send(self, op: GQLOperation, *, single_attempt: bool = False) -> tuple[JsonType | None, str | None]:
-        """Send a mutation: (reply, None), or (None, the failure's type name). Never resent here."""
+    async def send(
+        self, op: GQLOperation, channel: Channel, setting: str, *, single_attempt: bool = False,
+    ) -> tuple[JsonType | None, str | None]:
+        """Send a mutation: (reply, None), or (None, the failure's type name). Never resent here.
+
+        The code is NOT_SENT when the action behind setting is no longer allowed on channel once
+        its turn in the request queue comes.
+        """
         op.single_attempt = single_attempt
+        op.dispatch_allowed = self._service.dispatch_guard(channel, setting)
         try:
             return await asyncio.wait_for(self._twitch.gql_request(op), MUTATION_TIMEOUT), None
         except ExitRequest:
             raise
+        except RequestInvalid:
+            logger.info("Twitch request %s not sent: no longer allowed on %s", op["operationName"], channel.name)
+            return None, NOT_SENT
         except (MinerException, aiohttp.ClientError, TimeoutError) as exc:
             # exception type only: a reply body could carry account data
             logger.warning("Twitch request %s failed (%s)", op["operationName"], type(exc).__name__)
@@ -149,8 +160,11 @@ class PointsEvents:
         remember(self._raids, raid_id)
         # sent once: it is visible to the streamer and the raid target
         response, code = await self.send(
-            GQL_OPERATIONS["JoinRaid"].with_variables({"input": {"raidID": raid_id}}), single_attempt=True,
+            GQL_OPERATIONS["JoinRaid"].with_variables({"input": {"raidID": raid_id}}),
+            channel, "follow_raids", single_attempt=True,
         )
+        if code == NOT_SENT:
+            return
         if response is not None:
             code = error_code(response, "joinRaid")
         if code is not None:
@@ -176,8 +190,10 @@ class PointsEvents:
         remember(self._moments, moment_id)
         response, code = await self.send(
             GQL_OPERATIONS["CommunityMomentCallout_Claim"].with_variables({"input": {"momentID": moment_id}}),
-            single_attempt=True,
+            channel, "claim_moments", single_attempt=True,
         )
+        if code == NOT_SENT:
+            return
         if response is not None:
             code = error_code(response, "claimCommunityMoment")
         if code is not None:

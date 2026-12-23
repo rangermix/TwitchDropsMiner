@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from src.config import GQL_OPERATIONS
 from src.exceptions import GQLException
-from src.services.points_common import error_code, remember
+from src.services.points_common import NOT_SENT, error_code, remember
 from src.utils import task_wrapper
 
 
@@ -243,9 +243,15 @@ class Predictions:
             "transactionID": secrets.token_hex(16),
         }})
         # kept before sending: whatever the reply says, a prediction-result that comes is logged
-        remember(self._placed, event_id, (channel.name, title))
+        placed = (channel.name, title)
+        remember(self._placed, event_id, placed)
         # sent once: it spends points
-        response, code = await self._send(op, single_attempt=True)
+        response, code = await self._send(op, channel, "predictions_enabled", single_attempt=True)
+        if code == NOT_SENT:
+            # after a new login the entry can already belong to that login's own bet
+            if self._placed.get(event_id) is placed:
+                del self._placed[event_id]
+            return
         if response is not None:
             code = error_code(response, "makePrediction")
         elif code != GQLException.__name__:
