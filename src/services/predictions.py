@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from src.config import GQL_OPERATIONS
 from src.exceptions import GQLException
-from src.services.points_common import NOT_SENT, error_code, remember
+from src.services.points_common import NOT_SENT, error_code, forget, remember
 from src.utils import task_wrapper
 
 
@@ -102,7 +102,7 @@ class Predictions:
         self._latest: dict[str, tuple[Channel, JsonType]] = {}
         self._timers: dict[str, asyncio.Task[None]] = {}
         # events that are handled (bet, skipped, ended, or bet on by the account): never bet on again
-        self._handled: dict[str, None] = {}
+        self._handled: dict[str, object] = {}
         # open events logged once as having no usable window; a later update with one still gets its timer
         self._no_window: dict[str, None] = {}
         # event id -> (channel name, title) of every sent bet, for the result lines
@@ -228,7 +228,8 @@ class Predictions:
         channel, event = entry
         title = self._title(event)
         # used up before sending: a bet is never sent twice, also not after an unknown outcome
-        remember(self._handled, event_id)
+        attempt = object()
+        remember(self._handled, event_id, attempt)
         choice = self._refusal(channel, event)
         if choice == NOT_ALLOWED:
             # paused, option off, offline, a drop channel...: not a skipped bet, like the no-window path
@@ -246,11 +247,12 @@ class Predictions:
         placed = (channel.name, title)
         remember(self._placed, event_id, placed)
         # sent once: it spends points
-        response, code = await self._send(op, channel, "predictions_enabled", single_attempt=True)
+        response, code = await self._send(op, lambda: self._service.may_act(channel, "predictions_enabled"))
         if code == NOT_SENT:
-            # after a new login the entry can already belong to that login's own bet
-            if self._placed.get(event_id) is placed:
-                del self._placed[event_id]
+            # a later update of the event may still bet; not when it ended, the account bet on it itself,
+            # or another login took the event over
+            forget(self._placed, event_id, placed)
+            forget(self._handled, event_id, attempt)
             return
         if response is not None:
             code = error_code(response, "makePrediction")

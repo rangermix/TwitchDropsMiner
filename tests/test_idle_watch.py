@@ -160,6 +160,18 @@ async def test_track_subscribes_stream_topics_and_respects_cap():
     twitch.gui.channels.display.assert_called_once()
 
 
+@pytest.mark.asyncio
+async def test_track_makes_room_before_it_adds_the_stream_topics():
+    gql = AsyncMock(return_value=[user(1, "a", live=False), user(2, "b", live=False)])
+    svc, twitch = service(idle=["a", "b"], gql=gql)
+    order = MagicMock()
+    svc.events.make_room = order.make_room
+    twitch.websocket.add_topics = order.add_topics
+    await svc.track()
+    assert [c[0] for c in order.mock_calls] == ["make_room", "add_topics"]
+    order.make_room.assert_called_once_with(4)
+
+
 def test_live_channels_follow_list_order_and_skip_banned_offline():
     chans = {1: fake(1, 1, login="a"), 2: fake(2, 2, login="b", banned=True),
              3: fake(3, 3, login="c", online=False), 4: fake(4, 4, login="d")}
