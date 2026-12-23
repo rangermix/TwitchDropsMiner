@@ -17,7 +17,13 @@ import src.services.predictions as pred_mod
 from src.api.gql_client import GQLClient
 from src.config import MAX_WEBSOCKETS, WS_TOPICS_LIMIT, ClientType, State, WebsocketTopic
 from src.core.client import Twitch
-from src.exceptions import ExitRequest, GQLException, GQLServerError, MinerException, RequestException
+from src.exceptions import (
+    ExitRequest,
+    GQLException,
+    GQLServerError,
+    MinerException,
+    RequestException,
+)
 from src.services.chat_presence import ChatPresence
 from src.services.idle_watch import IdleWatchService
 from src.services.predictions import PredictionStrategy
