@@ -383,7 +383,7 @@ the reason per channel when it changes, so a stream that keeps the slot empty ca
   balance orders TDM keeps watching its channel while it stays live, until another
   live listed channel's balance is more than 1000 points lower (`points_low`) or higher
   (`points_high`); a visit to a new stream still goes first. Between a favorite and a
-  channel that is not one, that margin does not apply: the favorite takes over at once.
+  channel that is not one, that margin does not apply.
 - `idle_streak_first` (on by default) makes the watch streak visits. Turned off, TDM
   makes no visits and watches the first channel in priority order.
 - `streak_recovery` (on by default): a visit that ran its full 7 minutes without a watch
