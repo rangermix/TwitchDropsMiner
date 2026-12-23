@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import json
 import logging
 import math
 import re
@@ -76,6 +77,15 @@ def sent(tw):
 
 def logged(tw):
     return [c.args[0] for c in tw.gui.points.log.call_args_list]
+
+
+def fail_after_sending(tw, error):
+    """Make the request fail once it left the queue: the client asked dispatch_allowed and sent it."""
+    async def gql(op):
+        assert op.dispatch_allowed() is True
+        raise error
+
+    tw.gql_request.side_effect = gql
 
 
 async def settle():
@@ -368,6 +378,7 @@ async def test_join_raid_timeout_is_a_failure(monkeypatch):
     svc, tw, *_ = setup()
 
     async def slow(op):
+        assert op.dispatch_allowed() is True
         await asyncio.sleep(1)
 
     tw.gql_request = slow
@@ -736,7 +747,7 @@ async def test_bet_error_replies_are_logged_and_never_resent(reply, code):
 @pytest.mark.asyncio
 async def test_a_failed_bet_request_is_not_resent():
     svc, tw, *_ = setup()
-    tw.gql_request.side_effect = GQLException("Mutation response was not confirmed")
+    fail_after_sending(tw, GQLException("Mutation response was not confirmed"))
     await svc.events.predictions.process_event(1, event())
     await settle()
     await svc.events.predictions.process_event(1, event())
@@ -757,7 +768,7 @@ async def test_a_failed_bet_request_is_not_resent():
 ])
 async def test_a_bet_without_an_answer_may_be_placed_and_its_result_is_logged(error):
     svc, tw, *_ = setup()
-    tw.gql_request.side_effect = error
+    fail_after_sending(tw, error)
     await svc.events.predictions.process_event(1, event())
     await settle()
     await svc.events.predictions.process_event(1, event())
@@ -1000,7 +1011,7 @@ async def test_accepted_bet_is_marked_placed():
 @pytest.mark.asyncio
 async def test_unknown_reply_stays_unconfirmed():
     svc, tw, *_ = setup()
-    tw.gql_request.side_effect = TimeoutError()
+    fail_after_sending(tw, TimeoutError())
     await svc.events.predictions.process_event(1, event())
     await settle()
     assert [r["status"] for r in svc.bet_log.entries(42)] == ["sending"]
@@ -1773,18 +1784,21 @@ WITHDRAW = {
 }
 
 
+def start(svc, action):
+    return {
+        "bet": lambda: svc.events.predictions.process_event(1, event()),
+        "raid": lambda: svc.events.process_raid(1, raid()),
+        "moment": lambda: svc.events.process_moment(1, moment()),
+    }[action]()
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("why", [None, *WITHDRAW])
 @pytest.mark.parametrize("action", ["bet", "raid", "moment"])
 async def test_an_action_waiting_in_the_queue_is_withdrawn_when_it_is_no_longer_allowed(action, why, caplog):
     svc, tw, *_ = setup()
     gate, bodies = held_client(tw)
-    start = {
-        "bet": lambda: svc.events.predictions.process_event(1, event()),
-        "raid": lambda: svc.events.process_raid(1, raid()),
-        "moment": lambda: svc.events.process_moment(1, moment()),
-    }[action]
-    task = asyncio.create_task(start())
+    task = asyncio.create_task(start(svc, action))
     await settle()
     assert bodies == []
     if why is not None:
@@ -1800,6 +1814,63 @@ async def test_an_action_waiting_in_the_queue_is_withdrawn_when_it_is_no_longer_
         assert "not sent" in caplog.text
         assert svc.events.predictions._placed == {}
         assert not svc.bet_log.has_pending(42) and svc.bet_log.entries(42) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("why", ["reload", "login takes too long"])
+@pytest.mark.parametrize("action", ["bet", "raid", "moment"])
+async def test_an_action_that_never_left_the_queue_can_still_run_on_a_later_message(action, why, monkeypatch):
+    svc, tw, *_ = setup()
+    gate, bodies = held_client(tw)
+    if why == "login takes too long":
+        monkeypatch.setattr("src.services.points_events.MUTATION_TIMEOUT", 0.01)
+    task = asyncio.create_task(start(svc, action))
+    await settle()
+    await start(svc, action)  # Twitch repeats the message while the request waits
+    if why == "reload":
+        svc._task = None
+        gate.set()
+    else:
+        await asyncio.sleep(0.05)
+        gate.set()
+    await task
+    await settle()
+    # not sent, and not reported as failed or maybe placed
+    assert bodies == [] and logged(tw) == []
+    assert not svc.bet_log.has("e1")
+    svc._task = MagicMock(done=lambda: False)
+    for _ in range(2):  # once only
+        await start(svc, action)
+        await settle()
+    assert len(bodies) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_withdrawn_bet_stays_handled_when_the_account_bet_on_the_event_meanwhile():
+    svc, tw, *_ = setup()
+    gate, bodies = held_client(tw)
+    await svc.events.predictions.process_event(1, event())
+    await settle()
+    await svc.events.predictions.process_result(42, made())
+    svc.points_paused = True
+    gate.set()
+    await settle()
+    svc.points_paused = False
+    await svc.events.predictions.process_event(1, event())
+    await settle()
+    assert bodies == []
+
+
+@pytest.mark.asyncio
+async def test_a_queued_raid_is_not_joined_after_the_watch_moved_to_another_channel():
+    svc, tw, _, b = setup()
+    gate, bodies = held_client(tw)
+    task = asyncio.create_task(start(svc, "raid"))
+    await settle()
+    svc.watched = tw._watching = b
+    gate.set()
+    await task
+    assert bodies == [] and logged(tw) == []
 
 
 @pytest.mark.asyncio

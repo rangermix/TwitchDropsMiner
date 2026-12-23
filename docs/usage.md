@@ -592,7 +592,9 @@ the reason per channel when it changes, so a stream that keeps the slot empty ca
   are paused or outside mining hours. Raids and chat use only the watched channel;
   claims, moments and predictions use every live listed channel. TDM follows the raid,
   moment and prediction events only while idle watching and only for the options that
-  are on.
+  are on. A request that had to wait, for example for a login, is checked once more when
+  its turn comes. If the action is no longer allowed, or another login started, TDM does
+  not send it; a later message about the same raid, moment or prediction can start it again.
 - While idle watching, TDM sends a stream lookup for listed channels it does not track
   yet, a channel points read when it starts watching a channel, one batched channel
   points read of the live listed channels about every 5 minutes, and a watch

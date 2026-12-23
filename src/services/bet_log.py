@@ -94,6 +94,17 @@ class BetLog:
         """Twitch refused the bet; None for an unknown id."""
         return self._status(event_id, "refused")
 
+    def withdrawn(self, event_id: str) -> dict[str, Any] | None:
+        """Drop the record of a bet that was never sent; None for an unknown id.
+
+        The copy it returns says "refused", which takes the bet off the dashboard.
+        """
+        record = self._records.pop(event_id, None)
+        if record is None:
+            return None
+        self._write(None)
+        return self._shown(record | {"status": "refused"})
+
     def _status(self, event_id: str, status: str) -> dict[str, Any] | None:
         record = self._records.get(event_id)
         if record is None:

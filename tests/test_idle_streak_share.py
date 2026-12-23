@@ -51,6 +51,7 @@ def make_gql(reads, shares=None):
             return reads
         assert op.single_attempt is True  # a share is never resent by the client
         assert "shareViewerMilestone" in op["query"]
+        assert op.dispatch_allowed() is True  # the client asks right before it sends
         item = shares.pop(0) if len(shares) > 1 else shares[0]
         if isinstance(item, Exception):
             raise item
@@ -298,6 +299,21 @@ async def test_a_queued_share_is_withdrawn_and_keeps_its_attempts(monkeypatch, w
 
 
 @pytest.mark.asyncio
+async def test_a_share_cancelled_while_it_waits_in_the_queue_keeps_its_attempts(monkeypatch):
+    monkeypatch.setattr("src.services.idle_watch.STREAK_SHARE_TIMEOUT", 0.05)
+
+    async def gql(op):
+        if isinstance(op, list):
+            return [read([milestone()])]
+        await asyncio.Event().wait()  # its turn never comes: the guard is not asked
+
+    svc, tw = setup(gql=AsyncMock(side_effect=gql))
+    await svc.share_streaks()
+    assert len(shares(tw)) == 1
+    assert svc._share_tries[("m1", 9)] == 0
+
+
+@pytest.mark.asyncio
 async def test_read_answer_for_another_channel_is_skipped():
     # answers are matched to channels by the channel id they carry, not by position alone
     svc, tw = setup(gql=make_gql([read([milestone("m1")], "999"), read([milestone("m2")], "456")]))
@@ -521,6 +537,7 @@ async def test_share_hanging_past_the_check_timeout_is_not_resent(monkeypatch, c
     async def gql(op):
         if isinstance(op, list):
             return [read([milestone()])]
+        assert op.dispatch_allowed() is True
         await hang.wait()
 
     svc, tw = setup(gql=AsyncMock(side_effect=gql))

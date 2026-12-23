@@ -9,12 +9,13 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from src.config.settings import ChannelOptionSettings, Settings, default_settings
+from src.exceptions import RequestInvalid
 from src.services.idle_points import WatchPriority
 from src.services.idle_watch import Visit
 from src.web.managers.settings import SettingsManager
 from tests.test_idle_points import setup as points_setup
 from tests.test_idle_streak_share import setup as share_setup
-from tests.test_idle_streak_share import shares
+from tests.test_idle_streak_share import milestone, read, shares
 from tests.test_points_runtime import priority_service
 from tests.test_wanted_queue_order import client  # noqa: F401 (pytest fixture)
 
@@ -341,6 +342,22 @@ async def test_no_streak_share_for_a_channel_with_streaks_off():
     await svc.share_streaks()
     assert shares(tw) == []
     assert tw.gql_request.call_count == 0  # not even read
+
+
+@pytest.mark.asyncio
+async def test_a_queued_streak_share_is_withdrawn_when_streaks_go_off_for_the_channel():
+    asked = []
+
+    async def gql(op):
+        if isinstance(op, list):
+            return [read([milestone()])]
+        tw.settings.idle_channel_options = {"a": {"streaks": False}}
+        asked.append(op.dispatch_allowed())
+        raise RequestInvalid
+
+    svc, tw = share_setup(gql=AsyncMock(side_effect=gql))
+    await svc.share_streaks()
+    assert asked == [False] and set(svc._share_tries.values()) == {0}
 
 
 @pytest.mark.asyncio

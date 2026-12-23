@@ -1766,7 +1766,12 @@ live in `gui.points`, translated in every locale.
   `side_candidate()`. Raids also need
   `idle_watched()` (the loop's pick, still watched). Raid, moment and prediction ids are
   used up before sending (newest `EVENTS_KEPT` kept, cleared on an auth change), so a
-  repeated message, failure or unknown outcome is never resent. `JoinRaid`,
+  repeated message, failure or unknown outcome is never resent. The same checks run once
+  more when the request's turn in the queue comes: `dispatch_guard()` gives the operation a
+  `DispatchGuard` (`points_common.py`) as `dispatch_allowed`, which also refuses after an
+  auth change (`_logins`). A request that never passed it was not sent: `send()` returns
+  `NOT_SENT`, nothing goes to the points log, `forget()` frees the id for a later message,
+  `BetLog.withdrawn()` drops the bet's record, and a share gets its attempts back. `JoinRaid`,
   `CommunityMomentCallout_Claim` and `MakePrediction` are `single_attempt`: a top-level GQL error raises `GQLException`
   when every error names a refusal (Twitch's `IntegrityCheckFailed` on JoinRaid), else
   `GQLServerError` (a message in `SERVER_ERRORS` of `src/api/gql_client.py`, such as

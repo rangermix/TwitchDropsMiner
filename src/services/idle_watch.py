@@ -36,7 +36,7 @@ from src.models.channel import READ_ERRORS, STREAM_CHECK_TIMEOUT, Channel
 from src.services.bet_log import BetLog
 from src.services.chat_presence import ChatPresence
 from src.services.idle_points import PointsReader, WatchPriority
-from src.services.points_common import error_code
+from src.services.points_common import DispatchGuard, error_code
 from src.services.points_events import PointsEvents
 from src.services.points_history import PointsHistory
 from src.utils import chunk, json_save, task_wrapper
@@ -885,7 +885,7 @@ class IdleWatchService:
         op = GQL_OPERATIONS["ClaimCommunityPoints"].with_variables(
             {"input": {"claimID": claim_id, "channelID": str(channel.id)}},
         )
-        op.dispatch_allowed = self.dispatch_guard(channel, "claim_channel_points")
+        op.dispatch_allowed = self.dispatch_guard(lambda: self.may_act(channel, "claim_channel_points"))
         self._claiming.add(claim_id)
         try:
             response = await self.gql(op)
@@ -1042,10 +1042,10 @@ class IdleWatchService:
             and (not self.side or self.side_candidate(channel))
         )
 
-    def dispatch_guard(self, channel: Channel, setting: str) -> Callable[[], bool]:
-        """may_act again when a queued request's turn comes, and only for the login that queued it."""
+    def dispatch_guard(self, allowed: Callable[[], bool]) -> DispatchGuard:
+        """allowed() again when a queued request's turn comes, and only for the login that queued it."""
         logins = self._logins
-        return lambda: logins == self._logins and self.may_act(channel, setting)
+        return DispatchGuard(lambda: logins == self._logins and allowed())
 
     async def _share(self, channel: Channel, milestone: JsonType) -> bool:
         """Send one share unless it is done, used up or no longer allowed; True when it was sent."""
@@ -1078,17 +1078,19 @@ class IdleWatchService:
         # session does not replay it after an auth renewal either, so that share is lost, not
         # resent: one lost share beats a double notice.
         op.single_attempt = True
-        op.dispatch_allowed = self.dispatch_guard(channel, "share_watch_streaks")
+        op.dispatch_allowed = guard = self.dispatch_guard(lambda: self._may_share(channel))
+        response = None
         try:
-            response = await self.gql(op)
-        except RequestInvalid:
-            # nothing was sent: the attempts are free again, unless another account took the store over
-            if key in self._share_tries:
+            with contextlib.suppress(RequestInvalid):
+                response = await self.gql(op)
+        finally:
+            # nothing was sent, also after a cancelled wait: the attempts are free again, unless
+            # another account took the store over
+            if response is None and not guard.passed and key in self._share_tries:
                 self._share_tries[key] = tries
                 self._save()
-            return False
         if response is None:
-            return True  # _gql logged it
+            return guard.passed  # gql() logged a failure
         try:
             result = response["data"]["shareViewerMilestone"]  # type: ignore[index,call-overload]
         except (KeyError, TypeError):

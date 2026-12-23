@@ -103,6 +103,24 @@ def test_a_second_sending_line_for_a_known_id_is_ignored(tmp_path):
     assert [r["stake"] for r in log.entries(1)] == [100]
 
 
+@pytest.mark.parametrize("write_fails", [False, True])
+def test_a_withdrawn_bet_leaves_no_record_and_can_be_sent_again(tmp_path, monkeypatch, write_fails):
+    path = tmp_path / "bets.jsonl"
+    log = BetLog(path)
+    bet(log, "other")
+    bet(log)
+    if write_fails:
+        monkeypatch.setattr(log, "_replace", lambda *_: (_ for _ in ()).throw(PermissionError("denied")))
+    gone = log.withdrawn("e")
+    assert gone["status"] == "refused" and "user_id" not in gone
+    assert not log.has("e") and log.has("other")
+    monkeypatch.undo()
+    assert log.withdrawn("e") is None
+    assert bet(log) is not None
+    assert [r["event_id"] for r in BetLog(path).entries(1)] == [r["event_id"] for r in log.entries(1)]
+    assert len(log.entries(1)) == 2
+
+
 def test_refused_is_hidden_but_blocks_and_a_late_result_counts(tmp_path):
     path = tmp_path / "bets.jsonl"
     log = BetLog(path, now=Clock())
