@@ -55,7 +55,7 @@ def side_service(live, *, drop=None, mining=True):
     return svc, tw
 
 
-async def settle(seconds=0.03):
+async def settle(seconds=0.15):
     await asyncio.sleep(seconds)
 
 
