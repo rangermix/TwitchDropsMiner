@@ -554,6 +554,28 @@ async def test_cleanup_retries_when_a_child_disappears_but_profile_remains(monke
 
 
 @pytest.mark.asyncio
+async def test_cleanup_outlasts_a_lock_that_a_killed_browser_releases_late(monkeypatch, tmp_path):
+    profile = tmp_path / "owned"
+    profile.mkdir()
+    (profile / "Cookies").write_text("temporary-browser-data")
+    browser = login_helper.NativeFirefox()
+    browser.profile = profile
+    remove = login_helper.shutil.rmtree
+    attempts = []
+
+    def locked_remove(path, **kwargs):
+        attempts.append(path)
+        if len(attempts) <= 6:  # still locked after 1.25 seconds
+            raise PermissionError("a dying child process still holds a file")
+        remove(path, **kwargs)
+
+    monkeypatch.setattr(login_helper.shutil, "rmtree", locked_remove)
+    await browser.close()
+    assert not profile.exists()
+    assert browser.profile is None
+
+
+@pytest.mark.asyncio
 async def test_persistent_profile_lock_is_reported_without_claiming_cleanup(monkeypatch, tmp_path):
     profile = tmp_path / "owned"
     profile.mkdir()
@@ -562,6 +584,7 @@ async def test_persistent_profile_lock_is_reported_without_claiming_cleanup(monk
     browser.profile = profile
     remove = Mock(side_effect=PermissionError("private-profile-path"))
     monkeypatch.setattr(login_helper.shutil, "rmtree", remove)
+    monkeypatch.setattr(browser, "PROFILE_ATTEMPTS", 4)
     with pytest.raises(SessionError, match="HELPER_PROFILE_CLEANUP") as error:
         await browser.close()
     assert "private-profile-path" not in str(error.value)
