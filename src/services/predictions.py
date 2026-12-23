@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from src.config import GQL_OPERATIONS
 from src.exceptions import GQLException
-from src.services.points_common import error_code, remember
+from src.services.points_common import NOT_SENT, error_code, remember
 from src.utils import task_wrapper
 
 
@@ -336,7 +336,12 @@ class Predictions:
             "transactionID": secrets.token_hex(16),
         }})
         # sent once: it spends points
-        response, code = await self._send(op, single_attempt=True)
+        response, code = await self._send(op, channel, "predictions_enabled", single_attempt=True)
+        if code == NOT_SENT:
+            # Twitch never saw it: recorded like a refusal, so it leaves the dashboard and keeps no topic
+            self._placed.pop(event_id, None)
+            self._changed(bet_log.refused(event_id))
+            return
         if response is not None:
             code = error_code(response, "makePrediction")
         elif code != GQLException.__name__:

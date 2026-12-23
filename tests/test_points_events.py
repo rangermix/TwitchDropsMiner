@@ -1,6 +1,7 @@
 """Channel points events of idle watching: topics, raids, moments, predictions and chat presence."""
 
 import asyncio
+import contextlib
 import logging
 import math
 import re
@@ -1712,3 +1713,104 @@ async def test_a_balance_read_of_an_unlisted_channel_records_no_sample():
     await svc.apply_points(z, reply)
     await svc.apply_points(b, {"data": {"community": {"channel": {"id": "2", "self": {"communityPoints": {"balance": 55, "availableClaim": None}}}}}})
     assert list(svc.history.channels) == [2] and svc.history.channels[2]["samples"][-1][1] == 55
+
+
+# --- a request that waits in the queue ---
+
+
+def held_client(tw):
+    """A real GQLClient behind tw.gql_request whose auth check waits for the returned gate."""
+    gate, bodies = asyncio.Event(), []
+
+    class Auth:
+        browser_active = False
+
+        async def validate(self):
+            await gate.wait()
+            return self
+
+        def headers(self, **_kwargs):
+            return {}
+
+    class Http:
+        @contextlib.asynccontextmanager
+        async def request(self, _method, _url, *, json, **_kwargs):
+            bodies.append(json)
+            yield SimpleNamespace(json=AsyncMock(return_value=BET_OK))
+
+    tw.gql_request = GQLClient(Http(), Auth(), ClientType.WEB).request
+    return gate, bodies
+
+
+WITHDRAW = {
+    "points paused": lambda svc, tw: setattr(svc, "points_paused", True),
+    "option off": lambda svc, tw: [
+        setattr(tw.settings, name, False) for name in ("predictions_enabled", "follow_raids", "claim_moments")
+    ],
+    "mining paused": lambda svc, tw: setattr(tw.is_mining_time, "return_value", False),
+    "drops can use the channel": lambda svc, tw: setattr(tw.can_watch, "return_value", True),
+    # the same guards hold again after the new login, so only the login itself can withdraw it
+    "new login": lambda svc, tw: svc.reset(),
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("why", [None, *WITHDRAW])
+@pytest.mark.parametrize("action", ["bet", "raid", "moment"])
+async def test_an_action_waiting_in_the_queue_is_withdrawn_when_it_is_no_longer_allowed(action, why, caplog):
+    svc, tw, *_ = setup()
+    gate, bodies = held_client(tw)
+    start = {
+        "bet": lambda: svc.events.predictions.process_event(1, event()),
+        "raid": lambda: svc.events.process_raid(1, raid()),
+        "moment": lambda: svc.events.process_moment(1, moment()),
+    }[action]
+    task = asyncio.create_task(start())
+    await settle()
+    assert bodies == []
+    if why is not None:
+        WITHDRAW[why](svc, tw)
+    with caplog.at_level(logging.INFO, logger="TwitchDrops"):
+        gate.set()
+        await task
+        await settle()
+    assert len(bodies) == (why is None)
+    if why is not None:
+        # nothing was sent: no "may have been placed" and no failure in the points log
+        assert logged(tw) == []
+        assert "not sent" in caplog.text
+        assert svc.events.predictions._placed == {}
+        assert not svc.bet_log.has_pending(42) and svc.bet_log.entries(42) == []
+
+
+@pytest.mark.asyncio
+async def test_a_withdrawn_bet_is_not_placed_by_the_new_login_either():
+    svc, tw, *_ = setup()
+    gate, bodies = held_client(tw)
+    await svc.events.predictions.process_event(1, event())
+    await settle()
+    svc.reset()
+    svc.balances = {1: 1000}
+    await svc.events.predictions.process_event(1, event())
+    await settle()
+    gate.set()
+    await settle()
+    await settle()
+    # the bet log keeps the event: one bet at most, whatever the account
+    assert bodies == [] and svc.events.predictions._placed == {}
+
+
+# --- topic room for new channels ---
+
+
+def test_event_topics_give_way_to_the_stream_topics_of_new_channels():
+    svc, tw, *_ = setup()
+    svc.events.sync()
+    fill(tw, MAX_WEBSOCKETS * WS_TOPICS_LIMIT - len(ALL) - 2)
+    svc.events.make_room(2)
+    assert subscribed(tw) >= ALL  # enough room: nothing changes
+    svc.events.make_room(4)
+    assert not subscribed(tw) & ALL
+    tw.websocket.add_topics([WebsocketTopic("Channel", "StreamState", i, AsyncMock()) for i in range(1, 5)])
+    svc.events.sync()  # what still fits comes back
+    assert len(subscribed(tw) & ALL) == 4

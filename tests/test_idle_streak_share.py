@@ -271,6 +271,33 @@ async def test_one_share_attempt_sends_the_mutation_once(monkeypatch, caplog, me
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("why", ["option off", "new login"])
+async def test_a_queued_share_is_withdrawn_and_keeps_its_attempts(monkeypatch, why):
+    async def answer(op, single_attempt=False):
+        return [read([milestone()])] if isinstance(op, list) else SHARE_OK
+
+    client, browser = real_client(monkeypatch, answer)
+
+    async def request(op):
+        if not isinstance(op, list):  # withdrawn while the share waits for its turn
+            if why == "option off":
+                tw.settings.share_watch_streaks = False
+            else:
+                svc._logins += 1
+        return await client.request(op)
+
+    svc, tw = setup(gql=request)
+    await svc.share_streaks()
+    assert sent_shares(browser) == []
+    # nothing was sent, so a later check may still share it
+    tw.settings.share_watch_streaks = True
+    tw.gql_request = client.request
+    svc._share_checked -= STREAK_SHARE_CHECK_SECONDS
+    await svc.share_streaks()
+    assert len(sent_shares(browser)) == 1
+
+
+@pytest.mark.asyncio
 async def test_read_answer_for_another_channel_is_skipped():
     # answers are matched to channels by the channel id they carry, not by position alone
     svc, tw = setup(gql=make_gql([read([milestone("m1")], "999"), read([milestone("m2")], "456")]))

@@ -30,7 +30,7 @@ from src.config import (
     State,
 )
 from src.config.settings import ChannelOptionSettings
-from src.exceptions import ExitRequest, GQLException, MinerException
+from src.exceptions import ExitRequest, GQLException, MinerException, RequestInvalid
 from src.i18n import _
 from src.models.channel import READ_ERRORS, STREAM_CHECK_TIMEOUT, Channel
 from src.services.bet_log import BetLog
@@ -43,7 +43,7 @@ from src.utils import chunk, json_save, task_wrapper
 
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from src.config import GQLRequest, JsonType
@@ -170,6 +170,8 @@ class IdleWatchService:
         self._claimed: set[str] = set()
         # claim ids with a request in flight, so a repeated message does not send twice
         self._claiming: set[str] = set()
+        # counts auth changes: a request queued under an earlier login is not sent
+        self._logins = 0
         # the last claim on the watched channel failed; the tick reads its points again, at most
         # CLAIM_RETRIES times until a claim succeeds or the channel changes
         self._claim_failed = False
@@ -472,6 +474,7 @@ class IdleWatchService:
         Visits and share keys stay: they belong to an account, and the next idle entry drops them
         when another account logged in (see _use_account).
         """
+        self._logins += 1
         self.visit = None
         self._side_pick = None
         self._last_visit = None
@@ -689,6 +692,10 @@ class IdleWatchService:
             # no response body: the exception type is enough to diagnose
             logger.warning("Idle channel lookup failed (%s), retrying", type(exc).__name__)
         live, now = self.live_channels(), time.monotonic()
+        # any of them, not only the pick: tracking adds channels without a channel event. No watch,
+        # balance read or claim happens on a channel drops can use; side mode never hands over
+        if not self.side and any(self._hand_to_drops(c) for c in live):
+            return True
         candidates = live
         if self.side:
             # the drop channel, channels drops can use and streams with a campaign for a mined game are never picked
@@ -703,10 +710,6 @@ class IdleWatchService:
         self._save()
         self.history.save(tw.settings.idle_channels)
         tw.gui.points.refresh_history()
-        # side mode picks only side candidates, which drops cannot use, so this hands over in main mode only
-        if self._hand_to_drops(channel):
-            # no watch, balance read or claim on a channel drops can use
-            return True
         if self.visit is not self._last_visit:
             if self._last_visit is not None:
                 logger.info("Idle visit ended: broadcast %s", self._last_visit.broadcast_id)
@@ -847,7 +850,7 @@ class IdleWatchService:
         name = name or op["operationName"]  # type: ignore[index,call-overload]
         try:
             response = await (self._send_split(op) if isinstance(op, list) else self._twitch.gql_request(op))
-        except ExitRequest:
+        except (ExitRequest, RequestInvalid):
             raise
         except (MinerException, aiohttp.ClientError, TimeoutError) as exc:
             logger.warning("Twitch request %s failed (%s)", name, type(exc).__name__)
@@ -879,11 +882,15 @@ class IdleWatchService:
             or not self.may_act(channel, "claim_channel_points")
         ):
             return
+        op = GQL_OPERATIONS["ClaimCommunityPoints"].with_variables(
+            {"input": {"claimID": claim_id, "channelID": str(channel.id)}},
+        )
+        op.dispatch_allowed = self.dispatch_guard(channel, "claim_channel_points")
         self._claiming.add(claim_id)
         try:
-            response = await self.gql(GQL_OPERATIONS["ClaimCommunityPoints"].with_variables(
-                {"input": {"claimID": claim_id, "channelID": str(channel.id)}},
-            ))
+            response = await self.gql(op)
+        except RequestInvalid:
+            return
         finally:
             self._claiming.discard(claim_id)
         # a failed claim stays unclaimed: the next tick reads the watched channel's points again and
@@ -1035,6 +1042,11 @@ class IdleWatchService:
             and (not self.side or self.side_candidate(channel))
         )
 
+    def dispatch_guard(self, channel: Channel, setting: str) -> Callable[[], bool]:
+        """may_act again when a queued request's turn comes, and only for the login that queued it."""
+        logins = self._logins
+        return lambda: logins == self._logins and self.may_act(channel, setting)
+
     async def _share(self, channel: Channel, milestone: JsonType) -> bool:
         """Send one share unless it is done, used up or no longer allowed; True when it was sent."""
         milestone_id = milestone["id"]
@@ -1066,7 +1078,15 @@ class IdleWatchService:
         # session does not replay it after an auth renewal either, so that share is lost, not
         # resent: one lost share beats a double notice.
         op.single_attempt = True
-        response = await self.gql(op)
+        op.dispatch_allowed = self.dispatch_guard(channel, "share_watch_streaks")
+        try:
+            response = await self.gql(op)
+        except RequestInvalid:
+            # nothing was sent: the attempts are free again, unless another account took the store over
+            if key in self._share_tries:
+                self._share_tries[key] = tries
+                self._save()
+            return False
         if response is None:
             return True  # _gql logged it
         try:
@@ -1437,6 +1457,7 @@ class IdleWatchService:
         for channel in new:
             twitch.channels[channel.id] = channel
             twitch.gui.channels.display(channel, add=True)
+        self.events.make_room(TOPICS_PER_CHANNEL * len(new))
         twitch._add_channel_topics(new)
         by_login = {c.login: c for c in twitch.channels.values()} | resolved
         for login in logins:

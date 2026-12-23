@@ -7,6 +7,8 @@ from typing import Any
 
 # event ids kept for "once per event" and for the results of placed bets, oldest dropped first
 EVENTS_KEPT = 200
+# the result of an action that was withdrawn before it reached Twitch
+NOT_SENT = "not sent"
 
 
 def remember(store: dict[str, Any], key: str, value: Any = None) -> None:
