@@ -141,6 +141,21 @@ async def test_only_a_next_watch_drop_that_is_open_now_is_worth_waiting_for(chan
 
 
 @pytest.mark.asyncio
+async def test_next_drop_with_two_prerequisites_waits_until_both_claims_are_on_the_way():
+    twitch = _twitch()
+    campaign = _campaign(
+        twitch, _drop("a", minutes=59), _drop("other", minutes=59),
+        _drop("b") | {"preconditionDrops": [{"id": "a"}, {"id": "other"}]},
+    )
+    first, other = campaign.timed_drops["a"], campaign.timed_drops["other"]
+    first.report_twitch_minutes(60)
+    assert not first.claim_unlocks_next and campaign.can_earn()
+    other.report_twitch_minutes(60)
+    assert first.claim_unlocks_next and other.claim_unlocks_next and campaign.can_earn()
+    twitch.drop_claims.clear()
+
+
+@pytest.mark.asyncio
 async def test_unrelated_replan_and_reload_keep_the_campaign_until_the_grace_period_ends():
     twitch = _twitch()
 

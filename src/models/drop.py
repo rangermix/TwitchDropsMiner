@@ -479,10 +479,16 @@ class TimedDrop(BaseDrop):
             or not self.auto_claim_enabled or self.claim_requires_account_link
         ):
             return False
-        now = datetime.now(UTC)
+        now, drops = datetime.now(UTC), self.campaign.timed_drops
         return any(
             self.id in drop.precondition_drops and drop.is_mineable
             and drop.starts_at <= now < drop.ends_at
+            # Another prerequisite may be waiting for its own claim.
+            and all(
+                (other := drops.get(pid)) is not None
+                and (other.is_claimed or other.completion_reported)
+                for pid in drop.precondition_drops
+            )
             for drop in self.campaign.watch_drops
         )
 
