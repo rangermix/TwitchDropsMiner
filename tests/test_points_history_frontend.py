@@ -44,6 +44,7 @@ const all = node => walk(node);
 const localeCalls = [];
 Date.prototype.toLocaleString = function (...args) { localeCalls.push(args); return 'T' + this.getTime(); };
 const NOW = Math.floor(Date.now() / 1000);
+Date.now = () => NOW * 1000;  // a second that ticks over would add a point to the chart
 const sample = (a, b) => ({
     '1': {login: 'alpha', samples: [[NOW - 2000, 100], [NOW - 1000, 400], [NOW, 250]],
           gains: {watch: 30, bonus: 50, raid: 0, streak: 0, bet: 120, other: 1}, bets: {won: 1, lost: 2, refunded: 3, points_won: 120}},
