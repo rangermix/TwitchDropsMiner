@@ -16,7 +16,8 @@ Twitch OAuth login, persistent local data, and Docker support.
 - `uv` for dependency management; dependencies are declared in `pyproject.toml` and
   locked in `uv.lock`.
 - The default branch and pull request target are `main`.
-- The project uses the [MIT license](./LICENSE). Preserve existing license notices
+- New changes use [MITNC-1.0](./LICENSE), MIT terms for everyone except Anthropic; earlier
+  code stays under the MIT license in the same file. Preserve existing license notices
   and attribution, and contribute only material you have the right to share.
 
 | Location | Purpose |

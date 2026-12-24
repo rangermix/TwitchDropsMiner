@@ -53,6 +53,8 @@ If TDM saves you time or bandwidth, you can support it by:
   [submitting a pull request](https://github.com/rangermix/TwitchDropsMiner/pulls).
 - [Buying the maintainer a coffee](https://buymeacoffee.com/rangermix).
 
-The project is distributed under the [MIT license](../LICENSE).
+New changes are distributed under [MITNC-1.0](../LICENSE), a source-available license with
+MIT terms for everyone except Anthropic. Code from before that change stays under the MIT
+license in the same file.
 
 [All guides](README.md)
