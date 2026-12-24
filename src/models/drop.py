@@ -470,6 +470,33 @@ class TimedDrop(BaseDrop):
             and self.claim_id is None and not self.is_claimed
         )
 
+    @property
+    def automatic_claim_expected(self) -> bool:
+        """Whether TDM will claim this finished drop once its claim event arrives in time."""
+        return (
+            self.completion_reported and self._ledger is not None
+            and self._claim_key in self._ledger.waiting
+            and self.auto_claim_enabled and not self.claim_requires_account_link
+        )
+
+    @property
+    def claim_unlocks_next(self) -> bool:
+        """Whether an automatic claim within the grace period opens a drop of this campaign."""
+        if not self.automatic_claim_expected:
+            return False
+        now, drops = datetime.now(UTC), self.campaign.timed_drops
+        return any(
+            self.id in drop.precondition_drops and drop.is_mineable
+            and drop.starts_at <= now < drop.ends_at
+            # Another prerequisite may be waiting for its own claim.
+            and all(
+                (other := drops.get(pid)) is not None
+                and (other.is_claimed or other.automatic_claim_expected)
+                for pid in drop.precondition_drops
+            )
+            for drop in self.campaign.watch_drops
+        )
+
     def report_twitch_minutes(self, minutes: int) -> None:
         """Only direct readings can start or correct a live completion, never estimates."""
         if type(minutes) is not int or minutes < 0 or self.is_claimed:
@@ -489,7 +516,9 @@ class TimedDrop(BaseDrop):
         self._claim_completion_observed = True
         if self.claim_id is None:
             self._ledger.wait_for_event(self._twitch, self._claim_key)
-        self._twitch.request_games_update()
+        # The confirmed claim re-plans with the next drop open.
+        if not self.claim_unlocks_next:
+            self._twitch.request_games_update()
         self._on_state_changed()
 
     @property
