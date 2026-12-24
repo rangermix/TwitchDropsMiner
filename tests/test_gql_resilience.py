@@ -211,7 +211,12 @@ async def test_claim_follow_up_survives_a_null_or_failed_current_drop(reply):
     campaign = MagicMock()
     campaign.can_earn.return_value = True
     drop = MagicMock(is_claimed=False, claim_requires_account_link=False, campaign=campaign)
-    drop.claim = AsyncMock(return_value=True)
+
+    async def claim():
+        drop.is_claimed = True
+        return True
+
+    drop.claim = claim
     twitch = SimpleNamespace(
         _drops={"d1": drop}, watching_channel=watching, restart_watching=MagicMock(),
         _watch_service=MagicMock(),
