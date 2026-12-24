@@ -309,7 +309,8 @@ async def test_replan_before_an_automatic_claim_keeps_manual_mode_for_the_next_d
     other = _campaign(client, _drop("c"))
     other.game = Game({"id": "2", "name": "Other Game"})
     client.get_live_streams.return_value[1]._stream.game = other.game
-    client.settings = SimpleNamespace(
+    # Update the shared settings: a replacement would miss every setting added later.
+    vars(client.settings).update(
         proxy="", games_to_watch=[other.game.name, campaign.game.name],
         mining_benefits={"DIRECT_ENTITLEMENT": True},
         drop_name_blacklist=[], allow_unlinked_campaigns=False, priority_list_only=True,
