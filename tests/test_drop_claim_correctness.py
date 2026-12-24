@@ -1,6 +1,7 @@
 """Recover missed claim events without replaying a confirmed claim after a reload."""
 
 import asyncio
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -103,7 +104,8 @@ async def test_completion_replans_only_when_no_automatic_claim_unlocks_a_next_dr
     twitch = _twitch()
     twitch.settings.auto_claim = AutoClaimPolicy.merge({"enabled": case != "auto claim off"})
     twitch.settings.allow_unlinked_campaigns = True
-    following = _drop("b") | {"preconditionDrops": [] if case == "last" else [{"id": "a"}]}
+    following = _drop("b") | {"preconditionDrops": [{"id": "a"}]}
+    following["self"]["isClaimed"] = case == "last"
     first = _campaign(
         twitch, _drop("a", minutes=59, instance="known" if case == "claim known" else None),
         following, linked=case != "not linked",
@@ -112,7 +114,58 @@ async def test_completion_replans_only_when_no_automatic_claim_unlocks_a_next_dr
     first.report_twitch_minutes(60)
     assert first._claim_completion_observed
     assert twitch.request_games_update.called is replans
+    # Any other re-plan or channel update in the gap keeps the campaign too.
+    in_an_hour = datetime.now(UTC) + timedelta(hours=1)
+    earnable = case in ("chained", "claim known")
+    assert first.campaign.can_earn() is earnable
+    assert first.campaign.can_earn_within(in_an_hour) is earnable
     twitch.drop_claims.clear()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("starts, ends, waits", [
+    ("2000-01-01T00:00:00Z", "2099-01-01T00:00:00Z", True),
+    ("2098-01-01T00:00:00Z", "2099-01-01T00:00:00Z", False),
+    ("2000-01-01T00:00:00Z", "2001-01-01T00:00:00Z", False),
+])
+async def test_only_a_next_drop_that_is_open_now_is_worth_waiting_for(starts, ends, waits):
+    twitch = _twitch()
+    following = _drop("b") | {"preconditionDrops": [{"id": "a"}], "startAt": starts, "endAt": ends}
+    first = _campaign(twitch, _drop("a", minutes=59), following).timed_drops["a"]
+    first.report_twitch_minutes(60)
+    assert first.campaign.can_earn() is waits
+    assert twitch.request_games_update.called is not waits
+    twitch.drop_claims.clear()
+
+
+@pytest.mark.asyncio
+async def test_unrelated_replan_and_reload_keep_the_campaign_until_the_grace_period_ends():
+    twitch = _twitch()
+
+    def load():
+        campaign = _campaign(
+            twitch, _drop("a", minutes=59), _drop("other", minutes=59),
+            _drop("b") | {"preconditionDrops": [{"id": "a"}]},
+        )
+        twitch._drops = dict(campaign.timed_drops)
+        for drop in campaign.drops:
+            drop.reconcile_claim()
+        return campaign
+
+    campaign = load()
+    with patch("src.models.drop.asyncio.get_running_loop") as loop:
+        campaign.timed_drops["a"].report_twitch_minutes(60)
+        twitch.request_games_update.assert_not_called()
+        # A drop outside the chain finishes in the same minute and does re-plan.
+        campaign.timed_drops["other"].report_twitch_minutes(60)
+    twitch.request_games_update.assert_called_once()
+    assert campaign.can_earn()
+    campaign = load()
+    assert campaign.can_earn() and campaign.first_drop is None
+    # Without a claim event the campaign must not stay earnable forever.
+    loop.return_value.call_later.call_args_list[0].args[1]()
+    twitch.request_inventory_refresh.assert_called_once()
+    assert not campaign.can_earn()
 
 
 @pytest.mark.asyncio

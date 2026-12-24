@@ -17,6 +17,7 @@ from src.models.channel import Channel, Stream
 from src.models.game import Game
 from src.services.watch_service import WatchService
 from src.utils.async_helpers import AwaitableValue
+from tests.test_drop_claim_correctness import _campaign, _drop
 from tests.test_session_lifecycle import miner
 
 
@@ -292,6 +293,36 @@ async def test_ended_manual_mode_switches_to_another_wanted_channel(tmp_path, mo
     await _run(client)
     assert not client.is_manual_mode()
     assert client.watching_channel.get_with_default(None) is client.channels[2]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("chained", [True, False])
+async def test_replan_before_an_automatic_claim_keeps_manual_mode_for_the_next_drop(
+    tmp_path, monkeypatch, chained,
+):
+    client, watched = _reloading_miner(
+        tmp_path, monkeypatch, discovered=[1, 2], stream_status=[LIVE],
+    )
+    following = _drop("b") | {"preconditionDrops": [{"id": "a"}]}
+    following["self"]["isClaimed"] = not chained
+    campaign = _campaign(client, _drop("a", minutes=59), following)
+    other = _campaign(client, _drop("c"))
+    other.game = Game({"id": "2", "name": "Other Game"})
+    client.get_live_streams.return_value[1]._stream.game = other.game
+    client.settings = SimpleNamespace(
+        proxy="", games_to_watch=[other.game.name, campaign.game.name],
+        mining_benefits={"DIRECT_ENTITLEMENT": True},
+        drop_name_blacklist=[], allow_unlinked_campaigns=False, priority_list_only=True,
+    )
+    client._campaign_alerts = MagicMock()
+    client.inventory, client._drops = [other, campaign], dict(campaign.timed_drops)
+    client._manual_target_channel, client._manual_target_game = watched, campaign.game
+    campaign.timed_drops["a"].report_twitch_minutes(60)
+    client._state = State.GAMES_UPDATE
+    await _run(client)
+    client.drop_claims.clear()
+    assert client.is_manual_mode() is chained
+    assert client.watching_channel.get_with_default(None).id == (1 if chained else 2)
 
 
 @pytest.mark.asyncio
