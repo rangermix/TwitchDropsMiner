@@ -320,8 +320,10 @@ async def test_replan_before_an_automatic_claim_keeps_manual_mode_for_the_next_d
     campaign.timed_drops["a"].report_twitch_minutes(60)
     client._state = State.GAMES_UPDATE
     await _run(client)
-    client.drop_claims.clear()
     assert client.is_manual_mode() is chained
+    # A title or tag update asks the same question.
+    assert client.can_keep_watching(client.channels[1]) is chained
+    client.drop_claims.clear()
     assert client.watching_channel.get_with_default(None).id == (1 if chained else 2)
 
 

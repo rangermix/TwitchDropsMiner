@@ -11,7 +11,6 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
-from src.auth.session_bundle import SessionError
 from src.config import CALL, GQL_OPERATIONS, State
 from src.exceptions import RequestException
 from src.i18n import _
@@ -220,7 +219,7 @@ class MessageHandlerService:
             campaign = drop.campaign
             try:
                 claimed = await drop.claim()
-            except SessionError:
+            except Exception:
                 # Completion may have left the re-plan to this claim.
                 self._twitch.request_inventory_refresh()
                 raise

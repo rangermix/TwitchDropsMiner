@@ -9,6 +9,7 @@ import pytest
 
 from src.auth.session_bundle import SessionError
 from src.config.settings import AutoClaimPolicy
+from src.exceptions import RequestException
 from src.models.campaign import DropsCampaign
 from src.models.drop import CLAIM_EVENT_GRACE, DropClaimLedger
 from src.services.message_handlers import MessageHandlerService
@@ -123,14 +124,15 @@ async def test_completion_replans_only_when_no_automatic_claim_unlocks_a_next_dr
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("starts, ends, waits", [
-    ("2000-01-01T00:00:00Z", "2099-01-01T00:00:00Z", True),
-    ("2098-01-01T00:00:00Z", "2099-01-01T00:00:00Z", False),
-    ("2000-01-01T00:00:00Z", "2001-01-01T00:00:00Z", False),
+@pytest.mark.parametrize("change, waits", [
+    ({}, True),
+    ({"startAt": "2098-01-01T00:00:00Z"}, False),
+    ({"endAt": "2001-01-01T00:00:00Z"}, False),
+    ({"requiredMinutesWatched": 0, "requiredSubs": 1}, False),
 ])
-async def test_only_a_next_drop_that_is_open_now_is_worth_waiting_for(starts, ends, waits):
+async def test_only_a_next_watch_drop_that_is_open_now_is_worth_waiting_for(change, waits):
     twitch = _twitch()
-    following = _drop("b") | {"preconditionDrops": [{"id": "a"}], "startAt": starts, "endAt": ends}
+    following = _drop("b") | {"preconditionDrops": [{"id": "a"}]} | change
     first = _campaign(twitch, _drop("a", minutes=59), following).timed_drops["a"]
     first.report_twitch_minutes(60)
     assert first.campaign.can_earn() is waits
@@ -193,16 +195,19 @@ async def test_failed_claim_reloads_inventory_instead_of_watching_a_finished_dro
 
 
 @pytest.mark.asyncio
-async def test_session_error_during_a_claim_still_reloads_inventory():
+@pytest.mark.parametrize("error", [
+    SessionError("LOGIN_MISSING"), RequestException("claim"), TimeoutError(),
+])
+async def test_error_during_a_claim_still_reloads_inventory(error):
     # Completion skipped its re-plan for this claim, so nothing else would leave the finished drop.
     twitch = _twitch()
     following = _drop("b") | {"preconditionDrops": [{"id": "a"}]}
     first = _campaign(twitch, _drop("a", minutes=59), following).timed_drops["a"]
     twitch._drops, twitch.watching_channel = {"a": first}, AwaitableValue()
-    twitch.gql_request.side_effect = SessionError("LOGIN_MISSING")
+    twitch.gql_request.side_effect = error
     first.report_twitch_minutes(60)
     twitch.request_games_update.assert_not_called()
-    with pytest.raises(SessionError):
+    with pytest.raises(type(error)):
         await MessageHandlerService(twitch).process_drops(1, {
             "type": "drop-claim", "data": {"drop_id": "a", "drop_instance_id": "from-twitch"},
         })
