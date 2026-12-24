@@ -490,7 +490,11 @@ lang/                # Translation JSON files (20 languages)
   readings start the 60-second wait for a missing claim event. A later correction,
   real claim ID, sign-out or shutdown cancels it. Request fresh inventory, never
   construct a claim ID from minutes. Estimates, siblings and repeatable reward
-  grants are not proof of completion. See `tests/test_drop_claim_correctness.py`.
+  grants are not proof of completion. When a drop completes without a claim ID and
+  its automatic claim unlocks a later drop, the confirmed claim requests the games
+  update, not the completion: re-planning in between finds nothing to earn, ends
+  Manual Mode and switches channel. A failed automatic claim reloads inventory
+  instead of resuming watching. See `tests/test_drop_claim_correctness.py`.
 - Auto-claim defaults on. Resolve the campaign override first, then the game
   override, then the global setting. An explicit false overrides true. Key
   overrides by Twitch IDs and remove them when the user selects Inherit.
