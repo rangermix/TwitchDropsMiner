@@ -11,6 +11,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
+from src.auth.session_bundle import SessionError
 from src.config import CALL, GQL_OPERATIONS, State
 from src.exceptions import RequestException
 from src.i18n import _
@@ -217,7 +218,12 @@ class MessageHandlerService:
                 return
             drop.update_claim(claim_id)
             campaign = drop.campaign
-            claimed = await drop.claim()
+            try:
+                claimed = await drop.claim()
+            except SessionError:
+                # Completion may have left the re-plan to this claim.
+                self._twitch.request_inventory_refresh()
+                raise
             if not claimed and not drop.auto_claim_enabled:
                 # An inventory refresh may have replaced the model while the claim waited.
                 current = self._twitch._drops.get(drop_id)
@@ -252,7 +258,7 @@ class MessageHandlerService:
                         break
                     await asyncio.sleep(2)
 
-            # An unclaimed finished drop counts as earnable; only a reload can retry its claim.
+            # An unclaimed finished drop counts as earnable, but watching it earns nothing.
             # Check the drop, not this call: a duplicate event returns False while the first claims.
             if drop.is_claimed and campaign.can_earn(watching_channel):
                 self._twitch.restart_watching()

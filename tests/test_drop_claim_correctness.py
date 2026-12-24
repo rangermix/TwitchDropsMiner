@@ -140,6 +140,23 @@ async def test_failed_claim_reloads_inventory_instead_of_watching_a_finished_dro
 
 
 @pytest.mark.asyncio
+async def test_session_error_during_a_claim_still_reloads_inventory():
+    # Completion skipped its re-plan for this claim, so nothing else would leave the finished drop.
+    twitch = _twitch()
+    following = _drop("b") | {"preconditionDrops": [{"id": "a"}]}
+    first = _campaign(twitch, _drop("a", minutes=59), following).timed_drops["a"]
+    twitch._drops, twitch.watching_channel = {"a": first}, AwaitableValue()
+    twitch.gql_request.side_effect = SessionError("LOGIN_MISSING")
+    first.report_twitch_minutes(60)
+    twitch.request_games_update.assert_not_called()
+    with pytest.raises(SessionError):
+        await MessageHandlerService(twitch).process_drops(1, {
+            "type": "drop-claim", "data": {"drop_id": "a", "drop_instance_id": "from-twitch"},
+        })
+    twitch.request_inventory_refresh.assert_called_once()
+
+
+@pytest.mark.asyncio
 async def test_duplicate_claim_event_does_not_reload_inventory_after_the_first_claim_succeeds():
     twitch = _twitch()
     following = _drop("b") | {"preconditionDrops": [{"id": "a"}]}
