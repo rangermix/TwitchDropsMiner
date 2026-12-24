@@ -311,6 +311,8 @@ lang/                # Translation JSON files (20 languages)
   768 pixels also group account controls and allow account text to wrap. Desktop
   account/renewal text may shorten with ellipsis, but its full translated text remains
   in the DOM and title.
+  A prior browser error must not override renewal status. Show a disconnected
+  viewer warning only during interactive sign-in, not over a server failure.
   Update both titles on state changes, including logout and renewal errors. Check all
   20 locales, dashboard logout controls, keyboard tab navigation and narrow viewports
   in a rendered browser. `test_header_frontend.py` and `test_browser_login_panel.py`
@@ -348,8 +350,10 @@ lang/                # Translation JSON files (20 languages)
 - `tests/test_priority_fallback.py` and `tests/test_priority_fallback_frontend.py`
   cover both modes and their boundaries.
 - Games can also be added manually from the web settings search box. Exact and
-  unique partial matches resolve to available game names; ambiguous matches do not
-  add a game. Confirmations support keyboard focus and Escape. Select All preserves
+  unique fragment matches resolve to available game names. If the only match extends
+  a typed title after whitespace, a colon or a dash, offer both names rather than
+  silently selecting a sequel. Do not add ambiguous matches. Keep game labels as text.
+  Confirmations support keyboard focus and Escape. Select All preserves
   priority order and manual entries, and manual confirmation uses current settings.
 - The Main page Wanted Drops Queue offers a temporary, runtime-only order:
   `TemporaryGameOrder` (`src/services/game_order.py`) owned by `Twitch.game_order`,
@@ -421,7 +425,10 @@ lang/                # Translation JSON files (20 languages)
 - Language selection
 - Proxy support (including verification)
 - Logging and dump flags from command-line arguments
-- Persistence to JSON file (`settings.json`) in DATA_DIR
+- Persistence to JSON file (`settings.json`) in DATA_DIR. Read UTF-8 with or without a BOM.
+  Flush and fsync the temporary file before replacement. Missing files use defaults;
+  unreadable settings must not be overwritten, moved, or silently reset. Preserve
+  startup validation of mining hours, proxy and automatic-claim preferences.
 - `SettingsManager.update_settings()` validates every field before writing any: a
   `ValueError` leaves settings unchanged, prints no change lines, and skips save,
   broadcast and refresh. `InventoryFilterSettings.validate_update()` is shared with
@@ -477,6 +484,13 @@ lang/                # Translation JSON files (20 languages)
   claim. A claim-ready websocket event preserves the claim ID and updates completion
   without triggering post-claim polling, history or notifications. A later linked
   inventory can claim the reward within the existing automatic-claim window.
+- For regular drops, keep in-flight and confirmed claims keyed by campaign and drop
+  across inventory replacements, never across accounts. Reconcile before publishing
+  and after an outstanding claim finishes. Only direct CurrentDrop or websocket
+  readings start the 60-second wait for a missing claim event. A later correction,
+  real claim ID, sign-out or shutdown cancels it. Request fresh inventory, never
+  construct a claim ID from minutes. Estimates, siblings and repeatable reward
+  grants are not proof of completion. See `tests/test_drop_claim_correctness.py`.
 - Auto-claim defaults on. Resolve the campaign override first, then the game
   override, then the global setting. An explicit false overrides true. Key
   overrides by Twitch IDs and remove them when the user selects Inherit.
@@ -1040,6 +1054,13 @@ Keep artwork separate from progress and catalog reads. Match by campaign, group 
 reward ID; prefer public Twitch CDN thumbnails, then banners, then campaign images.
 Artwork failures must not remove campaigns. These operations have no persisted hashes.
 
+Regular inventory reads are all-or-nothing. A failed required read or details batch
+keeps the last complete snapshot and healthy channel, or waits in IDLE on first load.
+Maintenance retries after two minutes, doubling to the configured refresh interval.
+Preserve queued policy, selection, offline and exit events. The larger service-error
+retry budget applies only to inventory reads, never to claims or other mutations.
+Keep optional reward discovery separate. See `tests/test_gql_resilience.py`.
+
 ### Channel Selection Priority
 
 1. Selected channel (if user clicked one)
@@ -1284,8 +1305,10 @@ protocol rejection; preserve rejection and target-cleanup assertions.
   and authentication guides. Prepare versioned frontend cache keys through the
   authorized release workflow before deployment.
   Keep current Docker/helper examples and Settings-tab paths aligned in release
-  documentation. Distinguish historical release behavior from current features and
-  disclose host-name migration requirements without claiming live Twitch acceptance.
+  documentation. Check that the release notes heading, Docker pins and all four
+  helper archive names refer to the same release, including patch updates.
+  Distinguish historical release behavior from current features and disclose host-name
+  migration requirements without claiming live Twitch acceptance.
   When a feature ships, replace its source-only or Unreleased labels in public guides;
   retain accurate version-of-introduction statements for historical features.
 - `.github/workflows/github-release.yml` verifies the existing tag against the
@@ -1460,7 +1483,11 @@ offsets, and translated UI behavior.
 - Inventory campaign names/dates appear once in the overview; equal campaign/drop
   headings are not repeated. The native disclosure button has an accessible campaign
   name and sits below the static linkage badge in card mode. Actions share the dates
-  row. Reserve equal overview geometry for linked/unlinked/no-action campaigns; never
+  row. With the unlinked mining override on, allow the same Add shortcut on unlinked
+  cards; do not change badges, filters, account-link actions or claim eligibility.
+  Stack Add above Link account, reserving the actual wrapped, translated label space
+  on other cards when both appear. Recheck eligibility if a campaign disappears.
+  Reserve equal overview geometry for linked/unlinked/no-action campaigns; never
   animate or imply clickability on the linkage status badge. Clicking non-interactive
   overview space toggles the card; links and buttons keep their own actions. Card mode
   deals cards round-robin into fixed column stacks (`inventoryColumnCount()` uses the

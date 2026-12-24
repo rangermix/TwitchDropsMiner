@@ -232,9 +232,14 @@ class Settings:
         self.load()
 
     def load(self):
-        # TODO: remvoe customized serde in the future
         # Migrate filters before the generic merge discards their previous key.
-        settings = json_load(SETTINGS_PATH, deepcopy(default_settings), merge=False)
+        try:
+            settings = json_load(SETTINGS_PATH, deepcopy(default_settings), merge=False)
+        except (ValueError, TypeError, KeyError, OverflowError):
+            # Never start with a different proxy or claim policy after a failed read.
+            raise ValueError(
+                "Cannot read settings.json. Restore a valid backup or repair the file before startup."
+            ) from None
         filters = settings.get("inventory_filters")
         settings["inventory_filters"] = InventoryFilterSettings.normalize(
             filters if isinstance(filters, dict) else {}

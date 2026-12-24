@@ -46,9 +46,12 @@ reorder it, or enter a whole-number priority. **1** is highest. Numbers beyond t
 list's bounds move the game to the nearest end; blank or fractional values leave its
 position unchanged.
 
-Search for a game and press **Enter** or select **Add Game**. An exact name or unique
-partial match selects an available game. If several names match, use a more specific
-search. You can also confirm adding a manually entered name. Select **Reload Campaigns**
+Search for a game and press **Enter** or select **Add Game**. An exact name or a
+unique fragment selects the matching game. If the only match extends your title
+after a space, colon or dash, choose the typed name or the longer one. For example,
+you can add **Path of Exile** even if only **Path of Exile 2** is available.
+If several names match, use a more specific search. You can also confirm adding
+a manually entered name. Select **Reload Campaigns**
 beside **Add Game** after adding games to refresh the miner's selection.
 
 **Select All** keeps your existing priority order and manual entries, then adds missing
@@ -162,17 +165,20 @@ into one card, and remembers your choice; it is off by default. The card shows h
 campaigns are active or upcoming, the soonest end of an active one, and whether they
 are linked: **Not Linked (2/5)** means two of five campaigns still need an account link.
 Its **Link account** button opens the link page of the first unlinked campaign, and
-**Add to mining list** appears when the game is linked but not selected. Open the card
+**Add to mining list** appears when the game is linked but not selected, or also when it
+is not linked if **Allow mining campaigns reported as Not Linked** is enabled. Open the card
 to see the individual campaigns with their own actions and rewards. Games keep the
 order of their first campaign, and a game with only one campaign keeps the normal
 card. Together with the **Active** and **Not Linked** filters this shows which running
 games still need an account link.
 
 For linked games not already selected, **Add to mining list** appends the game at
-the end of your saved priority list. Existing priorities and manual entries keep their
-order. The button disappears after the settings save succeeds; a failed save shows an
-error and leaves the list unchanged. Linking and adding a game do not bypass reward
-eligibility or guarantee progress. Use **Settings → Games** to reorder or remove selected games.
+the end of your saved priority list. With **Allow mining campaigns reported as Not
+Linked** enabled, unlinked cards offer the same action while keeping their **Not Linked**
+badge, filter status, and **Link account** shortcut. Existing priorities and manual entries
+keep their order. The button disappears after the settings save succeeds; a failed save
+shows an error and leaves the list unchanged. Adding a game does not change its reported
+link status or guarantee progress. Use **Settings → Games** to reorder or remove selected games.
 
 Inventory's **Active**, **Upcoming**, and **Expired** filters include campaigns with
 any selected status. **Account link → All / Linked / Not Linked** narrows those
@@ -227,6 +233,12 @@ campaign ends. Drops containing only Twitch badges or emotes can be claimed with
 linking.
 
 ## Choose when to claim drops
+
+If Twitch reports full watch time but the ready-to-claim event is missing,
+TDM checks inventory again after one minute. A time estimate does not trigger
+a claim. The reward still needs a claim ID from Twitch and any required account
+link. A stale inventory refresh does not repeat a confirmed regular claim during
+the same session.
 
 TDM claims eligible drops automatically by default. Since v2.8.0, you can change this:
 

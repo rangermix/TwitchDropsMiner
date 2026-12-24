@@ -1,3 +1,36 @@
+# Release Notes - v2.9.1
+
+### Inventory and claims
+
+- When Twitch cannot return a complete inventory, TDM keeps the last good list
+  and retries automatically. A temporary outage no longer clears a healthy
+  channel selection or forces a restart.
+- If Twitch reports full watch time but the claim event is missing, TDM checks
+  inventory again after one minute. It still needs a claim ID from Twitch.
+  Refreshing no longer repeats a confirmed regular claim or its notifications
+  during the same session.
+
+### Dashboard and settings
+
+- A failed sign-in no longer masks the current session renewal status. A closed
+  login viewer no longer hides server errors or offers Retry during verification.
+  Diagnostics distinguish more DNS and browser script failures. Proxy routing
+  has not changed.
+- **Add to mining list** in Inventory now respects the existing option to mine
+  campaigns reported as **Not Linked**. It does not link accounts or change claim
+  eligibility.
+- When only **Path of Exile 2** is available, entering **Path of Exile** lets you
+  choose the original title or the sequel instead of silently adding the sequel.
+- UTF-8 settings files with a byte order mark now load. TDM syncs saves before
+  replacing the previous file. If settings are unreadable, restore or repair
+  them rather than starting with unintended proxy or automatic-claim defaults.
+
+### Updating
+
+Follow the [Docker update guide](https://github.com/rangermix/TwitchDropsMiner/wiki/Installation)
+and reuse your data mount. If you use the optional desktop helper, download the
+matching v2.9.1 archive from this release.
+
 # Release Notes - v2.9.0
 
 ### When drop progress stops
