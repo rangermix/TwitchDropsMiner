@@ -156,6 +156,29 @@ async def test_next_drop_with_two_prerequisites_waits_until_both_claims_are_on_t
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("case, waits", [
+    ("claimed", True), ("no event in time", False), ("needs account link", False),
+])
+async def test_other_prerequisite_must_be_claimed_or_still_get_its_claim(case, waits):
+    twitch = _twitch()
+    first, other = _drop("a", minutes=59), _drop("other", minutes=59)
+    first["benefitEdges"][0]["benefit"]["distributionType"] = "BADGE"
+    other["self"]["isClaimed"] = case == "claimed"
+    campaign = _campaign(
+        twitch, first, other, _drop("b") | {"preconditionDrops": [{"id": "a"}, {"id": "other"}]},
+        linked=case != "needs account link",
+    )
+    twitch._drops = dict(campaign.timed_drops)
+    with patch("src.models.drop.asyncio.get_running_loop") as loop:
+        campaign.timed_drops["other"].report_twitch_minutes(60)
+        if case == "no event in time":
+            loop.return_value.call_later.call_args.args[1]()
+        campaign.timed_drops["a"].report_twitch_minutes(60)
+    assert campaign.timed_drops["a"].claim_unlocks_next is waits
+    assert campaign.can_earn() is waits
+
+
+@pytest.mark.asyncio
 async def test_unrelated_replan_and_reload_keep_the_campaign_until_the_grace_period_ends():
     twitch = _twitch()
 
@@ -210,6 +233,28 @@ async def test_failed_claim_reloads_inventory_instead_of_watching_a_finished_dro
 
 
 @pytest.mark.asyncio
+async def test_error_while_looking_for_the_next_drop_still_reloads_inventory():
+    twitch = _twitch()
+    following = _drop("b") | {"preconditionDrops": [{"id": "a"}]}
+    first = _campaign(twitch, _drop("a", minutes=59), following).timed_drops["a"]
+    twitch._drops, twitch.watching_channel = {"a": first}, AwaitableValue()
+    twitch.watching_channel.set(SimpleNamespace(id=1))
+    twitch._watch_service = MagicMock()
+    twitch.gql_request.side_effect = [
+        {"data": {"claimDropRewards": {"status": "NOPE"}}}, RuntimeError("progress check"),
+    ]
+    first.report_twitch_minutes(60)
+    with (
+        patch("src.services.message_handlers.asyncio.sleep", AsyncMock()),
+        pytest.raises(RuntimeError),
+    ):
+        await MessageHandlerService(twitch).process_drops(1, {
+            "type": "drop-claim", "data": {"drop_id": "a", "drop_instance_id": "from-twitch"},
+        })
+    twitch.request_inventory_refresh.assert_called_once()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("error", [
     SessionError("LOGIN_MISSING"), RequestException("claim"), TimeoutError(),
 ])
@@ -230,17 +275,25 @@ async def test_error_during_a_claim_still_reloads_inventory(error):
 
 
 @pytest.mark.asyncio
-async def test_duplicate_claim_event_does_not_reload_inventory_after_the_first_claim_succeeds():
+@pytest.mark.parametrize("first_claim_ends_in_sleep", [1, 2])
+async def test_duplicate_claim_event_does_not_reload_inventory_after_the_first_claim_succeeds(
+    first_claim_ends_in_sleep,
+):
     twitch = _twitch()
     following = _drop("b") | {"preconditionDrops": [{"id": "a"}]}
     first = _campaign(
         twitch, _drop("a", minutes=60, instance="from-twitch"), following,
     ).timed_drops["a"]
     twitch._drops, twitch.watching_channel = {"a": first}, AwaitableValue()
-    twitch.restart_watching = MagicMock()
+    twitch.watching_channel.set(SimpleNamespace(id=1, game=first.campaign.game))
+    twitch._watch_service, twitch.restart_watching = MagicMock(), MagicMock()
     entered, resume = asyncio.Event(), asyncio.Event()
 
     async def respond(_operation):
+        if entered.is_set():
+            return {"data": {"currentUser": {"dropCurrentSession": {
+                "dropID": "b" if first.is_claimed else "a",
+            }}}}
         entered.set()
         await resume.wait()
         return CLAIMED
@@ -249,15 +302,20 @@ async def test_duplicate_claim_event_does_not_reload_inventory_after_the_first_c
     pending = asyncio.create_task(first.claim())
     await asyncio.wait_for(entered.wait(), 2)
 
+    sleeps = 0
+
     async def finish_first_claim(_delay):
-        resume.set()
-        await pending
+        nonlocal sleeps
+        sleeps += 1
+        if sleeps == first_claim_ends_in_sleep:
+            resume.set()
+            await pending
 
     with patch("src.services.message_handlers.asyncio.sleep", finish_first_claim):
         await MessageHandlerService(twitch).process_drops(1, {
             "type": "drop-claim", "data": {"drop_id": "a", "drop_instance_id": "from-twitch"},
         })
-    twitch.gql_request.assert_awaited_once()
+    assert first.is_claimed
     twitch.request_inventory_refresh.assert_not_called()
     twitch.restart_watching.assert_called_once()
 

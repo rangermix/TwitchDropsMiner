@@ -253,6 +253,10 @@ class MessageHandlerService:
                         drop_data = context["data"]["currentUser"]["dropCurrentSession"]
                     except (RequestException, TimeoutError, KeyError, TypeError):
                         break
+                    except Exception:
+                        # Do not skip the follow-up below: a failed claim relies on its reload.
+                        self._twitch.request_inventory_refresh()
+                        raise
                     if not isinstance(drop_data, dict) or drop_data.get("dropID") != drop.id:
                         break
                     await asyncio.sleep(2)
