@@ -157,6 +157,7 @@
             "starts": "Mulai : {time}",
             "ends": "Akhir : {time}",
             "no_campaigns": "Belum ada kampanye yang dimuat...",
+            "no_matching_campaigns": "Tidak ada kampanye yang cocok dengan filter saat ini.",
             "claimed_drops": "diklaim",
             "ignored_drops": "{count} diabaikan",
             "skipped_drops": "{count} dilewati",
@@ -187,7 +188,9 @@
             "add_game_error": "Daftar mining tidak dapat disimpan. Coba lagi.",
             "link_account": "Tautkan akun",
             "card_view": "Tampilan kartu",
-            "list_view": "Tampilan daftar"
+            "list_view": "Tampilan daftar",
+            "group_by_game": "Kelompokkan per game",
+            "group_campaigns": "{count} kampanye"
         },
         "settings": {
             "general": {

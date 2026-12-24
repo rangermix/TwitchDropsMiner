@@ -157,6 +157,7 @@
             "starts": "Începe : {time}",
             "ends": "Se termină : {time}",
             "no_campaigns": "Nicio campanie încărcată încă...",
+            "no_matching_campaigns": "Nicio campanie nu corespunde filtrelor curente.",
             "claimed_drops": "revendicat",
             "ignored_drops": "{count} ignorate",
             "skipped_drops": "{count} omise",
@@ -187,7 +188,9 @@
             "add_game_error": "Lista de minare nu a putut fi salvată. Încearcă din nou.",
             "link_account": "Asociază contul",
             "card_view": "Vizualizare carduri",
-            "list_view": "Vizualizare listă"
+            "list_view": "Vizualizare listă",
+            "group_by_game": "Grupează după joc",
+            "group_campaigns": "{count} campanii"
         },
         "settings": {
             "general": {

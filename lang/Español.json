@@ -157,6 +157,7 @@
             "starts": "Comienza: {time}",
             "ends": "Termina: {time}",
             "no_campaigns": "Aún no se han cargado campañas...",
+            "no_matching_campaigns": "Ninguna campaña coincide con los filtros actuales.",
             "claimed_drops": "reclamado",
             "ignored_drops": "{count} ignorados",
             "skipped_drops": "{count} omitidos",
@@ -187,7 +188,9 @@
             "add_game_error": "No se pudo guardar la lista de minado. Inténtalo de nuevo.",
             "link_account": "Vincular cuenta",
             "card_view": "Vista de tarjetas",
-            "list_view": "Vista de lista"
+            "list_view": "Vista de lista",
+            "group_by_game": "Agrupar por juego",
+            "group_campaigns": "{count} campañas"
         },
         "settings": {
             "general": {

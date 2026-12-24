@@ -157,6 +157,7 @@
             "starts": "Début : {time}",
             "ends": "Fin : {time}",
             "no_campaigns": "Aucune campagne chargée pour le moment...",
+            "no_matching_campaigns": "Aucune campagne ne correspond aux filtres actuels.",
             "claimed_drops": "récupéré",
             "ignored_drops": "{count} ignorés",
             "skipped_drops": "{count} passés",
@@ -187,7 +188,9 @@
             "add_game_error": "Impossible d’enregistrer la liste de minage. Réessayez.",
             "link_account": "Associer le compte",
             "card_view": "Vue en cartes",
-            "list_view": "Vue en liste"
+            "list_view": "Vue en liste",
+            "group_by_game": "Grouper par jeu",
+            "group_campaigns": "{count} campagnes"
         },
         "settings": {
             "general": {

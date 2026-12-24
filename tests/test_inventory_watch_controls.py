@@ -19,6 +19,7 @@ class Element {
  setAttribute(key,value){this.attrs[key]=String(value);if(key==='id')this.id=String(value);if(key==='class')this.className=String(value);}
  getAttribute(key){return this.attrs[key] ?? null;}
  appendChild(child){this.children.push(child);child.parentElement=this;return child;}
+ append(...children){children.forEach(child=>this.appendChild(child));}
  replaceChildren(...children){if(this.contains(document.activeElement))document.activeElement=document.body;this.children=[];this._text='';children.forEach(child=>this.appendChild(child));}
  set textContent(value){this._text=String(value);this.children=[];}
  get textContent(){return this._text+this.children.map(child=>child.textContent).join('');}
@@ -27,12 +28,13 @@ class Element {
  focus(){if(!this.disabled)document.activeElement=this;}
  click(){this.events.click?.({target:this});}
  closest(selector){const parts=selector.split(',').map(part=>part.trim());let node=this;
-  const matches=part=>part.startsWith('.')?(node.className||'').split(' ').includes(part.slice(1)):node.tag===part;
+  const matches=part=>part.startsWith('.')?(node.className||'').split(' ').includes(part.slice(1))
+   :part.startsWith('[')?part.slice(1,-1) in node.attrs:node.tag===part;
   while(node){if(parts.some(matches))return node;node=node.parentElement;}return null;}
 }
 const body=new Element('body');body.classList={add(){},remove(){}};const grid=new Element('div');grid.id='inventory-grid';grid.classList={toggle(name,on){this[name]=on;},contains(name){return this[name]===true;}};grid.dataset={};grid.clientWidth=0;body.appendChild(grid);
 function getComputedStyle(){return {getPropertyValue:name=>name==='--inventory-card-min'?'350px':'',columnGap:'20px'};}
-for(const id of ['inventory-view-cards','inventory-view-list'])body.appendChild(Object.assign(new Element('button'),{id}));
+for(const id of ['inventory-view-cards','inventory-view-list','inventory-group-by-game'])body.appendChild(Object.assign(new Element('button'),{id}));
 for(const id of ['dark-mode','language','connection-quality','minimum-refresh-interval','drop-name-blacklist',
  'priority-list-only','allow-unlinked-campaigns','prefer-followed-channels','prefer-small-streamers',
  'mining-hours-always','mining-hours-range','mining-hours-start','mining-hours-end',
@@ -53,7 +55,7 @@ const document={body,activeElement:body,createElement:tag=>new Element(tag),
 const state={settings:{games_to_watch:['First','Manual']},translations:{gui:{inventory:{
  add_game:'Add to Games to Watch',adding_game:'Adding',add_game_error:'Save failed',
  link_account:'Link account',filters:{linked:'Linked',not_linked:'Not linked',item:'Item'}}}},campaigns:{}};
-const expandedInventoryCampaigns=new Set();let inventoryWatchSavePending=false;let inventoryWatchPendingGame=null;
+const expandedInventoryCampaigns=new Set();const expandedInventoryGroups=new Set();const collapsedInventoryGroups=new Set();const inventoryGameToggles=new Map();let inventoryWatchSavePending=false;let inventoryWatchPendingGame=null;
 const gameWatchWrites={confirmed:null,draft:null,pending:[],tail:Promise.resolve(),revision:0};
 const pendingAutoClaimPatches=[];
 const toasts=[];const requests=[];
@@ -83,6 +85,8 @@ def run_inventory(body, with_settings=False):
     source = APP_JS.read_text(encoding='utf-8')
     names = (
         'makeElement', 'dropPercent', 'makeDropProgressBar', 'canAddInventoryGame', 'renderInventory', 'applyGameWatchEdit',
+        'groupCampaignsByGame', 'buildCampaignGroupCard', 'buildCampaignCard', 'idBelongsToCampaign', 'setInventoryGroupMode',
+        'inventoryGameKey', 'isInventoryAddPending',
         'reconcileGameWatchSettings', 'queueSettingsWrite', 'parseDropNameBlacklist',
         'applyInventoryViewMode', 'setInventoryViewMode', 'inventoryColumnCount', 'reportSettingsError',
         'displayedAutoClaim', 'updateAutoClaimControl', 'acceptAutoClaimSettings', 'makeClaimModeSelect')
@@ -646,3 +650,238 @@ def test_filter_bar_groups_chips_under_translated_headings():
     for path in (ROOT / 'lang').glob('*.json'):
         filters = json.loads(path.read_text(encoding='utf-8'))['gui']['inventory']['filters']
         assert filters['status_heading'].strip() and filters['rewards_heading'].strip(), path
+
+
+GROUP_SETUP = r"""
+state.settings.inventory_group_by_game=true;
+const groupToggle=()=>document.getElementById('inventory-group-toggle-123');
+const groupItems=()=>document.getElementById('inventory-group-items-123');
+"""
+
+
+def test_group_card_summarizes_link_state_and_keeps_expansion():
+    run_inventory(GROUP_SETUP + r"""
+state.campaigns={one:campaign('one',{game_id:'123',linked:false,link_url:'https://example.test/one'}),
+ other:campaign('other',{game_id:'456',game_name:'Other Game'}),
+ two:campaign('two',{game_id:'123',ends_at:'2026-11-01T00:00:00Z'}),
+ three:campaign('three',{game_id:'123',linked:false,link_url:'https://example.test/three',active:false,upcoming:true})};
+renderInventory();
+const columns=grid.children;
+assert.equal(columns.flatMap(column=>column.children).length,2,'one group card and one single card');
+assert.ok(columns[0].children[0].className.includes('campaign-group'),'game order follows the first campaign');
+assert.ok(toggle('other'),'a single campaign keeps the normal card');
+const header=groupToggle().parentElement.parentElement;
+assert.equal(document.querySelectorAll('.campaign-group-count')[0].textContent,'3 campaigns');
+assert.equal(header.children[1].textContent.startsWith('Active: 2 · Upcoming: 1'),true);
+assert.equal(header.children[1].children[1].attrs.datetime,'2026-11-01T00:00:00.000Z','soonest active end');
+assert.equal(groupToggle().parentElement.children[0].textContent,'Not linked (2/3)');
+assert.equal(document.getElementById('inventory-group-link-123').attrs.href,'https://example.test/one');
+assert.equal(groupItems().hidden,true);assert.equal(groupToggle().getAttribute('aria-expanded'),'false');
+assert.equal(groupToggle().getAttribute('aria-controls'),'inventory-group-items-123');
+groupToggle().click();assert.equal(groupItems().hidden,false);
+state.campaigns.one.drops[0].current_minutes=20;renderInventory();
+assert.equal(groupItems().hidden,false);assert.equal(groupToggle().getAttribute('aria-expanded'),'true');
+for(const id of ['one','two','three'])assert.ok(groupItems().contains(toggle(id)));
+state.campaigns.one.linked=true;state.campaigns.three.linked=true;renderInventory();
+assert.equal(groupToggle().parentElement.children[0].textContent,'Linked');
+assert.equal(document.getElementById('inventory-group-link-123'),null);
+""")
+
+
+def test_open_or_focused_campaign_opens_its_new_group():
+    run_inventory(GROUP_SETUP + r"""
+state.campaigns={one:campaign('one',{game_id:'123'})};renderInventory();
+toggle('one').focus();
+state.campaigns.two=campaign('two',{game_id:'123'});renderInventory();
+assert.equal(groupItems().hidden,false,'the focused campaign stays visible');
+assert.equal(document.activeElement,toggle('one'));
+groupToggle().focus();groupToggle().click();assert.equal(groupItems().hidden,true);
+renderInventory();assert.equal(groupItems().hidden,true,'a collapsed group stays collapsed');
+assert.equal(document.activeElement,groupToggle());
+""")
+
+
+def test_explicitly_collapsed_group_stays_closed_through_updates():
+    run_inventory(GROUP_SETUP + r"""
+state.campaigns={one:campaign('one',{game_id:'123'})};renderInventory();
+toggle('one').click();
+state.campaigns.two=campaign('two',{game_id:'123'});renderInventory();
+assert.equal(groupItems().hidden,false,'the open campaign reveals its new group');
+groupToggle().focus();groupToggle().click();assert.equal(groupToggle().getAttribute('aria-expanded'),'false');
+state.campaigns.one.drops[0].current_minutes=11;renderInventory();
+assert.equal(groupItems().hidden,true,'progress updates keep the group closed');
+assert.equal(groupToggle().getAttribute('aria-expanded'),'false');
+state.campaigns={...state.campaigns,three:campaign('three',{game_id:'123'})};renderInventory();
+assert.equal(groupItems().hidden,true,'batch updates keep the group closed');
+groupToggle().click();
+assert.equal(groupItems().hidden,false);assert.equal(content('one').hidden,false,'the open campaign is still open');
+state.campaigns.one.drops[0].current_minutes=12;renderInventory();
+assert.equal(groupItems().hidden,false,'a reopened group stays open');
+""")
+
+
+def test_group_link_focus_falls_back_to_group_toggle():
+    run_inventory(GROUP_SETUP + r"""
+state.campaigns={one:campaign('one',{game_id:'123',linked:false}),two:campaign('two',{game_id:'123',linked:false})};
+renderInventory();
+document.getElementById('inventory-group-link-123').focus();renderInventory();
+assert.equal(document.activeElement,document.getElementById('inventory-group-link-123'));
+state.campaigns.one.linked=true;state.campaigns.two.linked=true;renderInventory();
+assert.equal(document.activeElement,groupToggle());
+""")
+
+
+def test_group_header_adds_game_to_mining_list():
+    run_inventory(GROUP_SETUP + r"""
+state.campaigns={one:campaign('one',{game_id:'123'}),two:campaign('two',{game_id:'123'})};renderInventory();
+const add=document.getElementById('inventory-group-add-123');
+assert.equal(add.textContent,'Add to Games to Watch');add.focus();
+await addInventoryGame('one',add);
+assert.deepEqual(JSON.parse(requests[0].options.body),{games_to_watch:['First','Manual','Cyberpunk 2077']});
+assert.equal(document.getElementById('inventory-group-add-123'),null);
+assert.equal(document.activeElement,groupToggle());assert.equal(groupItems().hidden,true);
+""")
+
+
+
+def test_group_header_and_nested_card_show_the_same_pending_add():
+    run_inventory(GROUP_SETUP + r"""
+state.campaigns={one:campaign('one',{game_id:'123'}),two:campaign('two',{game_id:'123'})};renderInventory();
+groupToggle().focus();groupToggle().click();
+const groupAdd=()=>document.getElementById('inventory-group-add-123');
+const cardAdd=()=>document.getElementById('inventory-add-one');
+let release;responder=()=>new Promise(resolve=>{release=resolve;});
+groupAdd().focus();const pending=addInventoryGame('one',groupAdd());
+await Promise.resolve();
+assert.equal(groupAdd().textContent,'Adding');assert.equal(cardAdd().textContent,'Adding');
+assert.equal(groupAdd().disabled,true);assert.equal(cardAdd().disabled,true);
+release({ok:true,json:async()=>({success:true,settings:{games_to_watch:['First','Manual','Cyberpunk 2077']}})});
+await pending;assert.equal(groupAdd(),null);assert.equal(cardAdd(),null);
+""")
+
+
+def test_focus_stays_with_its_game_when_a_group_shrinks_or_loses_a_campaign():
+    run_inventory(GROUP_SETUP + r"""
+// The Finished filter is off, so a finished campaign leaves the list.
+campaignMatchesFilters=campaign=>!campaign.mining_finished;
+const byId=id=>document.getElementById(id);
+const openGroup=()=>{groupToggle().focus();groupToggle().click();};
+const check=(name,ids,{prep=()=>{},focus,finish,expected})=>{
+ expandedInventoryCampaigns.clear();expandedInventoryGroups.clear();collapsedInventoryGroups.clear();
+ document.activeElement=document.body;
+ state.campaigns=Object.fromEntries(ids.map(id=>[id,campaign(id,{game_id:'123',linked:false,link_url:`https://example.test/${id}`})]));
+ state.campaigns.other=campaign('other',{game_id:'456',game_name:'Other Game'});
+ renderInventory();prep();focus().focus();
+ for(const id of finish)state.campaigns[id].mining_finished=true;
+ renderInventory();
+ assert.equal(document.activeElement,expected(),name);
+};
+// A group that shrinks to one card hands focus to that card's toggle.
+check('group toggle',['one','two'],{focus:groupToggle,finish:['two'],expected:()=>toggle('one')});
+check('group link',['one','two'],{focus:()=>byId('inventory-group-link-123'),finish:['two'],expected:()=>toggle('one')});
+check('group link, first campaign gone',['one','two'],{focus:()=>byId('inventory-group-link-123'),finish:['one'],expected:()=>toggle('two')});
+check('open group, open campaign',['one','two'],{prep:()=>{openGroup();toggle('one').click();},focus:groupToggle,finish:['two'],
+ expected:()=>toggle('one')});
+check('removed campaign toggle',['one','two'],{prep:openGroup,focus:()=>toggle('two'),finish:['two'],expected:()=>toggle('one')});
+check('removed campaign link',['one','two'],{prep:openGroup,focus:()=>byId('inventory-link-two'),finish:['two'],expected:()=>toggle('one')});
+// A group that keeps several campaigns keeps focus on its own toggle.
+check('removed campaign, group remains',['one','two','three'],{prep:openGroup,focus:()=>toggle('three'),finish:['three'],
+ expected:groupToggle});
+// A game that leaves the list entirely does not pull focus to another game.
+check('game gone',['one','two'],{focus:groupToggle,finish:['one','two'],expected:()=>document.body});
+state.settings.inventory_group_by_game=false;
+state.campaigns={one:campaign('one',{game_id:'123'}),two:campaign('two',{game_id:'123'})};renderInventory();
+toggle('two').focus();state.campaigns.two.mining_finished=true;renderInventory();
+assert.equal(document.activeElement,document.body,'ungrouped cards keep their existing focus behavior');
+""")
+
+
+def test_collapsed_group_stays_closed_when_inherited_focus_regroups():
+    run_inventory(GROUP_SETUP + r"""
+campaignMatchesFilters=campaign=>!campaign.mining_finished;
+state.campaigns={one:campaign('one',{game_id:'123'}),two:campaign('two',{game_id:'123'})};renderInventory();
+groupToggle().focus();groupToggle().click();groupToggle().click();assert.equal(groupItems().hidden,true);
+state.campaigns.two.mining_finished=true;renderInventory();
+assert.equal(document.activeElement,toggle('one'),'the remaining card inherits focus');
+state.campaigns.three=campaign('three',{game_id:'123'});renderInventory();
+assert.equal(groupItems().hidden,true,'a collapsed group stays closed when it forms again');
+assert.equal(document.activeElement,groupToggle(),'focus falls back to the closed group toggle');
+groupToggle().click();assert.equal(groupItems().hidden,false);
+state.campaigns.three.drops[0].current_minutes=20;renderInventory();assert.equal(groupItems().hidden,false);
+""")
+
+
+def test_group_add_keeps_focus_with_its_game_when_the_group_shrinks_during_save():
+    run_inventory(GROUP_SETUP + r"""
+campaignMatchesFilters=campaign=>!campaign.mining_finished;
+let run=0;
+const addWhileFinishing=async(finish,moveFocus=()=>{})=>{
+ // A new game each run, so every add is a real change to the Mining list.
+ const game=`Game ${++run}`;requests.length=0;
+ expandedInventoryGroups.clear();collapsedInventoryGroups.clear();document.activeElement=document.body;
+ state.campaigns={one:campaign('one',{game_id:'123',game_name:game}),two:campaign('two',{game_id:'123',game_name:game}),
+  other:campaign('other',{game_id:'456',game_name:'Other Game',linked:false})};
+ renderInventory();
+ const add=document.getElementById('inventory-group-add-123');add.focus();
+ let release;responder=()=>new Promise(resolve=>{release=resolve;});
+ const pending=addInventoryGame('one',add);await Promise.resolve();
+ // Chrome drops focus from the disabled button while the save is pending.
+ document.activeElement=document.body;moveFocus();
+ state.campaigns[finish].mining_finished=true;renderInventory();
+ release({ok:true,json:async()=>({success:true,settings:{games_to_watch:[...state.settings.games_to_watch,game]}})});
+ await pending;assert.equal(requests.length,1);
+};
+await addWhileFinishing('two');assert.equal(document.activeElement,toggle('one'));
+await addWhileFinishing('one');assert.equal(document.activeElement,toggle('two'));
+await addWhileFinishing('two',()=>toggle('other').focus());
+assert.equal(document.activeElement,toggle('other'),'focus the user moved elsewhere stays there');
+""")
+
+def test_group_header_offers_and_shows_pending_add_for_unlinked_games_with_override():
+    run_inventory(GROUP_SETUP + r"""
+const ids=['one','two'];
+state.campaigns=Object.fromEntries(ids.map(id=>[id,campaign(id,{game_id:'123',linked:false,link_url:`https://example.test/${id}`})]));
+const groupAdd=()=>document.getElementById('inventory-group-add-123');
+const cardAdd=()=>document.getElementById('inventory-add-one');
+const groupLink=()=>document.getElementById('inventory-group-link-123');
+renderInventory();assert.equal(groupAdd(),null);assert.ok(groupLink());
+state.settings.allow_unlinked_campaigns=true;renderInventory();
+// Same order and reserved labels as a normal card, which the shared styles rely on.
+for(const [add,link] of [[groupAdd(),groupLink()],[cardAdd(),document.getElementById('inventory-link-one')]]){
+ const actions=add.parentElement;
+ assert.deepEqual(actions.children.map(child=>child.id),[add.id,link.id]);
+ assert.equal(actions.getAttribute('data-add-label'),add.textContent);
+ assert.equal(actions.getAttribute('data-link-label'),link.textContent);
+}
+let release;responder=()=>new Promise(resolve=>{release=resolve;});
+const pending=addInventoryGame('one',groupAdd());await Promise.resolve();
+renderInventory();
+assert.equal(groupAdd().textContent,'Adding');assert.equal(cardAdd().textContent,'Adding');
+release({ok:true,json:async()=>({success:true,settings:{games_to_watch:['First','Manual','Cyberpunk 2077']}})});
+await pending;assert.equal(groupAdd(),null);assert.equal(cardAdd(),null);assert.ok(groupLink());
+""")
+
+
+def test_group_button_switches_and_persists_mode_once():
+    run_inventory(r"""
+const button=document.getElementById('inventory-group-by-game');
+state.campaigns={one:campaign('one',{game_id:'123'}),two:campaign('two',{game_id:'123'})};renderInventory();
+assert.ok(toggle('one'));assert.equal(document.getElementById('inventory-group-toggle-123'),null);
+setInventoryGroupMode(true);await gameWatchWrites.tail;
+assert.equal(button.getAttribute('aria-pressed'),'true');
+assert.ok(document.getElementById('inventory-group-toggle-123'));
+assert.equal(requests.length,1);assert.equal(JSON.parse(requests[0].options.body).inventory_group_by_game,true);
+setInventoryGroupMode(true);await gameWatchWrites.tail;assert.equal(requests.length,1);
+setInventoryGroupMode(false);await gameWatchWrites.tail;
+assert.equal(button.getAttribute('aria-pressed'),'false');
+assert.equal(JSON.parse(requests[1].options.body).inventory_group_by_game,false);
+assert.equal(document.getElementById('inventory-group-toggle-123'),null);
+""")
+
+
+def test_empty_filter_message_is_translated():
+    run_inventory(r"""
+state.campaigns={one:campaign()};state.translations.gui.inventory.no_matching_campaigns='Nothing matches';
+campaignMatchesFilters=()=>false;renderInventory();
+assert.equal(grid.textContent,'Nothing matches');
+""")

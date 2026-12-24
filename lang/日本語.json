@@ -157,6 +157,7 @@
             "starts": "開始：{time}",
             "ends": "終了：{time}",
             "no_campaigns": "まだキャンペーンが読み込まれていません...",
+            "no_matching_campaigns": "現在のフィルターに一致するキャンペーンはありません。",
             "claimed_drops": "受け取り済み",
             "ignored_drops": "{count}件を無視",
             "skipped_drops": "{count}件をスキップ",
@@ -187,7 +188,9 @@
             "add_game_error": "マイニングリストを保存できませんでした。再試行してください。",
             "link_account": "アカウントを連携",
             "card_view": "カード表示",
-            "list_view": "リスト表示"
+            "list_view": "リスト表示",
+            "group_by_game": "ゲームごとにグループ化",
+            "group_campaigns": "{count} 件のキャンペーン"
         },
         "settings": {
             "general": {
