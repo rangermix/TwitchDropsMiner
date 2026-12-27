@@ -7,11 +7,12 @@ Handles HTTP session management, request retries, and connection quality setting
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections import abc
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import aiohttp
 from yarl import URL
@@ -157,6 +158,7 @@ class HTTPClient:
         invalidate_after: datetime | None = None,
         single_attempt: bool = False,
         check_dispatch: abc.Callable[[], None] | None = None,
+        loads: abc.Callable[[str], Any] = json.loads,
         **kwargs,
     ) -> abc.AsyncIterator[aiohttp.ClientResponse]:
         """
@@ -230,7 +232,8 @@ class HTTPClient:
                     raw_response = await response.read()
                     if self._diagnostics is not None:
                         self._diagnostics.record_http(method, url, response.status,
-                                                      body=raw_response, operations=kwargs.get("json"))
+                                                      body=raw_response, operations=kwargs.get("json"),
+                                                      loads=loads)
                     yield response
                     return
 

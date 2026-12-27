@@ -30,6 +30,8 @@ from src.version import __version__
 
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from src.core.client import Twitch
 
 
@@ -212,14 +214,18 @@ class Diagnostics:
             self.apis.popitem(last=False)
 
     def record_http(self, method: str, url: Any, status: int, *, body: bytes | None = None,
-                    payload: Any = None, operations: Any = None) -> None:
+                    payload: Any = None, operations: Any = None,
+                    loads: Callable[[str], Any] = json.loads) -> None:
+        """Record one response. `loads` lets the caller share its own decode of the body."""
         endpoint = self.endpoint(url, method)
         if body is not None:
             if len(body) > self.MAX_BODY_BYTES:
                 self.record(endpoint, status=status, body_bytes=len(body), outcome="truncated")
                 return
             try:
-                payload = json.loads(body) if body else None
+                # The text json.loads(body) decodes, without the padding aiohttp also strips.
+                text = body.decode(json.detect_encoding(body), "surrogatepass").strip(" \t\n\r")
+                payload = loads(text) if body else None
             except (ValueError, UnicodeError, RecursionError):
                 # HTML, playlists, binary responses and malformed JSON: metadata only.
                 payload = None

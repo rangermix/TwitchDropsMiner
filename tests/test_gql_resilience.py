@@ -1,17 +1,23 @@
 """Transient or partial Twitch GQL failures must not stop the miner."""
 
 import asyncio
+import json
 from collections import deque
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import aiohttp
 import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestServer
 
-from src.api import GQLClient
+from src.api import GQLClient, HTTPClient
 from src.auth.session_bundle import SessionError
 from src.config import GQL_OPERATIONS, State
 from src.config.client_info import ClientType
-from src.exceptions import ExitRequest, GQLException
+from src.diagnostics import Diagnostics
+from src.exceptions import ExitRequest, GQLException, RequestException
 from src.services.inventory_service import INVENTORY_RETRY_DELAY, InventoryService
 from tests.test_auto_claim import _campaign_payload
 from tests.test_watched_channel_recovery import _channel, _reloading_miner, _run
@@ -332,3 +338,103 @@ async def test_inventory_timeouts_retry_briefly_then_return_to_maintenance(messa
         with pytest.raises(GQLException):
             await client.request(GQL_OPERATIONS["Inventory"])
     assert browser.gql.await_count == 6
+
+
+@asynccontextmanager
+async def _gql_over_http(tmp_path, body, content_type="application/json"):
+    """GQLClient and its recorder on real aiohttp responses from a loopback server."""
+    async def reply(_request):
+        return web.Response(body=body, headers={"Content-Type": content_type})
+
+    app = web.Application()
+    app.router.add_post("/gql", reply)
+    async with TestServer(app) as server, aiohttp.ClientSession() as session:
+        http = HTTPClient(SimpleNamespace(proxy=""), MagicMock(), SimpleNamespace(_state=State.IDLE),
+                          ClientType.WEB, diagnostics=Diagnostics(tmp_path))
+        http.get_session = AsyncMock(return_value=SimpleNamespace(
+            timeout=session.timeout,
+            request=lambda method, _url, **kwargs: session.request(method, server.make_url("/gql"), **kwargs),
+        ))
+        auth = SimpleNamespace(browser_active=False, headers=lambda **_kwargs: {})
+        client = GQLClient(http, SimpleNamespace(validate=AsyncMock(return_value=auth)), ClientType.WEB)
+        client._qgl_limiter = AsyncMock()
+        yield client, http._diagnostics
+
+
+@pytest.fixture
+def decoded(monkeypatch):
+    """Every text handed to the JSON decoder, whoever calls it."""
+    texts = []
+    decode = json.JSONDecoder.decode
+
+    def counting(self, text, *args, **kwargs):
+        texts.append(text)
+        return decode(self, text, *args, **kwargs)
+
+    monkeypatch.setattr(json.JSONDecoder, "decode", counting)
+    return texts
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("padding", [b"", b"\r\n"])
+async def test_graphql_body_is_decoded_once_for_the_recorder_and_the_caller(tmp_path, decoded, padding):
+    payload = {"data": {"currentUser": {"id": "1", "displayName": "Zoë"}}}
+    body = json.dumps(payload, ensure_ascii=False).encode() + padding
+    async with _gql_over_http(tmp_path, body) as (client, diagnostics):
+        assert await client.request(GQL_OPERATIONS["Inventory"]) == payload
+        assert len(decoded) == 1
+        (sample,) = diagnostics.apis["twitch_gql:Inventory"]["samples"]
+        assert sample["response"] == diagnostics.sanitize(payload)
+        assert sample["body_bytes"] == len(body)
+
+
+@pytest.mark.asyncio
+async def test_identical_retry_body_is_recorded_without_the_callers_changes(tmp_path):
+    """Invariant: the shared decode lasts one attempt, as the caller nullifies failed paths."""
+    payload = [{"data": {"user": {"id": "1"}}, "errors": [{"message": "server error", "path": ["user"]}]},
+               SERVICE_ERROR]
+    operation = GQL_OPERATIONS["GetStreamInfo"].with_variables({"channel": "name"})
+    async with _gql_over_http(tmp_path, json.dumps(payload).encode()) as (client, diagnostics):
+        with patch("src.api.gql_client.asyncio.sleep", AsyncMock()), pytest.raises(GQLException):
+            await client.request([operation, GQL_OPERATIONS["Inventory"]])
+        samples = diagnostics.apis["twitch_gql:" + operation["operationName"]]["samples"]
+        assert [sample["response"] for sample in samples] == [diagnostics.sanitize(payload[0])] * 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("body,content_type,expected", [
+    (b'{"data": {"id": "1"}}', "text/html", aiohttp.ContentTypeError),
+    ('{"data": {"id": "Zoë"}}'.encode(), "application/json; charset=iso-8859-1", {"data": {"id": "Zo\u00c3\u00ab"}}),
+    (b'\xef\xbb\xbf{"data": {"id": "1"}}', "application/json", json.JSONDecodeError),
+    ('{"data": {"id": "1"}}'.encode("utf-16"), "application/json", UnicodeDecodeError),
+    (b'{"data": ', "application/json", json.JSONDecodeError),
+    (b'{"data": "\xff"}', "application/json", UnicodeDecodeError),
+    (b'{"data": {"id": "1"}}\x0b', "application/json", {"data": {"id": "1"}}),
+    (b"", "application/json", GQLException),
+], ids=["content-type", "charset", "bom", "utf-16", "malformed", "invalid-utf-8", "vertical-tab", "empty"])
+async def test_recorder_and_caller_keep_their_own_decoding_rules(tmp_path, body, content_type, expected):
+    """Invariant: sharing the decode changes neither the caller's result nor the recorded one."""
+    try:
+        recorded = json.loads(body)
+    except ValueError:
+        recorded = None
+    async with _gql_over_http(tmp_path, body, content_type) as (client, diagnostics):
+        if isinstance(expected, dict):
+            assert await client.request(GQL_OPERATIONS["Inventory"]) == expected
+        else:
+            with pytest.raises(expected):
+                await client.request(GQL_OPERATIONS["Inventory"])
+        (sample,) = diagnostics.apis["twitch_gql:Inventory"]["samples"]
+        assert sample["response"] == diagnostics.sanitize(recorded)
+
+
+@pytest.mark.asyncio
+async def test_undecodable_single_attempt_reply_stays_unconfirmed_and_recorded(tmp_path):
+    """Invariant: a decoding failure inside the shared path keeps the transport's error type."""
+    claim = GQL_OPERATIONS["ClaimDrop"].with_variables({"input": {"dropInstanceID": "id"}})
+    claim.single_attempt = True
+    async with _gql_over_http(tmp_path, b"{invalid") as (client, diagnostics):
+        with pytest.raises(RequestException):
+            await client.request(claim)
+        (entry,) = diagnostics.apis.values()
+        assert entry["count"] == 1 and entry["samples"][0]["response"] is None
