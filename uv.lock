@@ -1220,7 +1220,6 @@ source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
     { name = "aiohttp-socks" },
-    { name = "coverage" },
     { name = "fastapi" },
     { name = "pydantic" },
     { name = "python-dateutil" },
@@ -1244,8 +1243,7 @@ dev = [
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.14.4" },
     { name = "aiohttp-socks", specifier = ">=0.12" },
-    { name = "coverage", specifier = ">=7.3.1" },
-    { name = "coverage", marker = "extra == 'dev'" },
+    { name = "coverage", marker = "extra == 'dev'", specifier = ">=7.3.1" },
     { name = "fastapi", specifier = ">=0.104.0" },
     { name = "httpx", marker = "extra == 'dev'" },
     { name = "mypy", marker = "extra == 'dev'" },
