@@ -2,9 +2,13 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import TypedDict, cast
+from typing import TYPE_CHECKING, TypedDict
 
 from src.config import DEFAULT_LANG, LANG_PATH
+
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class StatusMessages(TypedDict):
@@ -568,31 +572,30 @@ class Translation(TypedDict):
 class Translator:
     def __init__(self) -> None:
         self.logger: logging.Logger = logging.getLogger("TwitchDropsMiner.i18n.Translator")
-        self._langs: dict[str, Translation] = {}
+        self._files: dict[str, Path] = {}
         self.current_language: str
         self.t: Translation
-        # load available languages from JSON files by reading language_name field
+        # Read every file to list the usable languages, but keep only the active one in memory.
         for filepath in LANG_PATH.glob("*.json"):
             with filepath.open("r", encoding="utf-8") as json_file:
                 try:
-                    loaded_translation: Translation = json.load(json_file)
-                    self._langs[loaded_translation["language_name"]] = loaded_translation
+                    self._files[json.load(json_file)["language_name"]] = filepath
                 except Exception as e:
                     # if we can't read the file, skip it
                     self.logger.warning(f"Failed to load language file {filepath}: {e}")
                     continue
-        self._langs = dict(sorted(self._langs.items()))
+        self._files = dict(sorted(self._files.items()))
         self.set_language(DEFAULT_LANG)
 
     def get_languages(self) -> list[str]:
-        return list(self._langs.keys())
+        return list(self._files)
 
     def set_language(self, language: str):
-        if language not in self._langs:
+        if language not in self._files:
             raise ValueError(f"Unrecognized language {language}")
 
+        self.t = json.loads(self._files[language].read_text(encoding="utf-8"))
         self.current_language = language
-        self.t = cast(Translation, self._langs.get(language))
 
 
 _ = Translator()
