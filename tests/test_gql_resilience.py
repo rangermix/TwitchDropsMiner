@@ -59,6 +59,7 @@ def _inventory_twitch(responses):
         gql_request=AsyncMock(side_effect=responses),
         settings=SimpleNamespace(minimum_refresh_interval_minutes=30),
     )
+    twitch.gui.inv.finalize_batch = AsyncMock()
     return twitch
 
 

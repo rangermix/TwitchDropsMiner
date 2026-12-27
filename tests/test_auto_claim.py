@@ -235,6 +235,7 @@ def twitch_client(tmp_path, settings_path, monkeypatch):
     twitch.settings.auto_claim = AutoClaimPolicy.merge({"enabled": False})
     twitch.gui = MagicMock()
     twitch.gui.inv.add_campaign = AsyncMock()
+    twitch.gui.inv.finalize_batch = AsyncMock()
     twitch.gui.broadcast_wanted_items_now = AsyncMock()
     return twitch
 

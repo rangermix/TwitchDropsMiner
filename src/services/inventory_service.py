@@ -20,7 +20,7 @@ from dateutil.parser import isoparse
 from src.api import GQLClient
 from src.api.gql_client import private_gql_discovery
 from src.auth.session_bundle import SessionError
-from src.config import GQL_OPERATIONS
+from src.config import GQL_OPERATIONS, State
 from src.config.constants import GQLRawQuery
 from src.config.operations import (
     REWARD_ARTWORK_QUERY,
@@ -582,11 +582,12 @@ class InventoryService:
             if drops:
                 switch_triggers.update(campaign.time_triggers)
 
-        # concurrently add the campaigns into the GUI
-        # NOTE: this fetches pictures from the CDN, so might be slow without a cache
         status_update(
             _.t["gui"]["status"]["adding_campaigns"].format(counter=f"(0/{len(campaigns)})")
         )
+        # Browsers rebuild the whole inventory grid for every inventory event, so send one.
+        # The tasks give the clear event above its turn, so it goes out before the batch.
+        self._twitch.gui.inv.start_batch()
         add_campaign_tasks: list[asyncio.Task[None]] = [
             asyncio.create_task(self._twitch.gui.inv.add_campaign(campaign))
             for campaign in campaigns
@@ -600,15 +601,14 @@ class InventoryService:
                         counter=f"({i}/{len(campaigns)})"
                     )
                 )
-                # this is needed here explicitly, because cache reads from disk don't raise this
-                from src.config import State
-
                 if self._twitch._state == State.EXIT:
                     raise ExitRequest()
         finally:
             for task in add_campaign_tasks:
                 task.cancel()
             await asyncio.gather(*add_campaign_tasks, return_exceptions=True)
+            # Also after an error or exit: the dashboard keeps what was added.
+            await self._twitch.gui.inv.finalize_batch()
 
         self._twitch._mnt_triggers.extend(sorted(switch_triggers))
 
