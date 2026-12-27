@@ -134,9 +134,9 @@ For an intentional dependency change, update `pyproject.toml`, run `uv lock`, re
 the lockfile diff, and sync again. Do not upgrade unrelated packages.
 
 From the activated environment, run `python main.py` and open
-<http://localhost:8080> for manual testing. `python main.py -vvv` enables verbose logs.
-Running the application can contact Twitch and claim rewards; use your own intended
-test account and data, and keep automated tests isolated from live services.
+<http://localhost:8080> for manual testing. Running the application can contact Twitch
+and claim rewards; use your own intended test account and data, and keep automated
+tests isolated from live services.
 
 ## Creating a pull request
 
