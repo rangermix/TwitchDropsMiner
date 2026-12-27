@@ -120,7 +120,7 @@ src/
 ├── api/             # External API (HTTP client, GraphQL client)
 ├── websocket/       # Real-time updates (websocket connection, pool)
 ├── web/             # Web GUI (app, gui_manager, api/)
-│   └── managers/    # Individual UI managers (status, console, channels, campaigns, inventory, login, settings, cache, broadcaster)
+│   └── managers/    # Individual UI managers (status, console, channels, campaigns, inventory, login, settings, broadcaster)
 ├── services/        # Business logic services (channel, inventory, watch, maintenance, message_handlers)
 ├── core/            # Core client (Twitch client)
 ├── drop_history.py  # Claimed drop history store (JSON persistence + CSV/JSON export)
@@ -244,7 +244,7 @@ lang/                # Translation JSON files (20 languages)
 **src/web/gui_manager.py** - Web GUI:
 
 - `WebGUIManager`: Main GUI coordinator
-- Composes individual managers for different UI concerns (status, console, channels, campaigns, inventory, login, settings, cache)
+- Composes individual managers for different UI concerns (status, console, channels, campaigns, inventory, login, settings)
 - Uses `WebSocketBroadcaster` for real-time Socket.IO updates
 - Pure asyncio, no tkinter dependency
 
@@ -1152,7 +1152,6 @@ login_text = _.t["login"]["status"]["logged_in"]  # Returns "Logged in"
 - **lang/** - Translation JSON files for 20 languages (English.json is the single source of truth)
 - **src/version.py** - Version string
 - **src/web/app.py** - FastAPI application with REST API and Socket.IO
-- **src/web/managers/cache.py** - ImageCache for campaign artwork caching
 - **web/** - Frontend assets (index.html, static/app.js, static/styles.css)
 
 ## Development Commands
@@ -1337,7 +1336,7 @@ The application uses a web-based interface accessible via browser:
 
 **src/web/gui_manager.py** - WebGUIManager class:
 
-- Managers: StatusManager, ConsoleOutputManager, ChannelListManager, CampaignProgressManager, InventoryManager, LoginFormManager, SettingsManager, CacheManager
+- Managers: StatusManager, ConsoleOutputManager, ChannelListManager, CampaignProgressManager, InventoryManager, LoginFormManager, SettingsManager
 - Uses WebSocketBroadcaster to push real-time updates to connected clients via Socket.IO
 - Pure async/await implementation
 
@@ -1371,7 +1370,7 @@ The application uses a web-based interface accessible via browser:
 - `console_output` - New log lines
 - `channel_add/update/remove` - Channel list changes
 - `drop_progress` - Drop mining progress
-- `campaign_add` - New campaign added
+- `inventory_batch_update` - Full inventory after a reload or policy change
 - `login_required` - Prompt for credentials
 - `settings_updated` - Settings changed
 
