@@ -609,6 +609,9 @@ class InventoryService:
             await asyncio.gather(*add_campaign_tasks, return_exceptions=True)
             # Also after an error or exit: the dashboard keeps what was added.
             await self._twitch.gui.inv.finalize_batch()
+        # Closing can begin while that event is being sent.
+        if self._twitch._state == State.EXIT:
+            raise ExitRequest()
 
         self._twitch._mnt_triggers.extend(sorted(switch_triggers))
 
