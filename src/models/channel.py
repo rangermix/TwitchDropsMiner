@@ -33,7 +33,7 @@ from src.utils.json_utils import isonow, json_minify
 
 if TYPE_CHECKING:
     from src.core.client import Twitch
-    from src.web.gui_manager import ChannelList
+    from src.web.managers.channels import ChannelListManager
 
 
 logger = logging.getLogger("TwitchDrops")
@@ -211,7 +211,7 @@ class Channel:
         verify_drops: bool = False,
     ):
         self._twitch: Twitch = twitch
-        self._gui_channels: ChannelList = twitch.gui.channels
+        self._gui_channels: ChannelListManager = twitch.gui.channels
         self.id: int = int(id)
         self._login: str = login
         self._display_name: str | None = display_name

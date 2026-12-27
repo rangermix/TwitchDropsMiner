@@ -29,7 +29,7 @@ from src.utils import (
 if TYPE_CHECKING:
     from src.config import JsonType, WebsocketTopic
     from src.core.client import Twitch
-    from src.web.gui_manager import WebsocketStatus
+    from src.web.managers.status import WebsocketStatusManager
 
 
 WSMsgType = aiohttp.WSMsgType
@@ -57,7 +57,7 @@ class Websocket:
 
         self._pool: WebsocketPool = pool
         self._twitch: Twitch = pool._twitch
-        self._ws_gui: WebsocketStatus = self._twitch.gui.websockets
+        self._ws_gui: WebsocketStatusManager = self._twitch.gui.websockets
         self._state_lock = asyncio.Lock()
         # websocket index
         self._idx: int = index

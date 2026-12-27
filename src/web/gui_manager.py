@@ -202,10 +202,3 @@ class WebGUIManager:
     def broadcast_wanted_items(self) -> None:
         """Schedule a wanted-items broadcast using the stable synchronous API."""
         asyncio.create_task(self.broadcast_wanted_items_now())
-
-
-# Type aliases for backwards compatibility with code that imports from gui
-LoginForm = LoginFormManager
-ChannelList = ChannelListManager
-WebsocketStatus = WebsocketStatusManager
-GUIManager = WebGUIManager
