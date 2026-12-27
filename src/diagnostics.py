@@ -84,7 +84,8 @@ class Diagnostics:
 
     def __init__(self, data_dir: Path):
         self.data_dir = data_dir
-        self._key = secrets.token_bytes(32)
+        self._mac = self._new_mac()
+        self._secret_fields = frozenset(filter(self._is_secret, self.FIELDS))
         self.apis: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self.logs: deque[dict[str, Any]] = deque(maxlen=100)
         self._log_handler = DiagnosticLogHandler(self)
@@ -100,10 +101,19 @@ class Diagnostics:
     def clear(self) -> None:
         self.apis.clear()
         self.logs.clear()
-        self._key = secrets.token_bytes(32)
+        self._mac = self._new_mac()
+
+    @staticmethod
+    def _new_mac() -> hmac.HMAC:
+        return hmac.new(secrets.token_bytes(32), digestmod=hashlib.sha256)
+
+    @classmethod
+    def _is_secret(cls, key: str) -> bool:
+        return cls.SECRET.search(re.sub(r"[^a-zA-Z]", "", key[:128])) is not None
 
     def reference(self, value: Any, *, field: bool = False) -> str:
-        digest = hmac.new(self._key, str(value)[:4096].encode("utf-8", errors="replace"), hashlib.sha256)
+        digest = self._mac.copy()  # Copying the keyed state skips hashing the key again.
+        digest.update(str(value)[:4096].encode("utf-8", errors="replace"))
         return ("field-" if field else "ref-") + digest.hexdigest()[:24]
 
     def exception_name(self, error: BaseException) -> str:
@@ -117,7 +127,7 @@ class Diagnostics:
             budget[0] -= 1
             if budget[0] < 0 or depth > 10:
                 return "<truncated>"
-            if self.SECRET.search(re.sub(r"[^a-zA-Z]", "", key[:128])):
+            if key in self._secret_fields or key not in self.FIELDS and self._is_secret(key):
                 return "<redacted>"
             if item is None:
                 return None

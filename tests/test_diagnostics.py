@@ -2,11 +2,14 @@
 
 import asyncio
 import copy
+import hashlib
+import hmac
 import importlib
 import io
 import json
 import logging
 import os
+import re
 import stat
 import threading
 import tracemalloc
@@ -173,6 +176,31 @@ def test_api_samples_are_per_operation_and_watch_traffic_does_not_displace_inven
     diagnostics.clear()
     assert not diagnostics.apis and not diagnostics.logs
     assert original != diagnostics.reference(CANARY)
+
+
+def test_references_are_the_keyed_hmac_of_the_value_and_change_with_the_key(tmp_path, monkeypatch):
+    """Invariant: the reused HMAC state gives the digests that a fresh HMAC would give."""
+    keys = iter([b"1" * 32, b"2" * 32])
+    monkeypatch.setattr("src.diagnostics.secrets.token_bytes", lambda size: next(keys))
+    diagnostics = Diagnostics(tmp_path)
+    for key in (b"1" * 32, b"2" * 32):
+        for value in (CANARY, "", 5, "Zoë\ud800" + "x" * 5000):
+            message = str(value)[:4096].encode("utf-8", errors="replace")
+            digest = hmac.new(key, message, hashlib.sha256).hexdigest()[:24]
+            assert diagnostics.reference(value) == "ref-" + digest
+            assert diagnostics.reference(value, field=True) == "field-" + digest
+        if key[:1] == b"1":
+            diagnostics.clear()
+
+
+def test_every_retained_field_name_gets_the_same_secret_check_as_an_unknown_name(tmp_path):
+    """Invariant: the precomputed answer for known names equals the pattern on their letters."""
+    diagnostics = Diagnostics(tmp_path)
+    for name in diagnostics.FIELDS:
+        secret = diagnostics.SECRET.search(re.sub(r"[^a-zA-Z]", "", name)) is not None
+        assert (diagnostics.sanitize({name: CANARY})[name] == "<redacted>") is secret, name
+    unknown = diagnostics.sanitize({"x-Device-Id": CANARY, "au_th": CANARY, "slug": CANARY})
+    assert [value == "<redacted>" for value in unknown.values()] == [True, True, False]
 
 
 @pytest.mark.parametrize("body,outcome", [(b"<html>" + CANARY.encode(), "response"),
