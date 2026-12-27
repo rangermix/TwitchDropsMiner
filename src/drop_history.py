@@ -65,6 +65,7 @@ class DropHistory:
     def __init__(self, data_dir: Path) -> None:
         self._path = data_dir / HISTORY_FILENAME
         self._entries: list[HistoryEntry] = []
+        self._ids: set[str] = set()
         self._dirty = False
         self._save_disabled = False
         self._load()
@@ -80,7 +81,7 @@ class DropHistory:
         drop_id: str = entry_id or drop.id
 
         # Skip if this drop was already recorded (e.g. restart replaying events)
-        if any(e["id"] == drop_id for e in self._entries):
+        if drop_id in self._ids:
             logger.debug(f"Drop {drop_id} already in history, skipping.")
             if self._dirty:
                 self._dirty = not self._save(self._entries)
@@ -98,6 +99,7 @@ class DropHistory:
         }
 
         self._entries.append(entry)
+        self._ids.add(drop_id)
         self._dirty = not self._save(self._entries)
         if not self._dirty:
             logger.info(f"Recorded drop: {entry['game']} — {entry['drop_name']}")
@@ -202,6 +204,7 @@ class DropHistory:
         if not self._save([]):
             return False
         self._entries.clear()
+        self._ids.clear()
         self._dirty = False
         logger.warning("Drop history cleared.")
         return True
@@ -229,6 +232,7 @@ class DropHistory:
             self._disable_saving(exc)
         else:
             self._entries = entries
+            self._ids = {e["id"] for e in entries}
             logger.debug("Loaded %d history entries.", len(entries))
 
     @staticmethod
