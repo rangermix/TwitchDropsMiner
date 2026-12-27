@@ -199,17 +199,16 @@ class ChannelService:
             self.picked_channel_id = None
 
     def _prefer_followed(self) -> bool:
-        return getattr(getattr(self._twitch, "settings", None), "prefer_followed_channels", False) is True
+        return getattr(self._twitch.settings, "prefer_followed_channels", False) is True
 
     def _follow_tie_break(self) -> bool:
         """Off while a hand-picked channel (manual mode or a same-game click) is watched."""
         if (
             not self._prefer_followed() or not self._followed_ids
-            or getattr(self._twitch, "_manual_target_channel", None) is not None
+            or self._twitch._manual_target_channel is not None
         ):
             return False
-        watching = getattr(self._twitch, "watching_channel", None)
-        watched = watching.get_with_default(None) if watching is not None else None
+        watched = self._twitch.watching_channel.get_with_default(None)
         return watched is None or watched.id != self.picked_channel_id
 
     async def get_followed_live_channels(self, known_ids: abc.Set[int] = frozenset()) -> set[Channel]:
@@ -288,12 +287,12 @@ class ChannelService:
     def _default_mining_priority(self, channel: Channel) -> tuple[int, int] | tuple[int, int, float, int]:
         """Selected games first; optional reward type/deadline before game order."""
         priority = self.get_priority(channel)
-        settings = getattr(self._twitch, "settings", None)
+        settings = self._twitch.settings
         policy = RewardPriority(settings)
-        fallback = settings is not None and getattr(settings, "priority_list_only", True) is False
+        fallback = getattr(settings, "priority_list_only", True) is False
         if not fallback and not policy.enabled:
             return (0, priority)
-        selected_names = {name.lower() for name in getattr(settings, "games_to_watch", [])}
+        selected_names = {name.lower() for name in settings.games_to_watch}
         wanted = set(self._twitch.wanted_games)
         candidates = [campaign for campaign in self._twitch.inventory
             if channel.online and not channel.banned
@@ -313,8 +312,7 @@ class ChannelService:
 
         Offline channels (no viewer count) stay last either way.
         """
-        settings = getattr(self._twitch, "settings", None)
-        if getattr(settings, "prefer_small_streamers", False) is not True:
+        if getattr(self._twitch.settings, "prefer_small_streamers", False) is not True:
             return sorted(channels, key=self.get_viewers_key, reverse=True)
         return sorted(channels, key=self._fewest_viewers_key)
 
