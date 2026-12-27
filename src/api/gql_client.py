@@ -7,9 +7,11 @@ Handles GraphQL requests with rate limiting, error handling, and retry logic.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from contextlib import contextmanager
 from contextvars import ContextVar
+from functools import lru_cache
 from itertools import chain
 from typing import TYPE_CHECKING, overload
 
@@ -136,15 +138,18 @@ class GQLClient:
                     else:
                         response_json = await browser.gql(ops)
                 else:
+                    # The recorder and this method read the same text: decode it once per attempt.
+                    loads = lru_cache(maxsize=1)(json.loads)
                     async with self.http_client.request(
                         "POST",
                         "https://gql.twitch.tv/gql",
                         json=ops,
                         single_attempt=single_attempt,
                         check_dispatch=check_dispatch,
+                        loads=loads,
                         headers=auth_state.headers(user_agent=self._client_type.USER_AGENT, gql=True),
                     ) as response:
-                        response_json = await response.json()
+                        response_json = await response.json(loads=loads)
 
             if not private:
                 gql_logger.debug("GQL Response: %s", response_json)
