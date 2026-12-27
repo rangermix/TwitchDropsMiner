@@ -42,7 +42,6 @@ class _AuthState:
         self.device_id: str
         self.session_id: str
         self.access_token: str
-        self.client_version: str
         self.browser_active = False
 
     @property
@@ -67,7 +66,6 @@ class _AuthState:
             "device_id",
             "session_id",
             "access_token",
-            "client_version",
         )
         self._logged_in.clear()
         self.browser_active = False
@@ -207,7 +205,3 @@ class _AuthState:
         jar.save(COOKIES_PATH)
         self._twitch.gui.login.update(_.t["login"]["status"]["logged_in"], user_id)
         self._logged_in.set()
-
-    def invalidate(self):
-        """Invalidate the current access token."""
-        self._delattrs("access_token")
