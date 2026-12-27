@@ -230,3 +230,24 @@ async def test_interrupted_publish_leaves_later_updates_working(interrupt):
     assert miner.socket.client_view() == await as_added_one_by_one(miner.twitch.inventory)
     assert len(miner.socket.client_view()) == 5
     await add_one(miner, "single-after-reload")
+
+
+@pytest.mark.asyncio
+async def test_publish_sends_one_clear_then_one_batch():
+    miner = make_miner()
+
+    for _ in range(2):  # the first load and a reload
+        miner.socket.events.clear()
+        await publish(miner, sample_campaigns(miner.twitch))
+        assert miner.socket.inventory_events() == ["inventory_clear", "inventory_batch_update"]
+
+
+@pytest.mark.asyncio
+async def test_batch_carries_every_visible_campaign_as_add_campaign_serializes_it():
+    miner = make_miner()
+
+    await publish(miner, sample_campaigns(miner.twitch))
+
+    batches = [data for event, data in miner.socket.events if event == "inventory_batch_update"]
+    expected = await as_added_one_by_one(miner.twitch.inventory)
+    assert batches == [{"campaigns": expected}]
