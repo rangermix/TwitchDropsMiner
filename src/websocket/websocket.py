@@ -272,7 +272,7 @@ class Websocket:
         removed = self._submitted.difference(current)
         if removed:
             topics_list = list(map(str, removed))
-            ws_logger.debug(f"Websocket[{self._idx}]: Removing topics: {', '.join(topics_list)}")
+            ws_logger.debug("Websocket[%s]: Removing topics: %s", self._idx, ", ".join(topics_list))
             for topics in chunk(topics_list, 10):
                 await self.send(
                     {
@@ -288,7 +288,7 @@ class Websocket:
         added = current.difference(self._submitted)
         if added:
             topics_list = list(map(str, added))
-            ws_logger.debug(f"Websocket[{self._idx}]: Adding topics: {', '.join(topics_list)}")
+            ws_logger.debug("Websocket[%s]: Adding topics: %s", self._idx, ", ".join(topics_list))
             for topics in chunk(topics_list, 10):
                 await self.send(
                     {
@@ -316,7 +316,7 @@ class Websocket:
         assert ws is not None
         while True:
             raw_message: aiohttp.WSMessage = await ws.receive(timeout=timeout)
-            ws_logger.debug(f"Websocket[{self._idx}] received: {raw_message}")
+            ws_logger.debug("Websocket[%s] received: %s", self._idx, raw_message)
             if raw_message.type is WSMsgType.TEXT:
                 try:
                     message: JsonType = json.loads(raw_message.data)
