@@ -156,9 +156,6 @@ class TelegramTestRequest(BaseModel):
     telegram_chat_id: str
 
 
-# ==================== REST API Endpoints ====================
-
-
 @app.get("/", response_class=HTMLResponse)
 async def serve_index():
     """Serve the main web interface"""
@@ -572,9 +569,6 @@ async def exit_manual_mode():
 
     twitch_client.exit_manual_mode("User requested")
     return {"success": True}
-
-
-# ==================== Socket.IO Events ====================
 
 
 @sio.event
