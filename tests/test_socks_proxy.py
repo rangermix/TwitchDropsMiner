@@ -4,6 +4,8 @@ import asyncio
 import contextlib
 import ssl
 import struct
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -337,3 +339,15 @@ async def test_verify_proxy_tests_a_socks_setting_through_its_connector(monkeypa
     result = await web.verify_proxy(web.ProxyVerifyRequest(proxy="socks5h://proxy.test:1080"))
     assert result == {"success": False, "message": "Connection failed"}
     assert isinstance(used["connector"], ProxyConnector) and used["proxy"] is None
+
+
+def test_socks_library_is_loaded_only_for_a_socks_proxy():
+    code = (
+        "import sys, src.core.client, src.web.gui_manager, src.web.app\n"
+        "from src.utils import proxy_connector\n"
+        "assert proxy_connector('http://proxy.test:8080') is None\n"
+        "print('aiohttp_socks' in sys.modules)"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60,
+                            cwd=Path(__file__).resolve().parents[1], check=True)
+    assert result.stdout.split() == ["False"]

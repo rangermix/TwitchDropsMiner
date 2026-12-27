@@ -726,7 +726,8 @@ progress to an ignored drop while the miner intentionally targets another reward
   proxy Verify rejects the same URLs through `BrowserProxy.from_setting`.
 - aiohttp sends only HTTP proxies per request (`proxy=`). A SOCKS5 setting with a host
   and port goes into the session's `aiohttp-socks` connector instead
-  (`src/utils/proxy.py`, remote DNS); `SocksConnector` turns aiohttp-socks errors into
+  (`src/utils/proxy.py`, remote DNS); `SocksConnector` (`src/utils/socks.py`, imported only
+  when a SOCKS proxy is set) turns aiohttp-socks errors into
   aiohttp connection and timeout errors so retry loops and the websocket backoff handle
   them. The miner side passes SOCKS credentials on; renewal and Verify reject them.
   `HTTPClient.get_session()` and `SessionTransport` build a new session when the
