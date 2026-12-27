@@ -4,6 +4,7 @@ The generated cases use a fixed seed and small value pools, so ties are common.
 """
 
 import random
+from math import inf
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -12,6 +13,7 @@ import pytest
 from src.config import MAX_INT
 from src.config.reward_priority import RewardPriority
 from src.models.channel import Channel, Stream
+from src.models.game import Game
 from src.services.channel_service import ChannelService
 from tests.test_inventory_publish_batch import make_campaign, make_miner, publish
 
@@ -29,6 +31,11 @@ def rank(order, name):
 
 def random_order(rng, names):
     return rng.sample(names, rng.randint(0, len(names))) if rng.random() < 0.6 else []
+
+
+def any_case(rng, names):
+    """Saved game names match whatever their letter case."""
+    return [rng.choice((name, name.lower(), name.upper())) for name in names]
 
 
 def mutate(rng, wanted, games):
@@ -50,8 +57,8 @@ async def test_published_inventory_order():
         miner.twitch.settings.allow_unlinked_campaigns = rng.random() < 0.2
         specs = []
         for index in range(rng.randint(2, 10)):
-            starts = rng.choice((-2, -1, 1, 2))
-            ends = rng.choice((3, 4) if starts > 0 else (3, 4, -0.5))
+            starts = rng.choice((-2, -1, 1, 3))
+            ends = rng.choice([end for end in (-0.5, 3, 4) if end > starts])
             spec = SimpleNamespace(
                 id=f"{case}-{index}", starts=starts, ends=ends,
                 valid=rng.random() < 0.9, linked=rng.random() < 0.6,
@@ -102,7 +109,7 @@ def active_campaign_case(rng, miner, case):
     selected = rng.sample(sorted(games), rng.randint(0, 3))
     order = random_order(rng, sorted(games))
     twitch.settings.reward_priority = priority
-    twitch.settings.games_to_watch = selected
+    twitch.settings.games_to_watch = any_case(rng, selected)
     twitch.game_order.set(order)
     channel = make_channel(twitch, 7, GAMES["Alpha"])
     twitch.watching_channel.set(channel)
@@ -167,30 +174,58 @@ async def follow(miner, service, channels, followed):
     await service.get_followed_live_channels({channel.id for channel in channels})
 
 
-def channel_reference(specs, names, order, small, prefer):
+def earns(campaign, channel):
+    """Whether the channel counts for this (active, linked) campaign at all."""
+    if channel.game is None or (campaign.acl and channel.id not in campaign.acl):
+        return False
+    return campaign.game == channel.game or (campaign.game in SPECIAL and bool(campaign.acl))
+
+
+def channel_reference(specs, campaigns, names, rules):
+    def progressing(s):
+        """Wanted campaigns that advance while this channel is watched."""
+        if s.banned:
+            return []
+        return [
+            c for c in campaigns
+            if c.game in names and earns(c, s) and (c.game in SPECIAL or s.drops_enabled)
+        ]
+
     def priority(s):
         game_index = names.index(s.game) if s.game in names else MAX_INT
-        if not order:
-            return (game_index,)
-        progresses = s.game in names and s.drops_enabled and not s.banned
-        return (rank(order, s.game) if progresses else len(order), game_index)
+        usable = progressing(s)
+        saved = [c for c in usable if c.game in rules.selected]
+        # Without the saved-list restriction, channels for saved games still come first.
+        tier = 1 if rules.fallback and not saved else 0
+        if rules.reward:
+            reward, deadline = min(
+                ((min(map(rules.reward.index, c.benefits)), c.ends) for c in saved or usable),
+                default=(4, inf),
+            )
+            key = (tier, reward, deadline, game_index)
+        else:
+            key = (tier, game_index)
+        if rules.order:
+            manual = min((rank(rules.order, c.game) for c in usable), default=len(rules.order))
+            key = (manual, *key)
+        return key
 
     def viewers(s):
         return s.viewers if s.game else -1  # offline channels have no viewer count
 
     best = list(specs)
-    if small:
+    if rules.small:
         best.sort(key=lambda s: (s.game is None, viewers(s)))
     else:
         best.sort(key=viewers, reverse=True)
     best.sort(key=lambda s: not s.acl_based)
     best.sort(key=priority)
-    if prefer:
-        # Followed first, only among channels that are otherwise interchangeable.
+    if rules.prefer:
+        # Followed first, only among channels that offer the same drops at the same priority.
         ties = {}
         for index, s in enumerate(best):
-            if s.game in names and s.drops_enabled and not s.banned:
-                ties.setdefault((priority(s), s.acl_based, s.game), []).append(index)
+            if drops := frozenset(c.id for c in progressing(s)):
+                ties.setdefault((priority(s), s.acl_based, drops), []).append(index)
         for positions in ties.values():
             ranked = sorted((best[i] for i in positions), key=lambda s: not s.followed)
             for index, s in zip(positions, ranked, strict=True):
@@ -203,17 +238,23 @@ async def test_channel_selection_order():
     rng = random.Random(3)
     miner = make_miner()
     twitch = miner.twitch
-    twitch.inventory = [
-        make_campaign(twitch, name, game=game) for name, game in GAMES.items()
-    ]
-    games = [campaign.game for campaign in twitch.inventory]
+    every_game = {**GAMES, **SPECIAL}
+    games = [Game({"id": str(number), "name": name}) for number, name in every_game.values()]
     service = ChannelService(twitch)
 
-    for case in range(200):
-        small = twitch.settings.prefer_small_streamers = rng.random() < 0.4
-        prefer = twitch.settings.prefer_followed_channels = rng.random() < 0.6
-        order = random_order(rng, sorted(GAMES))
-        twitch.game_order.set(order)
+    for case in range(300):
+        rules = SimpleNamespace(
+            small=rng.random() < 0.4, prefer=rng.random() < 0.6, fallback=rng.random() < 0.3,
+            reward=rng.sample(RewardPriority.TYPES, 4) if rng.random() < 0.5 else [],
+            order=random_order(rng, sorted(every_game)),
+            selected=rng.sample(sorted(every_game), rng.randint(0, 3)),
+        )
+        twitch.settings.prefer_small_streamers = rules.small
+        twitch.settings.prefer_followed_channels = rules.prefer
+        twitch.settings.priority_list_only = not rules.fallback
+        twitch.settings.reward_priority = rules.reward
+        twitch.settings.games_to_watch = any_case(rng, rules.selected)
+        twitch.game_order.set(rules.order)
         wanted = twitch.wanted_games = rng.sample(games, rng.randint(1, len(games)))
         specs = [
             SimpleNamespace(
@@ -224,6 +265,23 @@ async def test_channel_selection_order():
                 followed=rng.random() < 0.4,
             )
             for index in range(rng.randint(2, 12))
+        ]
+        ids = [s.id for s in specs]
+        campaigns = []
+        for index in range(rng.randint(2, 8)):
+            name = rng.choice(sorted(every_game))
+            restricted = rng.random() < (0.9 if name in SPECIAL else 0.25)
+            campaigns.append(SimpleNamespace(
+                id=f"{case}-{index}", game=name, ends=rng.choice((1, 2)),
+                benefits=tuple(rng.choice(BENEFITS) for _ in range(rng.randint(1, 2))),
+                acl=tuple(rng.sample(ids, rng.randint(1, len(ids)))) if restricted else (),
+            ))
+        twitch.inventory = [
+            make_campaign(
+                twitch, c.id, game=every_game[c.game], ends=c.ends, acl=c.acl,
+                minutes=(30,) * len(c.benefits), benefits=c.benefits,
+            )
+            for c in campaigns
         ]
         channels = [
             make_channel(
@@ -237,6 +295,6 @@ async def test_channel_selection_order():
         for _ in range(3):
             names = [game.name for game in wanted]
             assert [c.id for c in service.order_for_selection(channels)] == channel_reference(
-                specs, names, order, small, prefer
+                specs, campaigns, names, rules
             ), case
             mutate(rng, wanted, games)

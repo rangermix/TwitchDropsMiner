@@ -15,6 +15,7 @@ from src.config import State
 from src.config.settings import default_settings
 from src.exceptions import ExitRequest
 from src.models import DropsCampaign
+from src.models.drop import DropClaimLedger
 from src.services.game_order import TemporaryGameOrder
 from src.services.inventory_service import InventoryService
 from src.utils.async_helpers import AwaitableValue
@@ -23,6 +24,8 @@ from src.web.gui_manager import WebGUIManager
 
 INVENTORY_EVENTS = ("inventory_clear", "inventory_batch_update", "campaign_add")
 NOW = datetime.now(UTC)
+# `sample_campaigns` with something to show, in inventory order.
+SHOWN = ["expired", "upcoming", "sooner", "later", "unlinked"]
 
 
 class SocketServer:
@@ -31,10 +34,14 @@ class SocketServer:
     def __init__(self):
         self.events = []
         self.holding = None
+        self.on_inventory = lambda: None
 
     async def emit(self, event, data, **_):
         self.events.append((event, json.loads(json.dumps(data))))
-        if self.holding is not None and event in ("campaign_add", "inventory_batch_update"):
+        if event not in ("campaign_add", "inventory_batch_update"):
+            return
+        self.on_inventory()
+        if self.holding is not None:
             holding, self.holding = self.holding, None
             holding.set()
             await asyncio.Event().wait()
@@ -63,6 +70,7 @@ def make_miner(**settings):
         _maintenance_service=SimpleNamespace(run_maintenance_task=AsyncMock()),
         _state=State.INVENTORY_FETCH, request_games_update=lambda: None,
         clear_game_order=lambda: None, is_mining_time=lambda: True,
+        _manual_target_channel=None, drop_claims=DropClaimLedger(),
     )
     twitch.gui = WebGUIManager(twitch)
     socket = SocketServer()
@@ -193,11 +201,29 @@ async def test_exit_during_publish_raises():
         await publish(miner, sample_campaigns(miner.twitch))
 
 
+@pytest.mark.asyncio
+async def test_exit_while_the_inventory_is_sent_raises_without_reward_alerts():
+    miner = make_miner()
+    alert = AsyncMock()
+    queued = (SimpleNamespace(announce_grant=alert), 1)
+    miner.service._reward_ledger.pending_alerts.append(queued)
+    await publish(miner, sample_campaigns(miner.twitch))
+    alert.assert_awaited_once_with(1)  # a publish that runs to the end sends it
+
+    alert.reset_mock()
+    miner.service._reward_ledger.pending_alerts.append(queued)
+    miner.socket.on_inventory = lambda: setattr(miner.twitch, "_state", State.EXIT)
+    with pytest.raises(ExitRequest):
+        await publish(miner, sample_campaigns(miner.twitch))
+    alert.assert_not_awaited()
+
+
 async def fail_publish(miner):
     campaigns = sample_campaigns(miner.twitch)
     del campaigns[1].link_url  # this campaign can no longer be serialized
     with pytest.raises(AttributeError):
         await publish(miner, campaigns)
+    return [campaign_id for campaign_id in SHOWN if campaign_id != "later"]
 
 
 async def cancel_publish(miner):
@@ -207,6 +233,7 @@ async def cancel_publish(miner):
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
+    return SHOWN
 
 
 async def exit_publish(miner):
@@ -214,21 +241,24 @@ async def exit_publish(miner):
     with pytest.raises(ExitRequest):
         await publish(miner, sample_campaigns(miner.twitch))
     miner.twitch._state = State.INVENTORY_FETCH
+    return SHOWN
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("interrupt", [fail_publish, cancel_publish, exit_publish])
 async def test_interrupted_publish_leaves_later_updates_working(interrupt):
     miner = make_miner()
-    await interrupt(miner)
+    shown = await interrupt(miner)
     await drain()
 
+    # The dashboard keeps every campaign the interrupted publish could still serialize.
+    assert [campaign["id"] for campaign in miner.socket.client_view()] == shown
     await add_one(miner, "single-right-after")
     miner.socket.events.clear()
     await publish(miner, sample_campaigns(miner.twitch))
 
     assert miner.socket.client_view() == await as_added_one_by_one(miner.twitch.inventory)
-    assert len(miner.socket.client_view()) == 5
+    assert [campaign["id"] for campaign in miner.socket.client_view()] == SHOWN
     await add_one(miner, "single-after-reload")
 
 
