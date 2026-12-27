@@ -638,7 +638,7 @@ async def test_channels_fetch_adds_flagless_channels_after_drops_enabled_ones(
 @pytest.mark.asyncio
 async def test_dashboard_serializes_reward_campaign_without_images_or_link():
     campaign = _build({"status": "IN_PROGRESS", "currentMinutesWatched": 12})
-    manager = InventoryManager(MagicMock(), MagicMock())
+    manager = InventoryManager(MagicMock())
     serialized = manager._serialize_campaign(campaign)
     json.dumps(serialized)
     assert serialized["link_url"] == "" and serialized["game_name"] == "Grand Theft Auto VI"
@@ -938,7 +938,7 @@ def test_tick_updates_the_grant_count_only_for_a_valid_reading():
 
 
 def test_dashboard_reports_grants_for_reward_drops_only():
-    manager = InventoryManager(MagicMock(), MagicMock())
+    manager = InventoryManager(MagicMock())
     reward = _build({"status": "IN_PROGRESS", "currentMinutesWatched": 5, "grantCount": 1})
     assert manager._serialize_campaign(reward)["drops"][0]["reward_grants"] == 1
     regular = _regular(_twitch())

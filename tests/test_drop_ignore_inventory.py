@@ -25,7 +25,7 @@ async def test_inventory_serializes_ignored_blocked_and_skipped_drop_state():
     )
     broadcaster = MagicMock()
     broadcaster.emit = AsyncMock()
-    manager = InventoryManager(broadcaster, MagicMock())
+    manager = InventoryManager(broadcaster)
 
     await manager.add_campaign(campaign)
 
@@ -78,7 +78,7 @@ async def test_drop_update_reserializes_the_full_dynamic_dependency_graph():
     )
     broadcaster = MagicMock()
     broadcaster.emit = AsyncMock()
-    manager = InventoryManager(broadcaster, MagicMock())
+    manager = InventoryManager(broadcaster)
     prerequisite = campaign.timed_drops["prerequisite"]
 
     await manager.add_campaign(campaign)
@@ -129,7 +129,7 @@ async def test_policy_setting_refresh_replaces_all_inventory_graph_metadata():
     )
     broadcaster = MagicMock()
     broadcaster.emit = AsyncMock()
-    manager = InventoryManager(broadcaster, MagicMock())
+    manager = InventoryManager(broadcaster)
 
     await manager.add_campaign(campaign)
     broadcaster.emit.reset_mock()
@@ -161,7 +161,7 @@ async def test_hidden_zero_minute_drop_update_refreshes_visible_dependents():
     )
     broadcaster = MagicMock()
     broadcaster.emit = AsyncMock()
-    manager = InventoryManager(broadcaster, MagicMock())
+    manager = InventoryManager(broadcaster)
     hidden = campaign.timed_drops["hidden"]
 
     await manager.add_campaign(campaign)

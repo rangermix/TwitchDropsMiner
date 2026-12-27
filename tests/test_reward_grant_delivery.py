@@ -127,7 +127,7 @@ def test_inventory_preserves_known_grant_count_on_missing_reading(reading):
     _granted_build(2, twitch, ledger=ledger)
     progress = {} if reading is None else {GROUP_ID: reading}
     campaign = RewardCampaign.from_reward_campaign(twitch, _data(), progress, "uid", ledger=ledger)
-    manager = InventoryManager(MagicMock(), MagicMock())
+    manager = InventoryManager(MagicMock())
     assert manager._serialize_campaign(campaign)["drops"][0]["reward_grants"] == 2
     assert not ledger.pending_history
 

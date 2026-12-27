@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 from src.models.game import Game
 from src.services.stream_selector import StreamSelector
 from src.web.managers.broadcaster import WebSocketBroadcaster
-from src.web.managers.cache import ImageCache
 from src.web.managers.campaigns import CampaignProgressManager
 from src.web.managers.channels import ChannelListManager
 from src.web.managers.console import ConsoleOutputManager
@@ -51,7 +50,7 @@ class WebGUIManager:
         self.output = ConsoleOutputManager(self._broadcaster)
         self.progress = CampaignProgressManager(self._broadcaster)
         self.channels = ChannelListManager(self._broadcaster, self)
-        self.inv = InventoryManager(self._broadcaster, ImageCache(self))
+        self.inv = InventoryManager(self._broadcaster)
         self.login = LoginFormManager(self._broadcaster, self)
 
         # Callback to trigger game update when relevant settings change

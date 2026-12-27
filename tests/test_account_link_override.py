@@ -41,7 +41,7 @@ def test_link_status_eligibility_and_selection(linked, benefit_type, override, e
     assert campaign.can_earn(channel) is expected
     assert WatchService(twitch).can_watch(channel) is expected
     assert bool(StreamSelector().get_wanted_games(twitch.settings, [campaign])) is expected
-    serialized = InventoryManager(MagicMock(), MagicMock())._serialize_campaign(campaign)
+    serialized = InventoryManager(MagicMock())._serialize_campaign(campaign)
     assert serialized["linked"] is linked
     assert campaign.linked is linked
 

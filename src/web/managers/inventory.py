@@ -13,7 +13,6 @@ from src.models import RewardCampaign
 if TYPE_CHECKING:
     from src.models import DropsCampaign, TimedDrop
     from src.web.managers.broadcaster import WebSocketBroadcaster
-    from src.web.managers.cache import ImageCache
 
 
 logger = logging.getLogger("TwitchDrops")
@@ -26,9 +25,8 @@ class InventoryManager:
     broadcasting real-time updates as those drops are mined and claimed.
     """
 
-    def __init__(self, broadcaster: WebSocketBroadcaster, cache: ImageCache):
+    def __init__(self, broadcaster: WebSocketBroadcaster):
         self._broadcaster = broadcaster
-        self._cache = cache
         self._campaigns: dict[str, dict[str, Any]] = {}
         self._batch_mode: bool = False
 

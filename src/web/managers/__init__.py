@@ -10,11 +10,9 @@ This package contains all component managers for the web-based GUI:
 - InventoryManager: Drop campaigns and inventory management
 - LoginFormManager: Sanitized integrated browser login status
 - SettingsManager: Application settings configuration
-- ImageCache: Minimal image caching for campaign artwork
 """
 
 from src.web.managers.broadcaster import WebSocketBroadcaster
-from src.web.managers.cache import ImageCache
 from src.web.managers.campaigns import CampaignProgressManager
 from src.web.managers.channels import ChannelListManager
 from src.web.managers.console import ConsoleOutputManager
@@ -34,5 +32,4 @@ __all__ = [
     "InventoryManager",
     "LoginFormManager",
     "SettingsManager",
-    "ImageCache",
 ]

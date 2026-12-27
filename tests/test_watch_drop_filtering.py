@@ -73,7 +73,7 @@ def _campaign(campaign_id: str, drops: list[dict]) -> DropsCampaign:
 async def test_inventory_hides_subscription_drops_and_sub_only_campaigns():
     broadcaster = MagicMock()
     broadcaster.emit = AsyncMock()
-    manager = InventoryManager(broadcaster, MagicMock())
+    manager = InventoryManager(broadcaster)
     sub_only = _campaign("sub-only", [_drop("sub", "Subscribe", 0)])
     mixed = _campaign(
         "mixed",

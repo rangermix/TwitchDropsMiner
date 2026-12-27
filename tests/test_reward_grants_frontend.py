@@ -42,7 +42,7 @@ assert.equal(walk(content('one')).filter(node => node.className === 'drop-reward
 
 
 def test_inventory_filters_and_displays_a_reward_without_artwork():
-    serialized = InventoryManager(MagicMock(), MagicMock())._serialize_campaign(_build())
+    serialized = InventoryManager(MagicMock())._serialize_campaign(_build())
     filter_source = extract_javascript_function(APP_JS.read_text(encoding="utf-8"), "campaignMatchesFilters")
     setup = f"campaignMatchesFilters = {filter_source};\nconst reward = {json.dumps(serialized)};\n"
     run_inventory(setup + r"""

@@ -48,7 +48,7 @@ class TestInventoryDropUpdates(unittest.IsolatedAsyncioTestCase):
     async def test_final_claim_refreshes_campaign_counts_in_event_and_cache(self):
         broadcaster = MagicMock()
         broadcaster.emit = AsyncMock()
-        manager = InventoryManager(broadcaster, MagicMock())
+        manager = InventoryManager(broadcaster)
         starts_at = datetime(2026, 1, 1, tzinfo=timezone.utc)
         ends_at = starts_at + timedelta(days=1)
         campaign = SimpleNamespace(
