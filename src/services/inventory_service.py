@@ -566,9 +566,9 @@ class InventoryService:
                     # Reward groups keep their own hold (RewardLedger.uncredited).
                     if not isinstance(campaign, RewardCampaign):
                         drop.retain_uncredited_hold(previous)
-        campaigns.sort(key=lambda c: c.active, reverse=True)
-        campaigns.sort(key=lambda c: c.upcoming and c.starts_at or c.ends_at)
-        campaigns.sort(key=lambda c: c.eligible, reverse=True)
+        campaigns.sort(key=lambda c: (
+            not c.eligible, c.starts_at if c.upcoming else c.ends_at, not c.active,
+        ))
 
         self._clear_inventory_state()
         switch_triggers: set[datetime] = set()
@@ -643,7 +643,8 @@ class InventoryService:
         Returns:
             The active DropsCampaign, or None if no campaign can be earned
         """
-        if not self._twitch.wanted_games:
+        wanted_games = self._twitch.wanted_games
+        if not wanted_games:
             return None
 
         watching_channel = self._twitch.watching_channel.get_with_default(channel)
@@ -651,30 +652,32 @@ class InventoryService:
             # if we aren't watching anything, we can't earn any drops
             return None
 
-        campaigns: list[DropsCampaign] = []
-        for campaign in self._twitch.inventory:
-            if (
-                campaign.game in self._twitch.wanted_games
-                and campaign.can_earn(watching_channel)
-                and campaign.can_progress_on(watching_channel)
-                and not (exclude_rewards and isinstance(campaign, RewardCampaign))
-            ):
-                campaigns.append(campaign)
+        wanted = set(wanted_games)
+        campaigns: list[DropsCampaign] = [
+            campaign for campaign in self._twitch.inventory
+            if campaign.game in wanted
+            and campaign.can_earn(watching_channel)
+            and campaign.can_progress_on(watching_channel)
+            and not (exclude_rewards and isinstance(campaign, RewardCampaign))
+        ]
+        if not campaigns:
+            return None
 
-        if campaigns:
-            campaigns.sort(key=lambda c: c.remaining_minutes)
-            policy = RewardPriority(self._twitch.settings)
-            if policy.enabled:
-                selected = {name.lower() for name in self._twitch.settings.games_to_watch}
-                campaigns.sort(key=lambda campaign: (
-                    0 if campaign.game.name.lower() in selected else 1, policy.campaign_key(campaign),
-                    self._twitch.wanted_games.index(campaign.game), campaign.remaining_minutes))
-            if not campaigns:
-                return None
-            order = getattr(self._twitch, "game_order", None)
-            if isinstance(order, TemporaryGameOrder) and order.active:
-                # Stable: the temporary dashboard order first, then the rules above.
-                campaigns.sort(key=lambda campaign: order.rank(campaign.game.name))
-            return campaigns[0]
+        settings = self._twitch.settings
+        policy = RewardPriority(settings)
+        selected = {name.lower() for name in settings.games_to_watch} if policy.enabled else set()
+        order = getattr(self._twitch, "game_order", None)
 
-        return None
+        def rank(campaign: DropsCampaign) -> tuple[Any, ...]:
+            name = campaign.game.name
+            return (
+                # The temporary dashboard order first, then the saved rules.
+                order.rank(name) if isinstance(order, TemporaryGameOrder) and order.active else 0,
+                (
+                    name.lower() not in selected, policy.campaign_key(campaign),
+                    wanted_games.index(campaign.game),
+                ) if policy.enabled else (),
+                campaign.remaining_minutes,
+            )
+
+        return min(campaigns, key=rank)
