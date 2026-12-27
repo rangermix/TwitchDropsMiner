@@ -91,3 +91,6 @@ module = [
 ]
 warn_return_any = false
 disable_error_code = ["call-overload", "assignment"]
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
