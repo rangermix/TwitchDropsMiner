@@ -5,10 +5,12 @@ import json
 import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from src.drop_history import HISTORY_FILENAME, HISTORY_VERSION, DropHistory
+from src.models.drop import TimedDrop
 
 
 class _MockBenefit:
@@ -37,18 +39,12 @@ class _MockCampaign:
 
 
 class _MockBroadcasterDrop:
-    """Drop whose benefits attribute raises, forcing the fallback path."""
+    """A second drop, distinct from _MockDrop."""
 
     id = "drop-2"
     name = "Legacy Drop"
     required_minutes = 60
-
-    @property
-    def benefits(self):
-        raise AttributeError("benefits missing")
-
-    def rewards_text(self, delim: str = ", ") -> str:
-        return "Legacy Reward"
+    benefits = [_MockBenefit("Legacy Reward")]
 
 
 class _MockBroadcasterCampaign:
@@ -59,6 +55,10 @@ class _MockBroadcasterCampaign:
 
 def _fresh_history(tmp_path: Path) -> DropHistory:
     return DropHistory(tmp_path)
+
+
+def _refuse_sync(_descriptor):
+    raise OSError("disk full")
 
 
 def test_record_and_total_count(tmp_path):
@@ -105,12 +105,28 @@ def test_since_filter_compares_instants_instead_of_iso_strings(tmp_path):
     assert len(history.get_entries(since=datetime(2026, 2, 3, 2, 30))) == 1
 
 
-def test_benefits_fallback_when_benefits_attribute_missing(tmp_path):
+def test_entry_takes_names_from_the_real_drop_model(tmp_path):
+    campaign = SimpleNamespace(_twitch=SimpleNamespace(), id="camp-3", name="C", game=_MockGame())
+    benefits = [
+        {"benefit": {"id": name, "name": name, "distributionType": "BADGE", "imageAssetURL": ""}}
+        for name in ("Badge", "Emote")
+    ]
+    drop = TimedDrop(campaign, {
+        "id": "drop-3",
+        "name": "Watch 15 Minutes",
+        "benefitEdges": benefits,
+        "startAt": "2026-01-01T00:00:00Z",
+        "endAt": "2026-02-01T00:00:00Z",
+        "preconditionDrops": None,
+        "requiredMinutesWatched": 15,
+    }, {})
+
     history = _fresh_history(tmp_path)
-    history.record(_MockBroadcasterDrop(), _MockBroadcasterCampaign())
+    assert history.record(drop, campaign)
 
     entry = history.get_entries()[0]
-    assert entry["benefits"] == ["Legacy Reward"]
+    assert entry["drop_name"] == "Watch 15 Minutes"
+    assert entry["benefits"] == ["Badge", "Emote"]
 
 
 def test_to_csv_headers_and_rows(tmp_path):
@@ -272,11 +288,8 @@ def test_failed_clear_preserves_saved_entries_and_pending_claim(tmp_path, monkey
     target = tmp_path / HISTORY_FILENAME
     contents = target.read_bytes()
 
-    def refuse_sync(_descriptor):
-        raise OSError("disk full")
-
     with monkeypatch.context() as context:
-        context.setattr(os, "fsync", refuse_sync)
+        context.setattr(os, "fsync", _refuse_sync)
         assert not history.record(_MockBroadcasterDrop(), _MockBroadcasterCampaign())
         assert not history.clear()
 
@@ -286,3 +299,60 @@ def test_failed_clear_preserves_saved_entries_and_pending_claim(tmp_path, monkey
     assert DropHistory(tmp_path).total_count == 2
     assert history.clear()
     assert DropHistory(tmp_path).total_count == 0
+
+
+def test_duplicate_is_detected_after_reload(tmp_path):
+    assert _fresh_history(tmp_path).record(_MockDrop(), _MockCampaign())
+
+    reloaded = _fresh_history(tmp_path)
+    assert reloaded.record(_MockDrop(), _MockCampaign())
+    assert reloaded.total_count == 1
+
+
+def test_cleared_id_can_be_recorded_again(tmp_path):
+    history = _fresh_history(tmp_path)
+    assert history.record(_MockDrop(), _MockCampaign())
+    assert history.clear()
+
+    assert history.record(_MockDrop(), _MockCampaign())
+    assert DropHistory(tmp_path).total_count == 1
+
+
+def test_failed_clear_keeps_detecting_duplicates(tmp_path, monkeypatch):
+    history = _fresh_history(tmp_path)
+    assert history.record(_MockDrop(), _MockCampaign())
+
+    with monkeypatch.context() as context:
+        context.setattr(os, "fsync", _refuse_sync)
+        assert not history.clear()
+
+    assert history.record(_MockDrop(), _MockCampaign())
+    assert history.total_count == 1
+
+
+def test_duplicate_after_failed_save_retries_the_write(tmp_path, monkeypatch):
+    history = _fresh_history(tmp_path)
+    with monkeypatch.context() as context:
+        context.setattr(os, "fsync", _refuse_sync)
+        assert not history.record(_MockDrop(), _MockCampaign())
+        assert not history.record(_MockDrop(), _MockCampaign())
+
+    assert history.record(_MockDrop(), _MockCampaign())
+    assert history.total_count == 1
+    assert DropHistory(tmp_path).total_count == 1
+
+
+def test_file_with_duplicate_ids_loads_unchanged(tmp_path):
+    assert _fresh_history(tmp_path).record(_MockDrop(), _MockCampaign())
+    target = tmp_path / HISTORY_FILENAME
+    payload = json.loads(target.read_bytes())
+    payload["entries"] *= 2
+    contents = json.dumps(payload).encode()
+    target.write_bytes(contents)
+
+    history = _fresh_history(tmp_path)
+    assert history.total_count == 2
+    assert history.record(_MockDrop(), _MockCampaign())
+    assert history.total_count == 2
+    assert target.read_bytes() == contents
+    assert list(tmp_path.iterdir()) == [target]

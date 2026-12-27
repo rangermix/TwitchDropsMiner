@@ -30,7 +30,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("TwitchDrops.drop_history")
 
-# Name of the persistent history file stored inside the data directory
 HISTORY_FILENAME = "drop_history.json"
 
 # Increment this if the file schema ever changes so old files can be migrated
@@ -70,10 +69,6 @@ class DropHistory:
         self._save_disabled = False
         self._load()
 
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
-
     def record(
         self, drop: TimedDrop, campaign: DropsCampaign, entry_id: str | None = None
     ) -> bool:
@@ -91,25 +86,13 @@ class DropHistory:
                 self._dirty = not self._save(self._entries)
             return not self._dirty
 
-        # Collect reward names; fall back gracefully if the API shape differs
-        benefits: list[str] = []
-        try:
-            benefits = [b.name for b in drop.benefits]
-        except Exception:
-            try:
-                # rewards_text() returns a single formatted string — wrap in a list
-                benefits = [drop.rewards_text()]
-            except Exception:
-                benefits = []
-
         entry: HistoryEntry = {
             "id": drop_id,
             "claimed_at": datetime.now(UTC).isoformat(),
             "game": campaign.game.name,
             "campaign": campaign.name,
-            # Prefer the structured .name attribute; fall back to rewards_text()
-            "drop_name": drop.name if hasattr(drop, "name") else drop.rewards_text(),
-            "benefits": benefits,
+            "drop_name": drop.name,
+            "benefits": [b.name for b in drop.benefits],
             "required_minutes": drop.required_minutes,
             "campaign_id": campaign.id,
         }
@@ -137,7 +120,6 @@ class DropHistory:
             since:       Only entries claimed on or after this UTC datetime.
             limit:       Maximum number of entries to return.
         """
-        # Reverse so the caller always gets the most recent entries first
         result = list(reversed(self._entries))
 
         if game:
@@ -187,7 +169,7 @@ class DropHistory:
                 e["game"],
                 e["campaign"],
                 e["drop_name"],
-                "; ".join(e["benefits"]),   # multiple rewards joined with semicolons
+                "; ".join(e["benefits"]),
                 e["required_minutes"],
                 e["id"],
                 e["campaign_id"],
@@ -211,8 +193,7 @@ class DropHistory:
         """Return {YYYY-MM: drop_count}, sorted chronologically."""
         counts: dict[str, int] = {}
         for e in self._entries:
-            # Slice the ISO-8601 string to get just the year-month portion
-            month = e["claimed_at"][:7]   # e.g. "2026-08"
+            month = e["claimed_at"][:7]
             counts[month] = counts.get(month, 0) + 1
         return dict(sorted(counts.items()))
 
@@ -224,10 +205,6 @@ class DropHistory:
         self._dirty = False
         logger.warning("Drop history cleared.")
         return True
-
-    # ------------------------------------------------------------------
-    # Internal helpers
-    # ------------------------------------------------------------------
 
     def _load(self) -> None:
         """Read history from disk, retaining any file that cannot be loaded."""
