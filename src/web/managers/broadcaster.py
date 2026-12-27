@@ -2,11 +2,25 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Coroutine
 from typing import TYPE_CHECKING, Any
 
 
 if TYPE_CHECKING:
     from socketio import AsyncServer
+
+
+# The event loop holds tasks weakly, so fire-and-forget emits are kept here until done.
+_tasks: set[asyncio.Task[Any]] = set()
+
+
+def track_task(coro: Coroutine[Any, Any, Any]) -> asyncio.Task[Any]:
+    """Start a task and keep a reference until it finishes."""
+    task = asyncio.create_task(coro)
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+    return task
 
 
 class WebSocketBroadcaster:

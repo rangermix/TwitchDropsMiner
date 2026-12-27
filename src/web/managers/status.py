@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING, Any
+
+from src.web.managers.broadcaster import track_task
 
 
 if TYPE_CHECKING:
@@ -24,7 +25,7 @@ class StatusManager:
     def update(self, status: str):
         """Update the current status and broadcast to all clients."""
         self._current_status = status
-        asyncio.create_task(self._broadcaster.emit("status_update", {"status": status}))
+        track_task(self._broadcaster.emit("status_update", {"status": status}))
 
     def get(self) -> str:
         """Get the current status message."""
@@ -62,7 +63,7 @@ class WebsocketStatusManager:
             self._websockets[idx]["topics"] = topics
 
         # Broadcast the update
-        asyncio.create_task(
+        track_task(
             self._broadcaster.emit(
                 "websocket_status",
                 {

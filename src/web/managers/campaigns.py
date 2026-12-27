@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING
+
+from src.web.managers.broadcaster import track_task
 
 
 if TYPE_CHECKING:
@@ -33,7 +34,7 @@ class CampaignProgressManager:
         self._current_drop = drop
         self._remaining_seconds = remaining_seconds
         if drop:
-            asyncio.create_task(
+            track_task(
                 self._broadcaster.emit(
                     "drop_progress",
                     {
@@ -53,7 +54,7 @@ class CampaignProgressManager:
     def stop_timer(self):
         """Stop the progress timer and clear the current drop."""
         self._current_drop = None
-        asyncio.create_task(self._broadcaster.emit("drop_progress_stop", {}))
+        track_task(self._broadcaster.emit("drop_progress_stop", {}))
 
     def minute_almost_done(self) -> bool:
         """Check if the current progress minute is almost complete.

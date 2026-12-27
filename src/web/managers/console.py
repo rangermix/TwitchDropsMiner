@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections import deque
 from datetime import datetime
 from typing import TYPE_CHECKING
+
+from src.web.managers.broadcaster import track_task
 
 
 if TYPE_CHECKING:
@@ -52,7 +53,7 @@ class ConsoleOutputManager:
         timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         line = f"[{timestamp}] | {message}"
         self._buffer.append(line)
-        asyncio.create_task(self._broadcaster.emit("console_output", {"message": line}))
+        track_task(self._broadcaster.emit("console_output", {"message": line}))
         logger.info(message)
 
     def get_history(self) -> list[str]:

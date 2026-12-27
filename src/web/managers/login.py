@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from src.config import GQLRawQuery
 from src.i18n import _
+from src.web.managers.broadcaster import track_task
 
 
 if TYPE_CHECKING:
@@ -47,7 +48,7 @@ class LoginFormManager:
                 task = asyncio.create_task(self._refresh_avatar(user_id, self._avatar_generation))
                 self._avatar_tasks.add(task)
                 task.add_done_callback(self._avatar_tasks.discard)
-        asyncio.create_task(self._broadcaster.emit("login_status", self.get_status()))
+        track_task(self._broadcaster.emit("login_status", self.get_status()))
 
     def get_status(self) -> dict[str, Any]:
         """Return only public identity and waiting state for reconnects."""
