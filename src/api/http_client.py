@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 import aiohttp
 from yarl import URL
 
-from src.config import COOKIES_PATH
+from src.config import COOKIES_PATH, State
 from src.config.settings import CONNECTION_QUALITY_RANGE
 from src.exceptions import ExitRequest, RequestException, RequestInvalid
 from src.i18n import _
@@ -54,20 +54,6 @@ class HTTPClient:
         client_type: ClientInfo,
         *, diagnostics: Diagnostics | None = None,
     ):
-        """
-        Initialize the HTTP client.
-
-        Parameters
-        ----------
-        settings : Settings
-            Application settings for connection quality and proxy configuration
-        gui : WebGUIManager
-            GUI manager for user notifications
-        twitch : Twitch
-            Twitch client for state checking
-        client_type : ClientInfo
-            Client type information (User-Agent, Client-ID, etc.)
-        """
         self.settings = settings
         self.gui = gui
         self._twitch = twitch
@@ -91,19 +77,7 @@ class HTTPClient:
             self._session.headers["User-Agent"] = client_type.USER_AGENT
 
     async def get_session(self) -> aiohttp.ClientSession:
-        """
-        Get or create the HTTP session.
-
-        Returns
-        -------
-        aiohttp.ClientSession
-            The active HTTP session
-
-        Raises
-        ------
-        RuntimeError
-            If the session is closed
-        """
+        """Get or create the HTTP session. Raises RuntimeError if it was closed."""
         socks = socks_proxy(self.settings.proxy)
         if (session := self._session) is not None:
             if session.closed:
@@ -162,34 +136,14 @@ class HTTPClient:
         **kwargs,
     ) -> abc.AsyncIterator[aiohttp.ClientResponse]:
         """
-        Make an HTTP request with automatic retries.
+        Yield the response with its body read, retrying 5xx replies, timeouts and lost connections.
 
-        Parameters
-        ----------
-        method : str
-            HTTP method (GET, POST, etc.)
-        url : URL | str
-            Request URL
-        invalidate_after : datetime | None, optional
-            Datetime after which the request should not be retried
-        check_dispatch : callable, optional
-            Recheck whether to send the request after acquiring the session and before each attempt
-        **kwargs
-            Additional arguments passed to aiohttp.ClientSession.request
-
-        Yields
-        ------
-        aiohttp.ClientResponse
-            The HTTP response
-
-        Raises
-        ------
-        ExitRequest
-            If the application is closing
-        RequestInvalid
-            If the request expires during retry loop
-        aiohttp.ClientConnectorCertificateError
-            If SSL verification fails
+        Certificate errors are not retried. Before every attempt, raises ExitRequest if the
+        application is closing and RequestInvalid if the attempt could outlast
+        `invalidate_after`, then calls `check_dispatch`, which may raise to stop the request.
+        `single_attempt` sends once without redirects and raises RequestException unless a
+        readable 200 reply arrives. `loads` decodes the body for the diagnostics recorder;
+        other arguments go to aiohttp.ClientSession.request.
         """
         session = await self.get_session()
         method = method.upper()
@@ -204,8 +158,6 @@ class HTTPClient:
         backoff = ExponentialBackoff(maximum=3 * 60)
 
         for delay in backoff:
-            from src.config import State
-
             if self._twitch._state == State.EXIT:
                 raise ExitRequest()
             elif (

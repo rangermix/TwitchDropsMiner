@@ -61,18 +61,6 @@ class GQLClient:
         auth_state: _AuthState,
         client_type: ClientInfo,
     ):
-        """
-        Initialize the GraphQL client.
-
-        Parameters
-        ----------
-        http_client : HTTPClient
-            The HTTP client for making requests
-        auth_state : _AuthState
-            Authentication state manager
-        client_type : ClientInfo
-            Client type information (User-Agent, Client-ID, etc.)
-        """
         self.http_client = http_client
         self._auth_state = auth_state
         self._client_type = client_type
@@ -88,24 +76,12 @@ class GQLClient:
 
     async def request(self, ops: GQLRequest | list[GQLRequest]) -> JsonType | list[JsonType]:
         """
-        Execute one or more GraphQL operations.
+        Execute one operation or a batch, retrying transient errors with backoff.
 
-        Parameters
-        ----------
-        ops : GQLRequest | list[GQLRequest]
-            Single operation or list of operations to execute
-
-        Returns
-        -------
-        JsonType | list[JsonType]
-            Response data for the operation(s)
-
-        Raises
-        ------
-        GQLException
-            If the GQL API returns an error that can't be handled
-        RuntimeError
-            If the retry loop is broken unexpectedly
+        Authentication and the dispatch guard are checked again before every attempt.
+        A "server error" sets its path in the reply to None; inventory reads raise instead.
+        Any error that is not retried raises GQLException. Single-attempt operations are
+        sent once and raise GQLException for a reply with any error.
         """
         single_attempt = any(
             isinstance(op, GQLOperation) and op.single_attempt
@@ -237,23 +213,7 @@ class GQLClient:
         Recursively merge two JSON objects, preferring primary data.
 
         This is used to merge campaign data from inventory and general campaigns endpoints.
-
-        Parameters
-        ----------
-        primary_data : JsonType
-            Primary data source (takes precedence)
-        secondary_data : JsonType
-            Secondary data source (used when key missing in primary)
-
-        Returns
-        -------
-        JsonType
-            Merged data dictionary
-
-        Raises
-        ------
-        GQLException
-            If data types are inconsistent between sources
+        Raises GQLException if a key has a different type in each source.
         """
         merged = {}
         for key in set(chain(primary_data.keys(), secondary_data.keys())):
