@@ -34,10 +34,9 @@ from src.web.session_viewer import SessionViewer
 
 
 if TYPE_CHECKING:
-    import uvicorn
-
     from src.core.client import Twitch
     from src.web.gui_manager import WebGUIManager
+    from src.web.server import DashboardServer
 
 
 logger = logging.getLogger("TwitchDrops")
@@ -63,7 +62,7 @@ async def validation_error(request, exc):
 # Global references (set by main.py)
 gui_manager: WebGUIManager | None = None
 twitch_client: Twitch | None = None
-_server_instance: uvicorn.Server | None = None
+_server_instance: DashboardServer | None = None
 
 session_api = SessionAPI(web_auth, lambda: twitch_client)
 app.include_router(session_api.router)
@@ -659,8 +658,10 @@ async def run_server(host: str = "0.0.0.0", port: int = 8080):
     global _server_instance
     import uvicorn
 
+    from src.web.server import DashboardServer
+
     config = uvicorn.Config(socket_app, host=host, port=port, log_level="info", access_log=False)
-    server = uvicorn.Server(config)
+    server = DashboardServer(config)
     _server_instance = server
     try:
         await server.serve()
@@ -671,11 +672,8 @@ async def run_server(host: str = "0.0.0.0", port: int = 8080):
 async def shutdown_server():
     """Gracefully shutdown the web server"""
     if _server_instance:
-        logger.info("Setting server.should_exit = True")
-        _server_instance.should_exit = True
-        # Give the server a moment to process the shutdown signal
-        # The uvicorn server checks should_exit periodically
-        await asyncio.sleep(0.1)
+        logger.info("Requesting web server exit")
+        _server_instance.request_exit()
 
 
 if __name__ == "__main__":
