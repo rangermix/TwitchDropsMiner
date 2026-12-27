@@ -334,7 +334,7 @@ class BaseDrop:
             bot_token = self._twitch.settings.telegram_bot_token
             chat_id = self._twitch.settings.telegram_chat_id
             if bot_token and chat_id:
-                await TelegramNotifier(bot_token, chat_id, diagnostics=getattr(self._twitch, "diagnostics", None)).notify_drop_claimed(self)
+                await TelegramNotifier(bot_token, chat_id, diagnostics=self._twitch.diagnostics).notify_drop_claimed(self)
         except Exception as e:
             logger.warning("Failed to send Telegram notification: %s", e)
 
@@ -344,7 +344,7 @@ class BaseDrop:
             webhook_url = self._twitch.settings.discord_webhook_url
             if webhook_url:
                 await DiscordNotifier(
-                    webhook_url, diagnostics=getattr(self._twitch, "diagnostics", None)
+                    webhook_url, diagnostics=self._twitch.diagnostics
                 ).notify_drop_claimed(self)
         except Exception:
             # Exception messages may contain the URL's secret token.

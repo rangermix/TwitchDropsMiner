@@ -392,11 +392,11 @@ async def test_telegram(request: TelegramTestRequest):
     bot_token = (request.telegram_bot_token or "").strip()
     chat_id = (request.telegram_chat_id or "").strip()
     if gui_manager is not None:
-        stored_settings = getattr(gui_manager.settings, "_settings", None)
+        stored_settings = gui_manager.settings._settings
         if not bot_token or bot_token == TELEGRAM_TOKEN_MASK:
-            bot_token = str(getattr(stored_settings, "telegram_bot_token", "") or "").strip()
+            bot_token = str(stored_settings.telegram_bot_token or "").strip()
         if not chat_id:
-            chat_id = str(getattr(stored_settings, "telegram_chat_id", "") or "").strip()
+            chat_id = str(stored_settings.telegram_chat_id or "").strip()
 
     if not bot_token or not chat_id:
         return {"success": False, "message": "Bot token and chat ID are required"}

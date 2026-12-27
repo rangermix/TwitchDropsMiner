@@ -155,7 +155,7 @@ class DropsCampaign:
         return (
             self.linked
             or self.has_badge_or_emote
-            or getattr(self._twitch.settings, "allow_unlinked_campaigns", False) is True
+            or self._twitch.settings.allow_unlinked_campaigns is True
         )
 
     @cached_property

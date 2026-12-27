@@ -85,7 +85,7 @@ class DiscordNotifier:
         from src.models.benefit import Benefit
 
         for benefit in drop.benefits:
-            if image := Benefit.public_image_url(getattr(benefit, "image_url", None)):
+            if image := Benefit.public_image_url(benefit.image_url):
                 return image
         return None
 

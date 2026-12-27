@@ -35,7 +35,7 @@ class SessionController:
         self.issuer = issuer or SDKIssuer(OwnedChromium(
             shutil.which("chromium") or shutil.which("chromium-browser") or "chromium",
             no_sandbox=os.name == "posix" and os.geteuid() == 0,
-        ), diagnostics=getattr(transport, "diagnostics", None), proxy=transport.proxy_url)
+        ), diagnostics=transport.diagnostics, proxy=transport.proxy_url)
         self.activation, self.on_change = activation, on_change
         self._lock = asyncio.Lock()
         self._wake = asyncio.Event()

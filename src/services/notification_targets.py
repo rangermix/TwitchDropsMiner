@@ -20,7 +20,7 @@ class NotificationTargets:
         settings = twitch.settings
         if settings.notification_events.get(event) is not True:
             return {}
-        diagnostics = getattr(twitch, "diagnostics", None)
+        diagnostics = twitch.diagnostics
         notifiers: dict[str, TelegramNotifier | DiscordNotifier] = {
             "telegram": TelegramNotifier(
                 settings.telegram_bot_token, settings.telegram_chat_id, diagnostics=diagnostics

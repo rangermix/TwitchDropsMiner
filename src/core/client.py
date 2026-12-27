@@ -1021,7 +1021,7 @@ class Twitch:
         if (
             self._state is State.CHANNEL_SWITCH and self._state_change.is_set()
             and not self.is_manual_mode()
-            and getattr(self.settings, "prefer_small_streamers", False) is True
+            and self.settings.prefer_small_streamers is True
             and self.channels.get(channel.id) is channel
         ):
             return False
