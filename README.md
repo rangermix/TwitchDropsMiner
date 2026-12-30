@@ -191,6 +191,7 @@ See [authentication](docs/authentication.md) and [troubleshooting](docs/troubles
 If Twitch rejects the embedded browser, select **Use desktop helper** and run the
 matching Windows, Linux, or macOS helper with your dashboard address. The first helper
 to connect is accepted during a ten-minute window; no pairing code is needed.
+Keep the helper open until it finishes removing its temporary browser profile.
 See [desktop helper downloads and steps](docs/authentication.md#desktop-helper-fallback).
 HTTPS verification is on by default. For a self-signed dashboard certificate, v2.5.0
 helpers accept `--ca-file`. The unsafe `--insecure` alternative is limited to private

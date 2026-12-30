@@ -570,7 +570,11 @@ async def test_cleanup_outlasts_a_lock_that_a_killed_browser_releases_late(monke
         remove(path, **kwargs)
 
     monkeypatch.setattr(login_helper.shutil, "rmtree", locked_remove)
+    delay = AsyncMock()
+    monkeypatch.setattr(login_helper.asyncio, "sleep", delay)
     await browser.close()
+    assert attempts == [profile] * 7
+    assert delay.await_count == 6
     assert not profile.exists()
     assert browser.profile is None
 
@@ -584,12 +588,15 @@ async def test_persistent_profile_lock_is_reported_without_claiming_cleanup(monk
     browser.profile = profile
     remove = Mock(side_effect=PermissionError("private-profile-path"))
     monkeypatch.setattr(login_helper.shutil, "rmtree", remove)
-    monkeypatch.setattr(browser, "PROFILE_ATTEMPTS", 4)
+    delay = AsyncMock()
+    monkeypatch.setattr(login_helper.asyncio, "sleep", delay)
     with pytest.raises(SessionError, match="HELPER_PROFILE_CLEANUP") as error:
         await browser.close()
     assert "private-profile-path" not in str(error.value)
     assert browser.profile == profile and profile.exists()
-    assert remove.call_count == 4
+    assert remove.call_count == 40
+    assert delay.await_count == 39
+    assert all(call.args == (.25,) for call in delay.await_args_list)
 
 
 @pytest.mark.asyncio

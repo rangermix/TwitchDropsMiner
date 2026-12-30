@@ -104,8 +104,10 @@ or Firefox 143+ browser on that computer; the helper does not include a browser.
    windows of that browser instance normally after Twitch confirms the login; on
    macOS, quit that instance. Keep the helper running while it reopens its temporary
    profile, verifies the session, and sends it directly to the selected miner.
-4. Wait for the helper's success message and the normal dashboard. The helper and
-   desktop computer are no longer needed for automatic renewal.
+4. Wait for the helper's success message and the normal dashboard. On Windows,
+   browser processes can briefly lock the temporary profile after the windows close.
+   Keep the helper running while it retries cleanup. The helper and desktop computer
+   are no longer needed for automatic renewal.
 
 Only enable helper access when you are ready to connect from a trusted home network.
 The first helper that reaches the miner during that window is admitted; later
