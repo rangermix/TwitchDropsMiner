@@ -279,8 +279,8 @@ filter. Twitch rewards and local recovery backups remain available.
 On startup, TDM moves an invalid or unsupported history file to
 `data/drop_history.json.bad` or the next numbered backup and starts an empty history.
 Keep the backup for recovery. If TDM cannot read or move the file, it leaves the
-original in place and disables history writes until restart. Alerts for sitewide
-rewards earned during that period can be skipped. A failed **Clear** keeps the
+original in place and disables history writes until restart. Alerts for Open
+Reward Campaign rewards earned during that period can be skipped. A failed **Clear** keeps the
 current history available.
 
 ## Refreshing and clearing cache

@@ -787,16 +787,21 @@ class Twitch:
                 no_acl: set[Game] = set()
                 flagless: set[Game] = set()
                 acl_channels: set[Channel] = set()
+                reward_channels: set[Channel] = set()
                 next_hour = datetime.now(UTC) + MINING_LOOKAHEAD
                 for campaign in self.inventory:
                     if campaign.game in self.wanted_games and campaign.can_earn_within(next_hour):
                         if campaign.allowed_channels:
-                            acl_channels.update(campaign.allowed_channels)
-                        elif isinstance(campaign, RewardCampaign):
+                            (
+                                reward_channels if isinstance(campaign, RewardCampaign) else acl_channels
+                            ).update(campaign.allowed_channels)
+                        elif isinstance(campaign, RewardCampaign) and campaign.sitewide:
                             flagless.add(campaign.game)
                         else:
-                            # Only regular campaigns need the drops-enabled lookup.
+                            # Regular and game-specific reward campaigns need drops enabled.
                             no_acl.add(campaign.game)
+                # A set keeps the first of equal channels: a regular campaign's one assumes drops.
+                acl_channels.update(reward_channels)
                 # remove all ACL channels that already exist from the other set
                 acl_channels.difference_update(new_channels)
                 # use the other set to set them online if possible
@@ -824,7 +829,7 @@ class Twitch:
                             old._stream.drops_enabled = True
                     new_channels.update(found)
                 for game in flagless:
-                    # Reward campaigns progress on any live channel in the category. Added
+                    # Sitewide reward campaigns progress on any live channel in the category. Added
                     # after the lookup above, so a drops-enabled Channel is kept (set.update
                     # leaves an equal existing element in place).
                     new_channels.update(await self._discover_game_channels(game, drops_enabled=False))

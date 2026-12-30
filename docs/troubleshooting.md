@@ -198,8 +198,19 @@ Daily goals wait in Inventory until Twitch opens the next window. Once Twitch li
 campaign as completed, after its last grant, TDM stops mining it and leaves it out of
 Inventory, unless Twitch still reports progress on it that can be earned now. A goal that
 can no longer be finished before the campaign ends stays unmineable and is not shown as
-claimed. Subscription goals and game-specific reward campaigns are not mined. Compare
-progress with Twitch inventory.
+claimed. Subscription goals are not mined. Compare progress with Twitch inventory.
+
+Builds with game-specific support also mine Open Reward Campaigns that belong to one game,
+such as the Minecraft rewards. Add the game to **Settings → Games → Mining list** and keep
+**Other reward** ticked. There are two kinds:
+
+- For any streamer of the game: TDM watches a channel with Drops enabled.
+- For one streamer, whose name Twitch gives in the summary as `/name`: TDM watches only
+  that channel, and waits for it when it is offline or plays another game.
+
+If the summary names a channel that TDM cannot find, the campaign stays out of Inventory.
+Twitch does not tell TDM whether a reward needs a linked game account, so check
+**About This Reward** on Twitch. Rewards can run out before the campaign ends.
 
 Check the campaign on Twitch and work through these conditions:
 
