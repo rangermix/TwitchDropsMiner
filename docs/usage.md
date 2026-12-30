@@ -77,6 +77,12 @@ Fallback games with campaigns ending soonest are preferred. Account linking, rew
 types, ignored names, mining hours and other eligibility rules still apply. Manual
 channel selection retains its existing behavior.
 
+To mine everything except a few games, turn **Priority list only** off and enter those
+games under **Settings → Games → Excluded games**, one full name per line. Matching
+ignores case, and the list is empty by default. TDM does not look for channels of an
+excluded game, so they do not appear in the channel list either. A game that is also in
+your Mining list is still mined.
+
 ## Reward types
 
 **Settings → Mining → Reward types** lists the four reward types. Untick a type to stop mining

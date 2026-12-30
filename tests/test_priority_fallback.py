@@ -14,6 +14,7 @@ from src.models.channel import Channel, Stream
 from src.services.channel_service import ChannelService
 from src.services.stream_selector import StreamSelector
 from src.services.watch_service import WatchService
+from src.utils.drop_ignore_policy import DropIgnorePolicy
 from tests.test_watch_drop_filtering import _drop as watch_drop
 
 
@@ -411,3 +412,31 @@ async def test_final_wanted_claim_recalculates_policy_and_releases_priority(stri
     twitch.drop_history.record.assert_called_once_with(wanted_drop, selected)
     wanted_drop._send_telegram_notification.assert_awaited_once_with()
     wanted_drop._send_discord_notification.assert_awaited_once_with()
+
+
+@pytest.mark.parametrize(
+    ("selected", "excluded", "expected"),
+    [
+        ([], ["  alpha "], ["Alpha 2", "Beta"]),  # full names only, so a sequel stays
+        ([], ["alp"], ["Alpha", "Alpha 2", "Beta"]),
+        (["Alpha"], ["ALPHA", "Beta"], ["Alpha", "Alpha 2"]),  # the Mining list wins
+        ([], ["Alpha", "Alpha 2", "Beta"], []),
+    ],
+)
+def test_excluded_games_leave_only_the_fallback(selected, excluded, expected):
+    settings = _settings(
+        *selected, excluded_games=DropIgnorePolicy.normalize_keywords(excluded),
+    )
+    campaigns = [
+        _campaign(name, name, game_id=game_id, settings=settings)
+        for game_id, name in enumerate(("Alpha", "Alpha 2", "Beta"), 1)
+    ]
+
+    assert sorted(_names(StreamSelector().get_wanted_game_tree(settings, campaigns))) == expected
+
+
+def test_excluded_games_do_not_change_strict_mode():
+    settings = _settings("Alpha", priority_list_only=True, excluded_games=["Alpha", "Beta"])
+    campaigns = [_campaign("a", "Alpha", settings=settings), _campaign("b", "Beta", game_id=2, settings=settings)]
+
+    assert _names(StreamSelector().get_wanted_game_tree(settings, campaigns)) == ["Alpha"]

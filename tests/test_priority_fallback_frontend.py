@@ -353,3 +353,50 @@ def test_late_partial_save_reply_preserves_newer_watch_list():
 })().catch(error=>{console.error(error);process.exitCode=1;});
 """,
     )
+
+
+def test_excluded_games_save_alone_and_show_the_saved_list():
+    run_javascript(
+        ["parseDropNameBlacklist", "saveExcludedGames"],
+        r"""
+const assert = require('node:assert/strict');
+const input = {value: ' Alpha \r\n\nBeta: Part 2'};
+const document = {getElementById: id => id === 'excluded-games' ? input : null};
+const state = {translations: {gui: {auth: {request_failed: '<b>failed</b>'}}}};
+const errors = [];
+console.error = () => {};
+function reportSettingsError(target, message) { errors.push(message); }
+let fail = false; const writes = [];
+async function queueSettingsWrite(settings) { writes.push(settings); if (fail) throw new Error('settings_save_failed'); }
+(async () => {
+    await saveExcludedGames();
+    assert.deepEqual(writes, [{excluded_games: ['Alpha', 'Beta: Part 2']}]);
+    assert.deepEqual(errors, []);
+    fail = true;
+    await saveExcludedGames();
+    assert.deepEqual(errors, ['<b>failed</b>']);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+""",
+    )
+
+
+def test_settings_update_shows_excluded_games_and_autosave_never_sends_them():
+    run_javascript(
+        ["updateSettingsUI", "toggleMiningHoursRange", "saveSettings"],
+        PRIORITY_SETUP + r"""
+(async () => {
+    const box = document.getElementById('excluded-games');
+    updateSettingsUI({games_to_watch: [], excluded_games: ['Alpha', 'Beta']}, true);
+    assert.equal(box.value, 'Alpha\nBeta');
+    updateSettingsUI({games_to_watch: []});
+    assert.equal(box.value, 'Alpha\nBeta', 'a partial reply must not clear the list');
+    let body;
+    global.fetch = async (url, options) => {
+        body = JSON.parse(options.body);
+        return {ok: true, json: async () => ({success: true, settings: {games_to_watch: []}})};
+    };
+    await saveSettings();
+    assert.equal(Object.hasOwn(body, 'excluded_games'), false);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+""",
+    )

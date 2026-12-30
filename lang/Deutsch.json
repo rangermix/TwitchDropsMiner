@@ -203,6 +203,8 @@
             "games_to_watch": "Mining-Liste",
             "games_help": "Wählen Sie Mining-Liste aus. Die Reihenfolge ist wichtig - ziehen Sie, um die Priorität zu ändern (oben = höchste Priorität).",
             "priority_list_only": "Nur Prioritätsliste (nur ausgewählte Spiele minen)",
+            "excluded_games": "Ausgeschlossene Spiele",
+            "excluded_games_help": "Geben Sie einen vollständigen Spielnamen pro Zeile ein. Wenn „Nur Prioritätsliste“ ausgeschaltet ist, werden diese Spiele nicht automatisch gemint. Spiele in der Mining-Liste werden weiterhin gemint.",
             "priority_list_only_save_error": "Die Spielpriorität konnte nicht gespeichert werden. Bitte erneut versuchen.",
             "search_games": "Spiele suchen...",
             "select_linked": "Verknüpfte auswählen",

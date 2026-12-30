@@ -207,6 +207,28 @@ class TestSettingsAPI(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(0)
         callback.assert_not_called()
 
+    async def test_excluded_games_are_normalized_saved_and_refresh_the_queue_once(self):
+        self.assertEqual(default_settings["excluded_games"], [])
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("src.config.settings.SETTINGS_PATH", Path(directory) / "settings.json"),
+        ):
+            settings = Settings()
+            callback = MagicMock()
+            manager = SettingsManager(AsyncMock(), settings, MagicMock(), on_change=callback)
+            with patch.object(web_app, "gui_manager", SimpleNamespace(settings=manager)):
+                response = await web_app.update_settings(
+                    SettingsUpdate(excluded_games=[" Alpha ", "ALPHA", "", "Beta"])
+                )
+            self.assertEqual(response["settings"]["excluded_games"], ["Alpha", "Beta"])
+            self.assertEqual(Settings().excluded_games, ["Alpha", "Beta"])
+            callback.assert_called_once_with()
+
+            manager.update_settings({"excluded_games": ["Alpha", "Beta", "beta"]})
+            callback.assert_called_once_with()
+            manager.update_settings({"excluded_games": []})
+            self.assertEqual(Settings().excluded_games, [])
+
     async def test_legacy_filter_request_is_echoed_without_changing_current_semantics(self):
         mock_broadcaster = AsyncMock()
         mock_settings = MagicMock(spec=Settings)

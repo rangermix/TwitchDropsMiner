@@ -1645,6 +1645,8 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
             ? settings.drop_name_blacklist.join('\n')
             : '';
     }
+    const excludedGames = document.getElementById('excluded-games');
+    if (excludedGames && Array.isArray(settings.excluded_games)) excludedGames.value = settings.excluded_games.join('\n');
 
     // Update proxy settings and indicator
     const proxyUrl = settings.proxy || '';
@@ -2812,6 +2814,16 @@ async function saveSettings() {
     }
 }
 
+// Saves alone, so an autosave before settings load cannot clear the list.
+async function saveExcludedGames() {
+    try {
+        await queueSettingsWrite({ excluded_games: parseDropNameBlacklist(document.getElementById('excluded-games').value) });
+    } catch (error) {
+        console.error('Failed to save excluded games:', error);
+        reportSettingsError(null, state.translations?.gui?.auth?.request_failed || 'Request failed. Try again.');
+    }
+}
+
 /* The proxy saves alone: a rejected value must not block or partially apply autosaves. */
 async function saveProxy() {
     const button = document.getElementById('set-proxy-btn');
@@ -3110,6 +3122,11 @@ function applyTranslations(t) {
 
         const dropBlacklistInput = document.getElementById('drop-name-blacklist');
         if (dropBlacklistInput) dropBlacklistInput.placeholder = t.gui.settings.drop_name_blacklist_placeholder;
+
+        const excludedGamesHeader = document.getElementById('settings-excluded-games-header');
+        if (excludedGamesHeader) excludedGamesHeader.textContent = t.gui.settings.excluded_games;
+        const excludedGamesHelp = document.getElementById('settings-excluded-games-help');
+        if (excludedGamesHelp) excludedGamesHelp.textContent = t.gui.settings.excluded_games_help;
 
         const gamesHeader = document.getElementById('settings-games-header');
         if (gamesHeader) gamesHeader.textContent = t.gui.settings.games_to_watch;
@@ -3653,6 +3670,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ['mining-hours-always', 'mining-hours-range', 'mining-hours-start', 'mining-hours-end']
         .forEach(id => document.getElementById(id).addEventListener('change', onMiningHoursChange));
     document.getElementById('drop-name-blacklist').addEventListener('change', saveSettings);
+    document.getElementById('excluded-games').addEventListener('change', saveExcludedGames);
     document.getElementById('auto-claim-global')?.addEventListener('change', event =>
         saveAutoClaimSettings('global', null, event.target.checked));
     document.getElementById('allow-unlinked-campaigns').addEventListener('change', onUnlinkedMiningChange);

@@ -202,6 +202,8 @@
             "games_to_watch": "Mininglijst",
             "games_help": "Selecteer games om te kijken. Volgorde is belangrijk - sleep om prioriteit te wijzigen (bovenaan = hoogste prioriteit).",
             "priority_list_only": "Alleen prioriteitenlijst (mine alleen geselecteerde games)",
+            "excluded_games": "Uitgesloten games",
+            "excluded_games_help": "Voer één volledige gamenaam per regel in. Als Alleen prioriteitenlijst uit staat, worden deze games niet automatisch gemined. Games in de mininglijst worden nog wel gemined.",
             "priority_list_only_save_error": "De spelprioriteitsoptie kon niet worden opgeslagen. Probeer het opnieuw.",
             "search_games": "Zoek games...",
             "select_linked": "Gekoppelde selecteren",

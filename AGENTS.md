@@ -344,6 +344,9 @@ lang/                # Translation JSON files (20 languages)
   `ChannelService.get_mining_priority()` for discovery and automatic switching;
   preserve `get_priority()` and strict-mode streamed-category ordering. Failed
   settings saves restore the previous mode and must not trigger policy refresh.
+  `excluded_games` (empty by default, full names, case-insensitive) removes games from
+  this fallback only; Mining list games are queued first and win. The dashboard saves it
+  alone, never with the general autosave.
 - Successful unclaimed-to-claimed transitions request a queued games update so
   claiming the last wanted reward also releases campaigns with unwanted rewards
   remaining. Failed or repeated claims must not enqueue duplicate updates.

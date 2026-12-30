@@ -202,6 +202,8 @@
             "games_to_watch": "挖掘清單",
             "games_help": "選擇要觀看的遊戲。順序很重要 - 拖曳以重新排序優先級（頂部 = 最高優先級）。",
             "priority_list_only": "僅優先清單（僅挖掘所選遊戲）",
+            "excluded_games": "排除的遊戲",
+            "excluded_games_help": "每行輸入一個完整的遊戲名稱。關閉「僅優先清單」時，不會自動挖掘這些遊戲。挖掘清單中的遊戲仍會被挖掘。",
             "priority_list_only_save_error": "無法儲存遊戲優先順序選項，請重試。",
             "search_games": "搜尋遊戲...",
             "select_linked": "選擇已連結",
