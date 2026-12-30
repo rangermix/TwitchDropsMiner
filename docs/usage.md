@@ -266,6 +266,9 @@ progress to an ignored reward while another reward advances.
 
 The **History** tab records successful claims made by the miner in
 `data/drop_history.json`. Claims that were already completed on Twitch are not backfilled.
+If Twitch omits a drop title or a reward name, History keeps the claim and any
+available names. TDM also reads older histories with these missing names and saves
+the correction with the next new claim.
 
 Filter by game name or a **claimed on or after** date, browse the pages, and view
 per-game and per-month statistics. The date filter begins at midnight UTC on the

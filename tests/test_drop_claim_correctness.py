@@ -8,6 +8,7 @@ import pytest
 
 from src.auth.session_bundle import SessionError
 from src.config.settings import AutoClaimPolicy
+from src.drop_history import DropHistory
 from src.models.campaign import DropsCampaign
 from src.models.drop import CLAIM_EVENT_GRACE, DropClaimLedger
 from src.services.message_handlers import MessageHandlerService
@@ -186,6 +187,47 @@ async def test_a_reloaded_claimed_drop_is_not_claimed_or_announced_again():
     assert twitch.gql_request.await_count == 1
     assert twitch.print.call_count == 1
     twitch.drop_history.record.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("unnamed", [None, 42])
+async def test_unnamed_benefit_keeps_claim_announcement_and_history(tmp_path, unnamed):
+    twitch = _twitch()
+    twitch.drop_history = DropHistory(tmp_path)
+    data = _drop("earned", minutes=60, instance="claim-1")
+    data["benefitEdges"].append(_drop("other")["benefitEdges"][0])
+    data["benefitEdges"][0]["benefit"]["name"] = unnamed
+    drop = _campaign(twitch, data).timed_drops["earned"]
+
+    assert await drop.claim()
+    twitch.gui.broadcast_wanted_items_now.assert_awaited_once()
+    assert drop.rewards_text() == "Reward other"
+    assert DropHistory(tmp_path).get_entries()[0]["benefits"] == ["Reward other"]
+
+
+def test_missing_reward_label_retains_eligibility_and_uses_drop_title_for_text():
+    data = _drop("earned")
+    del data["benefitEdges"][0]["benefit"]["name"]
+    drop = _campaign(_twitch(), data).timed_drops["earned"]
+    assert drop.has_wanted_unclaimed_benefits({"DIRECT_ENTITLEMENT": True})
+    assert not drop.has_wanted_unclaimed_benefits({"BADGE": True})
+    assert drop.rewards_text() == "earned"
+
+
+@pytest.mark.asyncio
+async def test_unnamed_drop_keeps_its_rewards_and_claim_id_in_history(tmp_path):
+    twitch = _twitch()
+    twitch.drop_history = DropHistory(tmp_path)
+    data = _drop("earned", minutes=60, instance="claim-1")
+    data["name"] = None
+    drop = _campaign(twitch, data).timed_drops["earned"]
+
+    assert await drop.claim()
+    twitch.gui.broadcast_wanted_items_now.assert_awaited_once()
+    [entry] = DropHistory(tmp_path).get_entries()
+    assert entry["id"] == "earned"
+    assert entry["drop_name"] == ""
+    assert entry["benefits"] == ["Reward earned"]
 
 
 @pytest.mark.asyncio

@@ -93,7 +93,8 @@ class BaseDrop:
     ):
         self._twitch: Twitch = campaign._twitch
         self.id: str = data["id"]
-        self.name: str = data["name"]
+        name = data.get("name")
+        self.name: str = name if isinstance(name, str) else ""
         self.campaign: DropsCampaign = campaign
         self.benefits: list[Benefit] = [Benefit(b) for b in (data["benefitEdges"] or [])]
         self.starts_at: datetime = isoparse(data["startAt"])
@@ -246,7 +247,7 @@ class BaseDrop:
         self.claim_id = f"{auth_state.user_id}#{self.campaign.id}#{self.id}"
 
     def rewards_text(self, delim: str = ", ") -> str:
-        return delim.join(benefit.name for benefit in self.benefits)
+        return delim.join(benefit.name for benefit in self.benefits if benefit.name) or self.name
 
     def has_wanted_unclaimed_benefits(self, allowed_benefits: dict[str, bool]) -> bool:
         return len(self.get_wanted_unclaimed_benefits(allowed_benefits)) > 0
