@@ -213,7 +213,10 @@ class TestSettingsAPI(unittest.IsolatedAsyncioTestCase):
             tempfile.TemporaryDirectory() as directory,
             patch("src.config.settings.SETTINGS_PATH", Path(directory) / "settings.json"),
         ):
+            # a file from before this setting existed
+            (Path(directory) / "settings.json").write_text('{"priority_list_only": false}', encoding="utf-8")
             settings = Settings()
+            self.assertEqual(settings.excluded_games, [])
             callback = MagicMock()
             manager = SettingsManager(AsyncMock(), settings, MagicMock(), on_change=callback)
             with patch.object(web_app, "gui_manager", SimpleNamespace(settings=manager)):

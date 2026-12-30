@@ -1646,7 +1646,10 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
             : '';
     }
     const excludedGames = document.getElementById('excluded-games');
-    if (excludedGames && Array.isArray(settings.excluded_games)) excludedGames.value = settings.excluded_games.join('\n');
+    // A late reply to another save may carry an older list.
+    if (excludedGames && authoritative && Array.isArray(settings.excluded_games)) {
+        excludedGames.value = settings.excluded_games.join('\n');
+    }
 
     // Update proxy settings and indicator
     const proxyUrl = settings.proxy || '';

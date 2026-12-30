@@ -420,6 +420,7 @@ async def test_final_wanted_claim_recalculates_policy_and_releases_priority(stri
         ([], ["  alpha "], ["Alpha 2", "Beta"]),  # full names only, so a sequel stays
         ([], ["alp"], ["Alpha", "Alpha 2", "Beta"]),
         (["Alpha"], ["ALPHA", "Beta"], ["Alpha", "Alpha 2"]),  # the Mining list wins
+        (["alpha"], ["Alpha"], ["Alpha 2", "Beta", "alpha"]),
         ([], ["Alpha", "Alpha 2", "Beta"], []),
     ],
 )

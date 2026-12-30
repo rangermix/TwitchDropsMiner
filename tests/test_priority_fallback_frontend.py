@@ -355,7 +355,7 @@ def test_late_partial_save_reply_preserves_newer_watch_list():
     )
 
 
-def test_excluded_games_save_alone_and_show_the_saved_list():
+def test_excluded_games_save_alone_and_report_a_failure():
     run_javascript(
         ["parseDropNameBlacklist", "saveExcludedGames"],
         r"""
@@ -388,8 +388,8 @@ def test_settings_update_shows_excluded_games_and_autosave_never_sends_them():
     const box = document.getElementById('excluded-games');
     updateSettingsUI({games_to_watch: [], excluded_games: ['Alpha', 'Beta']}, true);
     assert.equal(box.value, 'Alpha\nBeta');
-    updateSettingsUI({games_to_watch: []});
-    assert.equal(box.value, 'Alpha\nBeta', 'a partial reply must not clear the list');
+    updateSettingsUI({games_to_watch: [], excluded_games: ['Alpha']});
+    assert.equal(box.value, 'Alpha\nBeta', 'a late reply to another save must not restore an old list');
     let body;
     global.fetch = async (url, options) => {
         body = JSON.parse(options.body);
