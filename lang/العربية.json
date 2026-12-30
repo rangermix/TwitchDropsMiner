@@ -157,6 +157,7 @@
             "starts": "{time} :يبدأ",
             "ends": "{time} :ينتهي",
             "no_campaigns": "لم يتم تحميل أي حملات بعد...",
+            "no_matching_campaigns": "لا توجد حملات تطابق عوامل التصفية الحالية.",
             "claimed_drops": "تم المطالبة",
             "ignored_drops": "تم تجاهل {count}",
             "skipped_drops": "تم تخطي {count}",
