@@ -472,6 +472,8 @@ lang/                # Translation JSON files (20 languages)
   linkage, independently of mining eligibility. Finished opts claimed campaigns in.
   Keep `gui.inventory.no_campaigns` for an empty inventory and
   `gui.inventory.no_matching_campaigns` for campaigns hidden by filters.
+  Apply `gui.inventory.filters.search_placeholder` to `inventory-game-search`
+  and `gui.settings.search_games` to `games-filter` in Settings.
   Persist `inventory_filters.link_status`; migrate the previous `show_only_not_linked`
   checkbox before merging defaults. The older `show_not_linked` key stays ignored.
 - `allow_unlinked_campaigns` defaults false. Only explicit boolean true bypasses the

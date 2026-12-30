@@ -8,6 +8,7 @@ import pytest
 
 from src.i18n.translator import GUIInventory
 from tests.javascript_helpers import APP_JS, NODE, extract_javascript_function
+from tests.test_telegram_frontend import run_javascript
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -119,6 +120,29 @@ assert.equal(grid.children[0].children.length,0);
 delete state.translations.gui.inventory.no_matching_campaigns;
 renderInventory();
 assert.equal(grid.textContent,'No campaigns match the current filters.');
+""")
+
+
+def test_inventory_and_settings_game_search_use_their_own_translations():
+    run_javascript(['applyTranslations'], r"""
+const assert = require('node:assert/strict');
+const fields = {
+    'inventory-game-search': {}, 'games-filter': {},
+    'inventory-tab': {}, 'settings-tab': {querySelector: () => null},
+    'filter-link-status-label': {}, 'filter-link-status': {querySelector: () => ({})}
+};
+const document = {
+    getElementById: id => fields[id] || null, querySelector: () => null, querySelectorAll: () => []
+};
+function translateHistory() {}
+function renderInventory() {}
+function renderGamesToWatch() {}
+applyTranslations({gui: {
+    settings: {search_games: 'Settings search'},
+    inventory: {filters: {search_placeholder: 'Inventory search'}}
+}});
+assert.equal(fields['inventory-game-search'].placeholder, 'Inventory search');
+assert.equal(fields['games-filter'].placeholder, 'Settings search');
 """)
 
 

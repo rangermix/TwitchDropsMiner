@@ -3438,7 +3438,7 @@ function applyTranslations(t) {
             if (label) document.getElementById(id)?.setAttribute('title', label);
         }
 
-        const searchInput = document.getElementById('games-filter');
+        const searchInput = document.getElementById('inventory-game-search');
         if (searchInput) searchInput.placeholder = f.search_placeholder;
 
     }
