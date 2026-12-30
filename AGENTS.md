@@ -490,8 +490,8 @@ lang/                # Translation JSON files (20 languages)
   readings start the 60-second wait for a missing claim event. A later correction,
   real claim ID, sign-out or shutdown cancels it. Request fresh inventory, never
   construct a claim ID from minutes. Estimates, siblings and repeatable reward
-  grants are not proof of completion. While that wait runs and the automatic claim
-  would open a later drop of the campaign, the campaign stays earnable
+  grants are not proof of completion. During the event wait and the in-flight
+  automatic claim, keep the campaign eligible if a successor would open
   (`claim_unlocks_next`): otherwise a re-plan or channel update in between ends
   Manual Mode and switches channel. The confirmed claim then requests the games
   update, not the completion. When the claim after a claim event fails, reload

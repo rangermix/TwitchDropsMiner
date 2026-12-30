@@ -472,16 +472,19 @@ class TimedDrop(BaseDrop):
 
     @property
     def automatic_claim_expected(self) -> bool:
-        """Whether TDM will claim this finished drop once its claim event arrives in time."""
+        """Keep a chain eligible while awaiting the event or its automatic claim reply."""
         return (
-            self.completion_reported and self._ledger is not None
-            and self._claim_key in self._ledger.waiting
+            self._ledger is not None and not self.is_claimed
+            and (
+                self._claim_key in self._ledger.in_flight
+                or (self.completion_reported and self._claim_key in self._ledger.waiting)
+            )
             and self.auto_claim_enabled and not self.claim_requires_account_link
         )
 
     @property
     def claim_unlocks_next(self) -> bool:
-        """Whether an automatic claim within the grace period opens a drop of this campaign."""
+        """Whether a pending automatic claim opens another drop in this campaign."""
         if not self.automatic_claim_expected:
             return False
         now, drops = datetime.now(UTC), self.campaign.timed_drops

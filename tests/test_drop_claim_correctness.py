@@ -209,6 +209,33 @@ async def test_unrelated_replan_and_reload_keep_the_campaign_until_the_grace_per
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("success", [True, False])
+async def test_chain_survives_prerequisite_deadline_during_claim_only_while_pending(success):
+    twitch = _twitch()
+    following = _drop("b") | {"preconditionDrops": [{"id": "a"}]}
+    campaign = _campaign(twitch, _drop("a", minutes=59), following)
+    first = campaign.timed_drops["a"]
+    twitch._drops = dict(campaign.timed_drops)
+    first.report_twitch_minutes(60)
+    first.update_claim("from-twitch")
+    later = datetime.now(UTC) + timedelta(hours=1)
+
+    async def respond(_operation):
+        # A re-plan can land after the prerequisite closes but before Twitch replies.
+        first.ends_at = datetime.now(UTC) - timedelta(seconds=1)
+        assert not first.can_earn()
+        assert campaign.can_earn() and campaign.can_earn_within(later)
+        return CLAIMED if success else {"data": {"claimDropRewards": {"status": "NOPE"}}}
+
+    twitch.gql_request.side_effect = respond
+    assert await first.claim() is success
+    assert campaign.can_earn() is success
+    assert campaign.can_earn_within(later) is success
+    assert not first.automatic_claim_expected
+    twitch.gql_request.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("reply, claimed", [
     (CLAIMED, True),
     ({"data": {"claimDropRewards": {"status": "NOPE"}}}, False),
