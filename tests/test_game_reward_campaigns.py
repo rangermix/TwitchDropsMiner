@@ -203,7 +203,7 @@ async def test_artwork_is_asked_only_for_a_watch_reward_without_an_image(data, a
 @pytest.mark.asyncio
 @pytest.mark.parametrize("flag", [True, False])
 async def test_watch_loop_polls_an_any_streamer_campaign_only_on_a_drops_enabled_channel(flag):
-    twitch, _regular_campaign, sitewide, ops = _loop_miner(flag)
+    twitch, _regular_campaign, _sitewide, ops = _loop_miner(flag)
     campaign = _game_campaign(twitch, ANY)
     twitch.inventory[:] = [campaign]
     twitch._campaigns = {campaign.id: campaign}
@@ -404,6 +404,9 @@ async def test_failed_drops_check_keeps_the_named_streamer_online(error):
     assert named.online and not named.drops_enabled and campaign.can_earn(named)
     named._stream.drops_enabled = True
     assert await named.refresh_stream() and named.drops_enabled
+    # Same broadcast, other game: the flag was confirmed for the old game only.
+    twitch.gql_request = _replies(_live(7, OTHER), error)
+    assert await named.refresh_stream() and named.online and not named.drops_enabled
 
 
 @pytest.mark.asyncio

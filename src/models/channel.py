@@ -499,7 +499,9 @@ class Channel:
                 if not self.acl_based:
                     raise
                 # The reward that names this channel does not need the flag: keep the stream.
-                stream.drops_enabled = self.drops_enabled and stream == self._stream
+                stream.drops_enabled = (
+                    self.drops_enabled and stream == self._stream and stream.game == self.game
+                )
         return stream
 
     async def fetch_drops_enabled(self, game: Game | None) -> bool:
