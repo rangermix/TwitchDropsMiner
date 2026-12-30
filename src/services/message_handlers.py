@@ -211,6 +211,8 @@ class MessageHandlerService:
 
             if watching_channel is not None:
                 self._twitch._watch_service.stall.websocket(watching_channel, drop, None)
+            # A late claim can outlive a channel switch, a pause or an inventory replacement.
+            self._twitch.gui.progress.finish_drop(drop)
             claim_id = message["data"]["drop_instance_id"]
             if not drop.is_claimed and (drop.claim_requires_account_link or not drop.auto_claim_enabled):
                 drop.defer_claim(claim_id)
@@ -227,7 +229,6 @@ class MessageHandlerService:
                 ):
                     current.defer_claim(claim_id)
                 return
-            drop.display()
 
             # About 4-20s after claiming the drop, next drop can be started
             # by re-sending the watch payload. We can test for it by fetching the current drop
@@ -236,6 +237,8 @@ class MessageHandlerService:
 
             if watching_channel is not None:
                 for _attempt in range(8):
+                    if self._twitch.watching_channel.get_with_default(None) is not watching_channel:
+                        break
                     try:
                         context = await asyncio.wait_for(
                             self._twitch.gql_request(
@@ -253,7 +256,12 @@ class MessageHandlerService:
                     await asyncio.sleep(2)
 
             if campaign.can_earn(watching_channel):
-                self._twitch.restart_watching()
+                # Recheck after the claim and progress polls. A newer watch owns its timer.
+                if (
+                    self._twitch.watching_channel.get_with_default(None) is watching_channel
+                    and self._twitch.gui.progress.finish_drop(drop)
+                ):
+                    self._twitch.restart_watching()
             else:
                 self._twitch.request_inventory_refresh()
             return

@@ -60,7 +60,12 @@ class WebsocketPool:
             clear_topics: If True, clear all topics and remove websockets from GUI
         """
         self._running.clear()
-        await asyncio.gather(*(ws.stop(remove=clear_topics) for ws in self.websockets))
+        sockets = self.websockets
+        if clear_topics:
+            self.websockets = []
+            for ws in sockets:
+                ws.retire()
+        await asyncio.gather(*(ws.stop(remove=clear_topics) for ws in sockets))
 
     def add_topics(self, topics: abc.Iterable[WebsocketTopic]):
         """

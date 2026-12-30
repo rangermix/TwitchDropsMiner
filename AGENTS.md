@@ -269,6 +269,9 @@ lang/                # Translation JSON files (20 languages)
   Idle cleanup with no wanted games cancels retired channels' delayed online checks
   before clearing the list. REST and reconnect snapshots derive the watching flag
   from the manager's current watched channel ID.
+  Match delayed claims by campaign and drop IDs before clearing dashboard progress.
+  Retire socket status before pool index reuse so late callbacks cannot change totals.
+  See `tests/test_dashboard_events.py`.
 - Serves static web frontend from `web/` directory
 - Integrates with WebGUIManager via `set_managers()`
 - The Settings **Clear All Cache** action discards local campaign, channel, and other

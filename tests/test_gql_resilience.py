@@ -214,7 +214,7 @@ async def test_claim_follow_up_survives_a_null_or_failed_current_drop(reply):
     drop.claim = AsyncMock(return_value=True)
     twitch = SimpleNamespace(
         _drops={"d1": drop}, watching_channel=watching, restart_watching=MagicMock(),
-        _watch_service=MagicMock(),
+        _watch_service=MagicMock(), gui=MagicMock(),
         request_inventory_refresh=MagicMock(), gql_request=AsyncMock(side_effect=[reply]),
     )
     message = {"type": "drop-claim", "data": {"drop_id": "d1", "drop_instance_id": "i1"}}
