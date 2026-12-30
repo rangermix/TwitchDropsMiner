@@ -105,6 +105,23 @@ def run_inventory(body, with_settings=False):
 pytestmark = pytest.mark.skipif(NODE is None, reason='Node.js required for frontend interaction tests')
 
 
+def test_inventory_distinguishes_empty_and_filtered_campaigns_in_the_selected_language():
+    run_inventory(r"""
+state.translations.gui.inventory.no_campaigns='Aucune campagne';
+state.translations.gui.inventory.no_matching_campaigns='Aucune campagne <active>';
+renderInventory();
+assert.equal(grid.textContent,'Aucune campagne');
+state.campaigns={one:campaign()};
+campaignMatchesFilters=()=>false;
+renderInventory();
+assert.equal(grid.textContent,'Aucune campagne <active>');
+assert.equal(grid.children[0].children.length,0);
+delete state.translations.gui.inventory.no_matching_campaigns;
+renderInventory();
+assert.equal(grid.textContent,'No campaigns match the current filters.');
+""")
+
+
 def test_auto_claim_controls_show_inheritance_and_update_other_cards_for_same_game():
     run_inventory(r"""
 const globalToggle=document.getElementById('auto-claim-global');
@@ -415,7 +432,7 @@ def test_inventory_translation_keys_match_schema_in_every_locale():
     for path in (ROOT / 'lang').glob('*.json'):
         inventory = json.loads(path.read_text())['gui']['inventory']
         assert set(inventory) == set(GUIInventory.__annotations__), path.name
-        for key in ('add_game', 'adding_game', 'add_game_error', 'link_account'):
+        for key in ('add_game', 'adding_game', 'add_game_error', 'link_account', 'no_matching_campaigns'):
             assert inventory[key].strip(), (path.name, key)
 
 
