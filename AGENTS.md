@@ -1032,13 +1032,16 @@ progress to an ignored drop while the miner intentionally targets another reward
   A game-specific campaign (`isSitewide` is `false`; any other non-boolean value is skipped)
   uses the same model. Twitch has no usable channel field for it: `summary` names the channel as
   `/login` when only one streamer counts (`RewardCampaign.named_channels`). Such a campaign gets
-  `allowed_channels` and uses the ACL path without the drops flag. An unresolved name, or a
-  Twitch link without a name, skips the campaign; never open it to every channel. Without a
+  `allowed_channels` and uses the ACL path without the drops flag. An unresolved name, a
+  missing summary, or text that only looks like a channel (`UNREAD_CHANNEL`) skips the campaign;
+  never open it to every channel. Without a
   name it needs a drops-enabled channel (`skips_drops_flag`), as a regular campaign does.
   Resolved logins stay in `InventoryService._reward_channels` until the cache is cleared, so a
-  reload sends no lookup. Named channels use `Channel(assume_drops=False)`: a stream check cannot
-  see the flag, and assuming it would prefer the streamer for another game's drops. A regular
-  campaign's object for the same channel wins in CHANNELS_FETCH.
+  reload sends no lookup. Named channels use `Channel(verify_drops=True)`: a stream check cannot
+  see the flag, and assuming it would prefer the streamer for another game's drops, so
+  `AvailableDrops` is asked when the streamer is live. A failed check never takes the channel
+  offline. A regular campaign's object for the same channel wins in CHANNELS_FETCH. A live named
+  channel ranks as ACL only while it can earn its reward (`ChannelService._ranks_as_acl`).
   Regression coverage: `tests/test_reward_campaigns.py`, `tests/test_game_reward_campaigns.py`,
   `tests/test_reward_channel_choice.py`
   and `tests/test_reward_grants_frontend.py`.

@@ -145,7 +145,15 @@ class ChannelService:
             if any(isinstance(campaign, RewardCampaign) for campaign in earnable)
             else 0
         )
-        return (self.get_mining_priority(channel), not channel.acl_based, -progressable)
+        return (self.get_mining_priority(channel), not self._ranks_as_acl(channel), -progressable)
+
+    def _ranks_as_acl(self, channel: Channel) -> bool:
+        """A live channel that only a reward names goes first only while it can earn that reward."""
+        return channel.acl_based and (not channel._verify_drops or not channel.online or any(
+            isinstance(campaign, RewardCampaign) and bool(campaign.allowed_channels)
+            and campaign.game in self._twitch.wanted_games and campaign.can_earn(channel)
+            for campaign in self._twitch.inventory
+        ))
 
     def prioritize_followed(self, channels: list[Channel]) -> None:
         """Promote follows within matching priority, ACL and eligible-drop groups."""
@@ -154,7 +162,7 @@ class ChannelService:
         by_priority: dict[tuple[tuple[float, ...], bool], list[int]] = defaultdict(list)
         for index, channel in enumerate(channels):
             if channel.online and not channel.banned:
-                by_priority[(self.get_mining_priority(channel), channel.acl_based)].append(index)
+                by_priority[(self.get_mining_priority(channel), self._ranks_as_acl(channel))].append(index)
         for indices in by_priority.values():
             if len({channels[index].id in self._followed_ids for index in indices}) < 2:
                 continue
@@ -262,14 +270,30 @@ class ChannelService:
         await self.bulk_check_online(candidates, reject_partial=True)
         wanted = [channel for channel in candidates
                   if channel.online and channel.game in self._twitch.wanted_games]
-        # GetStreamInfo cannot tell whether drops are enabled; ask Twitch per channel.
+        await self._confirm_drops(wanted)
+        return followed, {channel for channel in wanted if channel.drops_enabled}
+
+    async def verify_reward_channels(self, channels: abc.Iterable[Channel]) -> None:
+        """Set the drops flag of live channels that only a reward names, for other campaigns."""
+        wanted = [channel for channel in channels
+                  if channel._verify_drops and channel.online and channel.game in self._twitch.wanted_games]
+        if wanted:
+            with private_gql_discovery():
+                await asyncio.wait_for(self._confirm_drops(wanted), timeout=self.FOLLOW_LOOKUP_TIMEOUT)
+
+    @staticmethod
+    async def _confirm_drops(channels: list[Channel]) -> None:
+        """GetStreamInfo cannot tell whether drops are enabled; ask Twitch per live channel."""
+        streams = [channel._stream for channel in channels]
         results = await asyncio.gather(
-            *(channel.fetch_drops_enabled(channel.game) for channel in wanted),
+            *(channel.fetch_drops_enabled(channel.game) for channel in channels),
             return_exceptions=True,
         )
         if any(isinstance(result, ExitRequest) for result in results):
             raise ExitRequest()
-        return followed, {channel for channel, ok in zip(wanted, results, strict=True) if ok is True}
+        for stream, ok in zip(streams, results, strict=True):
+            if stream is not None:
+                stream.drops_enabled = ok is True
 
     def _manual_rank(self, channel: Channel, order: TemporaryGameOrder) -> int:
         """Rank only wanted campaigns this channel can currently progress."""

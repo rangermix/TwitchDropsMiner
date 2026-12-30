@@ -95,7 +95,8 @@ class Stream:
             viewers=stream["viewersCount"],
             title=settings["title"],
         )
-        result.drops_enabled = channel._assume_drops
+        # A channel whose flag is verified has none until Twitch confirms it.
+        result.drops_enabled = not channel._verify_drops
         if channel._stream is not None and result == channel._stream:
             result._stream_url = channel._stream._stream_url
         return result
@@ -188,7 +189,6 @@ class Channel:
         "_spade_url",
         "_stream",
         "_verify_drops",
-        "_assume_drops",
         "_stream_revision",
         "_stream_check_id",
         "_applied_stream_check_id",
@@ -211,7 +211,6 @@ class Channel:
         display_name: str | None = None,
         acl_based: bool = False,
         verify_drops: bool = False,
-        assume_drops: bool = True,
     ):
         self._twitch: Twitch = twitch
         self._gui_channels: ChannelList = twitch.gui.channels
@@ -221,8 +220,6 @@ class Channel:
         self._spade_url: URLType | None = None
         self._stream: Stream | None = None
         self._verify_drops = verify_drops
-        # Whether a stream check that cannot see the drops flag takes it as set.
-        self._assume_drops = assume_drops
         self._stream_revision = 0
         self._stream_check_id = 0
         self._applied_stream_check_id = 0
@@ -494,7 +491,15 @@ class Channel:
             return None
         stream = Stream.from_get_stream(self, channel_data)
         if self._verify_drops:
-            stream.drops_enabled = await self.fetch_drops_enabled(stream.game)
+            try:
+                stream.drops_enabled = await self.fetch_drops_enabled(stream.game)
+            except ExitRequest:
+                raise
+            except (MinerException, aiohttp.ClientError, TimeoutError, KeyError, TypeError):
+                if not self.acl_based:
+                    raise
+                # The reward that names this channel does not need the flag: keep the stream.
+                stream.drops_enabled = self.drops_enabled and stream == self._stream
         return stream
 
     async def fetch_drops_enabled(self, game: Game | None) -> bool:

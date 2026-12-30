@@ -807,6 +807,7 @@ class Twitch:
                 # use the other set to set them online if possible
                 try:
                     await self.bulk_check_online(acl_channels)
+                    await self._channel_service.verify_reward_channels(acl_channels)
                 except (RequestException, aiohttp.ClientError, TimeoutError):
                     # A scheduled campaign boundary can coincide with an inventory outage.
                     # Keep tracking these channels for later stream updates.

@@ -29,7 +29,10 @@ NO_READING: tuple[object, ...] = (None, None, None, None)
 # GraphQL Int fields (watch goals and grant counts) are signed 32-bit values.
 MAX_GQL_INT = 2**31 - 1
 # A channel written as /login, not a path, link, fraction or closing tag.
-NAMED_CHANNEL = re.compile(r"(?<![\w/.%)+-])/(?!\d+\b)(\w{3,25})(?![\w/-]|\.\w)", re.ASCII)
+NAMED_CHANNEL = re.compile(r"(?<![\w/.%)+<-])/(?!\d+\b)([A-Za-z0-9_]{3,25})(?![\w/-]|\.\w)")
+
+# Anything else that looks like a channel: a name NAMED_CHANNEL rejects, @login or a Twitch link.
+UNREAD_CHANNEL = re.compile(r"(?<![\w/.%)+<-])[/@]\w|twitch\.tv/", re.IGNORECASE)
 
 
 def _reward_timestamp(value: object, *, assume_utc: bool = False) -> datetime | None:
@@ -383,11 +386,13 @@ class RewardCampaign(DropsCampaign):
             allowed = [
                 Channel(
                     twitch, id=user["id"], login=user["login"], display_name=user.get("displayName"),
-                    acl_based=True, assume_drops=False,
+                    acl_based=True, verify_drops=True,
                 )
                 for login in names if (user := (channels or {}).get(login)) is not None
             ]
-            if not allowed and (names or (isinstance(summary, str) and "twitch.tv/" in summary.lower())):
+            if not allowed and (
+                names or not isinstance(summary, str) or UNREAD_CHANNEL.search(summary)
+            ):
                 # Only that channel counts, so never fall back to every channel of the game.
                 logger.info("Skipping an Open Reward Campaign whose channel is unknown")
                 return None

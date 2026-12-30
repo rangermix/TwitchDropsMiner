@@ -349,8 +349,10 @@ class InventoryService:
             {"logins": sorted(logins)},
         )
         for user in users:
-            if _has_id(user) and user["id"].isdecimal() and user.get("login") in logins:
-                self._reward_channels[user["login"]] = user
+            if _has_id(user) and user["id"].isdecimal():
+                login = user.get("login")
+                if isinstance(login, str) and login in logins:
+                    self._reward_channels[login] = user
 
     async def _load_reward_campaigns(self) -> list[RewardCampaign]:
         started = monotonic()

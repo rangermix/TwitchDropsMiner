@@ -84,6 +84,7 @@ def _service(*catalog, users=(USER,)):
     ("(Bedrock)/Java 100%/free $5+/month 30 /60 minutes /2026", []),
     ("/non-stop /config.json /r/minecraft <br/>", []),
     ("https://example.com/redeem twitch.tv/philza https://www.twitch.tv/drops/inventory", []),
+    ("/caf\u00e9stream /\ud55c\uad6d <strong>15</strong>", []),
     ("", []), (None, []), (5, []),
 ])
 def test_named_channels(text, expected):
@@ -113,9 +114,20 @@ def test_named_campaign_is_earned_only_on_that_channel_without_the_drops_flag():
 
 @pytest.mark.parametrize("summary", [
     NAMED, "Watch https://www.twitch.tv/philza for 15 minutes", "Watch 15 minutes on Twitch.TV/philza",
+    "Watch /philza.Rewards go fast", "Watch /philza/ live", "Watch /philza-Minecraft", "Watch /12345 live",
+    "Watch /ow live", "Watch @philza live", "Watch /caf\u00e9stream", "Watch /\ud55c\uad6d", None, 5, ["/philza"],
 ])
 def test_campaign_whose_channel_is_unknown_is_never_opened_to_every_channel(summary):
     assert _game_campaign(_twitch(), summary) is None
+
+
+@pytest.mark.parametrize("summary", [
+    ANY, "", "Animals/Aquariums and/or 24/7 w/ friends", "<strong>Watch</strong> any streamer<br/>",
+    "Watch any streamer. See https://example.com/redeem",
+])
+def test_campaign_that_names_no_channel_is_open_to_the_game(summary):
+    campaign = _game_campaign(_twitch(), summary)
+    assert campaign is not None and not campaign.allowed_channels
 
 
 def test_sitewide_campaign_ignores_the_summary():
@@ -163,6 +175,7 @@ async def test_a_resolved_name_is_remembered_until_the_cache_is_cleared():
 @pytest.mark.asyncio
 @pytest.mark.parametrize("users", [
     GQLException("down"), TimeoutError(), None, [None], [{**USER, "id": "x"}], [{**USER, "login": None}],
+    [{**USER, "login": ["vegetta777"]}], [{**USER, "login": {}}],
     [{**USER, "login": "someoneelse"}],
 ])
 async def test_an_unresolved_name_skips_only_that_campaign(users):
@@ -209,18 +222,41 @@ def _live(channel_id, game=GTA):
     return reply
 
 
-def _miner(tmp_path, monkeypatch, *, streamer, campaigns, wanted=(GTA,)):
+def _replies(stream, drops):
+    async def request(op):
+        if "channelID" not in op["variables"]:
+            return deepcopy(stream)
+        if isinstance(drops, BaseException):
+            raise drops
+        return {"data": {"channel": {"viewerDropCampaigns": drops}}}
+
+    return request
+
+
+def _miner(tmp_path, monkeypatch, *, streamer, campaigns, wanted=(GTA,), found=(2,), followed=False):
     """A miner that watches channel 1, which went offline, and rediscovers channels."""
     client, _watched = _reloading_miner(tmp_path, monkeypatch, discovered=[], stream_status=[])
     client.settings.mining_benefits = default_settings["mining_benefits"].copy()
+    client.settings.prefer_followed_channels = followed
     client.wanted_games = [Game(game) for game in wanted]
     client.inventory = campaigns(client)
+    client._campaigns = {campaign.id: campaign for campaign in client.inventory}
+    client.drops_reply = []
     directories, status_ops = [], []
 
     async def request(op):
         ops = op if isinstance(op, list) else [op]
         replies = []
         for single in ops:
+            if "FollowedLiveChannels" in single.get("query", ""):
+                node = {"id": "7", "login": "vegetta777", "displayName": "VEGETTA777"}
+                replies.append({"data": {"currentUser": {"id": "9", "followedLiveUsers": {"edges": [{"node": node}]}}}})
+                continue
+            if "channelID" in single.get("variables", {}):
+                if isinstance(client.drops_reply, BaseException):
+                    raise client.drops_reply
+                replies.append({"data": {"channel": {"viewerDropCampaigns": client.drops_reply}}})
+                continue
             if single.get("operationName") != Channel(client, id=1, login="x").stream_gql["operationName"]:
                 replies.append({"data": {}})
                 continue
@@ -230,7 +266,10 @@ def _miner(tmp_path, monkeypatch, *, streamer, campaigns, wanted=(GTA,)):
 
     async def live_streams(game, *, drops_enabled=True, **_):
         directories.append((game.name, drops_enabled))
-        return [_channel(client, {"id": str(game.id), "name": game.name}, drops_enabled=True, channel_id=2)]
+        return [
+            _channel(client, {"id": str(game.id), "name": game.name}, drops_enabled=True, channel_id=number)
+            for number in found
+        ]
 
     client.gql_request = request
     client.get_live_streams = live_streams
@@ -289,6 +328,55 @@ async def test_named_streamer_in_another_wanted_game_does_not_displace_its_drops
 
 
 @pytest.mark.asyncio
+async def test_named_streamer_does_not_outrank_drops_channels_of_a_game_with_a_sitewide_reward(tmp_path, monkeypatch):
+    client, _directories, _ops = _miner(
+        tmp_path, monkeypatch, streamer=_live(7, OTHER), wanted=(OTHER, GTA),
+        campaigns=lambda c: [
+            _regular(c, OTHER), _build(data=_data([_group(categories=(OTHER,))]), twitch=c), _named(c),
+        ])
+    await _select(client)
+    assert client.can_watch(client.channels[7])
+    assert client.watching_channel.get_with_default(None).id == 2
+
+
+@pytest.mark.asyncio
+async def test_directory_confirms_drops_of_a_named_streamer(tmp_path, monkeypatch):
+    streamer = _live(7, OTHER)
+    client, _directories, _ops = _miner(
+        tmp_path, monkeypatch, streamer=streamer, wanted=(OTHER, GTA), found=(7,),
+        campaigns=lambda c: [_regular(c, OTHER), _named(c)])
+    client.drops_reply = GQLException("down")
+    broadcast = int(streamer["data"]["user"]["stream"]["id"])
+    lookup = client.get_live_streams
+
+    async def same_broadcast(game, **kwargs):
+        channels = await lookup(game, **kwargs)
+        channels[0]._stream.broadcast_id = broadcast
+        return channels
+
+    client.get_live_streams = same_broadcast
+    await _select(client)
+    assert client.channels[7].drops_enabled and client.channels[7].acl_based
+    assert client.watching_channel.get_with_default(None).id == 7
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("followed", [True, False])
+async def test_named_streamer_is_still_mined_for_regular_drops(tmp_path, monkeypatch, followed):
+    client, _directories, _ops = _miner(
+        tmp_path, monkeypatch, streamer=_live(7, OTHER), wanted=(OTHER, GTA), found=(), followed=followed,
+        campaigns=lambda c: [_regular(c, OTHER), _named(c)])
+    client.drops_reply = [{"id": "regular"}]
+    await _select(client)
+    assert client.channels[7].drops_enabled
+    new_broadcast = _live(7, OTHER)
+    new_broadcast["data"]["user"]["stream"]["id"] = "987654"
+    client.gql_request = _replies(new_broadcast, client.drops_reply)
+    assert await client.channels[7].refresh_stream() and client.channels[7].drops_enabled
+    assert client.watching_channel.get_with_default(None).id == 7
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("reward_first", [True, False])
 async def test_a_streamer_of_a_regular_campaign_too_keeps_the_assumed_drops_flag(
     tmp_path, monkeypatch, reward_first,
@@ -305,19 +393,25 @@ async def test_a_streamer_of_a_regular_campaign_too_keeps_the_assumed_drops_flag
 
 
 @pytest.mark.asyncio
-async def test_named_streamer_going_live_sends_no_drops_check(monkeypatch):
+@pytest.mark.parametrize("error", [GQLException("down"), TimeoutError(), KeyError("channel")])
+async def test_failed_drops_check_keeps_the_named_streamer_online(error):
     twitch = _twitch()
-    named, = _named(twitch).allowed_channels
-    asked = []
+    twitch.on_channel_update = lambda *_: None
+    campaign = _named(twitch)
+    named, = campaign.allowed_channels
+    twitch.gql_request = _replies(_live(7), error)
+    assert await named.refresh_stream()
+    assert named.online and not named.drops_enabled and campaign.can_earn(named)
+    named._stream.drops_enabled = True
+    assert await named.refresh_stream() and named.drops_enabled
 
-    async def request(op):
-        asked.append(op["operationName"])
-        return _live(7)
 
-    twitch.gql_request = request
-    stream = await named.get_stream()
-    assert stream is not None and not stream.drops_enabled
-    assert len(asked) == 1
+@pytest.mark.asyncio
+async def test_drops_check_propagates_exit():
+    named, = _named(twitch := _twitch()).allowed_channels
+    twitch.gql_request = _replies(_live(7), ExitRequest())
+    with pytest.raises(ExitRequest):
+        await named.get_stream()
 
 
 def test_a_goal_that_no_longer_fits_is_not_mined():
