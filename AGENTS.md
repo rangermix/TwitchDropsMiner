@@ -1397,6 +1397,9 @@ The application uses a web-based interface accessible via browser:
   pull current base images and bypass cached package-install layers.
   Copy noVNC browser assets from a separate stage; the application's authenticated VNC
   proxy replaces websockify, so its unused server dependencies stay out of the runtime.
+- Copy the repository `LICENSE` to `/app/LICENSE` in the runtime image. Keep the same
+  notice in native helper archives. Helper builds use the locked truststore version,
+  so check the lock as well as the image when updating TLS dependencies.
 - Installs dependencies from `pyproject.toml`, then removes installed pip and its vendored
   modules; Python's bundled `ensurepip` bootstrap wheel remains. Dependency changes
   require rebuilding the image.

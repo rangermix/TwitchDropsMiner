@@ -258,6 +258,7 @@ same guides in [docs](docs/README.md):
 - [Dashboard password and reverse proxies](docs/dashboard-access.md)
 - [Telegram and Discord notifications](docs/notifications.md)
 - [Troubleshooting](docs/troubleshooting.md)
+- [Credits](docs/credits.md) and [MIT license](LICENSE)
 
 ## Help and contributions
 

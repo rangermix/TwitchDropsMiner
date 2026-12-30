@@ -44,6 +44,7 @@ RUN pip install --no-cache-dir . \
     && pip uninstall --yes pip
 
 # Copy application code
+COPY LICENSE /app/LICENSE
 COPY main.py ./
 COPY src/ ./src/
 COPY lang/ ./lang/
