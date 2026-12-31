@@ -506,9 +506,10 @@ class Channel:
                 if not self.acl_based:
                     raise
                 # The reward that names this channel does not need the flag: keep the stream.
-                stream.drops_enabled = (
-                    self.drops_enabled and stream == self._stream and stream.game == self.game
-                )
+                stream.drops_enabled = False
+            if self.acl_based and stream == self._stream and stream.game == self.game:
+                # AvailableDrops lists regular campaigns only: keep a flag confirmed for this broadcast.
+                stream.drops_enabled = stream.drops_enabled or self.drops_enabled
         return stream
 
     async def fetch_drops_enabled(self, game: Game | None) -> bool:

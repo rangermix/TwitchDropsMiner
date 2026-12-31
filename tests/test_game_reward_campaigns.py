@@ -464,3 +464,21 @@ async def test_reload_after_the_named_reward_keeps_the_streamer_for_the_any_stre
     watched = client.watching_channel.get_with_default(None)
     assert client.channels[7].drops_enabled and client.can_watch(client.channels[7])
     assert watched is not None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("new_broadcast", [False, True])
+async def test_empty_drops_answer_keeps_a_flag_confirmed_for_the_same_broadcast(new_broadcast):
+    """`AvailableDrops` lists regular campaigns only; the directory also confirms rewards."""
+    twitch = _twitch()
+    twitch.on_channel_update = lambda *_: None
+    channel = _game_campaign(twitch, NAMED, {"vegetta777": USER}).allowed_channels[0]
+    channel.external_update(_live(channel.id)["data"]["user"], [])
+    channel._stream.drops_enabled = True  # CHANNELS_FETCH found this broadcast in the drops directory
+    reply = _live(channel.id)
+    reply["data"]["user"]["broadcastSettings"]["title"] = "New title"
+    if new_broadcast:
+        reply["data"]["user"]["stream"]["id"] = "987654"
+    twitch.gql_request = _replies(reply, [])
+    assert await channel.refresh_stream()
+    assert channel.drops_enabled is not new_broadcast
