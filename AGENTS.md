@@ -265,10 +265,16 @@ lang/                # Translation JSON files (20 languages)
 
 - REST API endpoints: `/api/status`, `/api/channels`, `/api/campaigns`, `/api/settings`, `/api/session`, `/api/session/finish`, `/api/session/retry`, `/api/session/logout`, `/api/session/vnc`, `/api/reload`, `/api/cache/clear`, `/api/close`, `/api/version`, `/api/history`, `/api/history/export.csv`, `/api/history/stats`
 - Socket.IO server for real-time bi-directional communication
+- Keep the short grace period for queued console lines before Uvicorn closes dashboard
+  connections on both miner and signal exits. Cancellation must still close connections.
 - The dashboard replaces its channel list on Socket.IO reconnect and batch updates.
   Idle cleanup with no wanted games cancels retired channels' delayed online checks
   before clearing the list. REST and reconnect snapshots derive the watching flag
   from the manager's current watched channel ID.
+  Match delayed claims by campaign and drop IDs before clearing dashboard progress.
+  Retire socket status before pool index reuse so late callbacks cannot change totals.
+  The pool owns retiring sockets until their callbacks drain, including after cancellation.
+  See `tests/test_dashboard_events.py`.
 - Serves static web frontend from `web/` directory
 - Integrates with WebGUIManager via `set_managers()`
 - The Settings **Clear All Cache** action discards local campaign, channel, and other

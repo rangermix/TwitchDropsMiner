@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Literal
 from urllib.parse import quote
 
 import socketio
+import uvicorn
 from fastapi import FastAPI, HTTPException
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
@@ -34,7 +35,7 @@ from src.web.session_viewer import SessionViewer
 
 
 if TYPE_CHECKING:
-    import uvicorn
+    from socket import socket
 
     from src.core.client import Twitch
     from src.web.gui_manager import WebGUIManager
@@ -653,14 +654,27 @@ if web_dir.exists():
         app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
 
-# Development server runner
+class DashboardServer(uvicorn.Server):
+    async def shutdown(self, sockets: list[socket] | None = None) -> None:
+        # Both a signal and a client exit can end Uvicorn's poll just as the
+        # miner queues its last console lines. Keep connections open briefly.
+        try:
+            if not self.force_exit:
+                await asyncio.sleep(0.1)
+        except asyncio.CancelledError:
+            # The miner's shutdown deadline has elapsed. Skip further draining.
+            self.force_exit = True
+            raise
+        finally:
+            await super().shutdown(sockets=sockets)
+
+
 async def run_server(host: str = "0.0.0.0", port: int = 8080):
-    """Run the web server (used for development/testing)"""
+    """Run the dashboard until the miner or a signal requests shutdown."""
     global _server_instance
-    import uvicorn
 
     config = uvicorn.Config(socket_app, host=host, port=port, log_level="info", access_log=False)
-    server = uvicorn.Server(config)
+    server = DashboardServer(config)
     _server_instance = server
     try:
         await server.serve()
@@ -669,13 +683,10 @@ async def run_server(host: str = "0.0.0.0", port: int = 8080):
 
 
 async def shutdown_server():
-    """Gracefully shutdown the web server"""
-    if _server_instance:
+    """Request dashboard shutdown. The caller awaits the server task."""
+    if _server_instance is not None:
         logger.info("Setting server.should_exit = True")
         _server_instance.should_exit = True
-        # Give the server a moment to process the shutdown signal
-        # The uvicorn server checks should_exit periodically
-        await asyncio.sleep(0.1)
 
 
 if __name__ == "__main__":
