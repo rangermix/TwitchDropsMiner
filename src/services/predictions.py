@@ -285,6 +285,8 @@ class Predictions:
         # a balance that came meanwhile may hold the bet already; none is left after an account change
         if channel.id in balances:
             balances[channel.id] = min(balances[channel.id], before - amount)
+            self._service.bets += 1
+            self._service.last_bet[channel.id] = self._service.bets
 
     @task_wrapper
     async def process_result(self, user_id: int, message: JsonType) -> None:

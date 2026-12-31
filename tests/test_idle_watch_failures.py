@@ -1,7 +1,7 @@
 """Regression tests for faults in the idle watching code."""
 
 import asyncio
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -71,3 +71,37 @@ async def test_a_refused_bet_leaves_the_balance():
     await svc.events.predictions.process_event(1, event())
     await settle()
     assert len(sent(tw)) == 1 and svc.balances[1] == 1000
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("read", [
+    lambda svc, a, b, now: svc.refresh_points(a),
+    lambda svc, a, b, now: svc._reader.read_due([a, b], now),
+], ids=["single", "batch"])
+async def test_a_balance_read_sent_before_a_bet_does_not_return_its_points(read):
+    svc, tw, a, b = setup(prediction_percent=50, prediction_max_points=250000, prediction_max_pool_percent=0)
+    tw.gui.status = MagicMock()
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def gql(op):
+        ops = op if isinstance(op, list) else [op]
+        if ops[0]["operationName"] == "MakePrediction":
+            return BET_OK
+        started.set()
+        await release.wait()
+        answer = {"data": {"community": {"channel": {"self": {"communityPoints": {
+            "balance": 1000, "availableClaim": None}}}}}}  # as it was before the bet
+        return [answer for _ in ops] if isinstance(op, list) else answer
+
+    tw.gql_request.side_effect = gql
+    reading = asyncio.create_task(read(svc, a, b, 0.0))
+    await started.wait()
+    await svc.events.predictions.process_event(1, event())
+    await settle()
+    assert svc.balances[a.id] == 500
+    svc.watched = b  # the batch skips the watched channel
+    release.set()
+    await reading
+    assert svc.balances[a.id] == 500
+    await read(svc, a, b, 1e9)
+    assert svc.balances[a.id] == 1000  # a read sent after the bet counts again

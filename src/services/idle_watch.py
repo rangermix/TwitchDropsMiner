@@ -121,6 +121,9 @@ class IdleWatchService:
         self._ban_ends: dict[str, float] = {}
         self._seen_list: list[str] | None = None
         self.balances: dict[int, int] = {}
+        # bets counted so far, and per channel id the number of its last one: a read sent before it holds the old balance
+        self.bets = 0
+        self.last_bet: dict[int, int] = {}
         # channel id -> factors of the active points multipliers (subscriptions), from the last points read
         self.multipliers: dict[int, tuple[float, ...]] = {}
         # runtime only, like the drop pause: idle watching and its points actions stop until resumed
@@ -218,6 +221,7 @@ class IdleWatchService:
         self._last_visit = None
         self._paused_at = None
         self.balances.clear()
+        self.last_bet.clear()
         self.multipliers.clear()
         self._reader.reset()
         self.events.reset()
@@ -548,6 +552,7 @@ class IdleWatchService:
         """Read the balance of a newly watched channel and claim a bonus that is already open."""
         if self._twitch.can_watch(channel):
             return
+        bets = self.bets
         try:
             response = await asyncio.wait_for(
                 self.gql(GQL_OPERATIONS["ChannelPointsContext"].with_variables({"channelLogin": channel.login})),
@@ -556,10 +561,13 @@ class IdleWatchService:
         except TimeoutError:
             logger.warning("Twitch request ChannelPointsContext timed out")
             return
-        await self.apply_points(channel, response)
+        await self.apply_points(channel, response, bets)
 
-    async def apply_points(self, channel: Channel, response: object) -> None:
-        """Take channel's balance, multipliers and open bonus from a ChannelPointsContext answer."""
+    async def apply_points(self, channel: Channel, response: object, bets: int | None = None) -> None:
+        """Take channel's balance, multipliers and open bonus from a ChannelPointsContext answer.
+
+        bets is self.bets when the read was sent: a balance from before the channel's last bet is ignored.
+        """
         try:
             answered = response["data"]["community"]["channel"]  # type: ignore[index]
             points = answered["self"]["communityPoints"]
@@ -578,7 +586,8 @@ class IdleWatchService:
             self.multipliers[channel.id] = tuple(
                 m["factor"] for m in multipliers if isinstance(m, dict) and type(m.get("factor")) in (int, float)
             )
-        if isinstance(balance, int) and not isinstance(balance, bool):
+        outdated = bets is not None and bets < self.last_bet.get(channel.id, 0)
+        if isinstance(balance, int) and not isinstance(balance, bool) and not outdated:
             self.balances[channel.id] = balance
             if watched:
                 self._show_status(channel)
