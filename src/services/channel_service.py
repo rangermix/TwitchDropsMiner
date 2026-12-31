@@ -134,9 +134,10 @@ class ChannelService:
         In a game with a reward and a regular campaign, a channel without the drops flag
         progresses only the reward campaign, so a drops-enabled channel goes first.
         """
+        wanted = set(self._twitch.wanted_games)
         earnable = [
             campaign for campaign in self._twitch.inventory
-            if campaign.game in self._twitch.wanted_games and campaign.can_earn(channel)
+            if campaign.game in wanted and campaign.can_earn(channel)
         ]
         # Only a reward campaign makes flagless channels watchable, so other games keep
         # their viewer order.
@@ -180,10 +181,11 @@ class ChannelService:
 
     def mineable_drops(self, channel: Channel) -> frozenset[tuple[str, str]]:
         """Identify the exact drops a channel offers for ranking and stall recovery."""
+        wanted = set(self._twitch.wanted_games)
         return frozenset(
             (campaign.id, drop.id)
             for campaign in self._twitch.inventory
-            if campaign.game in self._twitch.wanted_games
+            if campaign.game in wanted
             and campaign.can_progress_on(channel)
             for drop in campaign.mineable_watch_drops
             if drop.can_earn(channel)
@@ -275,7 +277,7 @@ class ChannelService:
         """Rank only wanted campaigns this channel can currently progress."""
         if not channel.online or channel.banned:
             return order.rank(None)
-        wanted = self._twitch.wanted_games
+        wanted = set(self._twitch.wanted_games)
         return min(
             (order.rank(campaign.game.name) for campaign in self._twitch.inventory
              if campaign.game in wanted and campaign.can_earn(channel)
@@ -292,9 +294,10 @@ class ChannelService:
         if not fallback and not policy.enabled:
             return (0, priority)
         selected_names = {name.lower() for name in getattr(settings, "games_to_watch", [])}
+        wanted = set(self._twitch.wanted_games)
         candidates = [campaign for campaign in self._twitch.inventory
             if channel.online and not channel.banned
-            and campaign.game in self._twitch.wanted_games
+            and campaign.game in wanted
             and campaign.can_earn(channel)
             and campaign.can_progress_on(channel)]
         selected = [campaign for campaign in candidates if campaign.game.name.lower() in selected_names]
