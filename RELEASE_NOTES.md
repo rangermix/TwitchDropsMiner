@@ -1,3 +1,33 @@
+# Release Notes - v2.9.2
+
+### Claims and history
+
+- Manual Mode stays with your game while an automatic claim can unlock the
+  next drop in a chain. If the claim event is missing, TDM still checks
+  inventory after one minute. A failed claim also triggers an inventory check.
+- A missing drop or reward name no longer interrupts claim notifications or
+  hides your history on restart. TDM can read affected entries in the current
+  history file. Previously saved `.bad` backups remain separate.
+
+### Dashboard
+
+- A late claim no longer replaces another drop's progress or brings back
+  a stopped timer. Connection totals now exclude retired sockets.
+- Inventory uses your language for the game search hint and the message
+  shown when no campaigns match your filters.
+- The dashboard has a brief window to receive final console messages
+  before the server closes its connections.
+
+### Installation and login
+
+- The desktop helper allows more time for the browser to release temporary
+  files after it exits. It also includes the truststore 0.10.5 fixes.
+- The Docker image now includes the project's MIT license at `/app/LICENSE`.
+
+Follow the [Docker update guide](https://github.com/rangermix/TwitchDropsMiner/wiki/Installation)
+and keep your existing data mount. If you use the desktop helper, download
+the matching v2.9.2 archive from this release.
+
 # Release Notes - v2.9.1
 
 ### Inventory and claims

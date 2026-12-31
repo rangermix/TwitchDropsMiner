@@ -223,7 +223,9 @@ linking.
 ## Choose when to claim drops
 
 If Twitch reports full watch time but the ready-to-claim event is missing,
-TDM checks inventory again after one minute. A time estimate does not trigger
+TDM checks inventory again after one minute. If an automatic claim would unlock
+the next drop, Manual Mode keeps the campaign eligible while waiting for the
+event and while Twitch processes the claim. A time estimate does not trigger
 a claim. The reward still needs a claim ID from Twitch and any required account
 link. A stale inventory refresh does not repeat a confirmed regular claim during
 the same session.
@@ -266,6 +268,9 @@ progress to an ignored reward while another reward advances.
 
 The **History** tab records successful claims made by the miner in
 `data/drop_history.json`. Claims that were already completed on Twitch are not backfilled.
+If Twitch omits a drop title or a reward name, History keeps the claim and any
+available names. TDM also reads older histories with these missing names and saves
+the correction with the next new claim.
 
 Filter by game name or a **claimed on or after** date, browse the pages, and view
 per-game and per-month statistics. The date filter begins at midnight UTC on the
@@ -296,7 +301,7 @@ Clearing cache is useful for recovery; it cannot correct inaccurate campaign det
 returned by Twitch. If progress or eligibility still looks wrong, follow
 [Troubleshooting](troubleshooting.md).
 
-[All guides](README.md) · [Telegram notifications](notifications.md)
+[All guides](README.md) · [Telegram and Discord notifications](notifications.md)
 
 ## Mining hours
 
