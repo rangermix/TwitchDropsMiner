@@ -1097,10 +1097,8 @@ function reconcileGameWatchSettings(settings) {
 }
 
 function queueSettingsWrite(settings, appendGame = null) {
-    if (gameWatchWrites.confirmed === null) {
-        gameWatchWrites.confirmed = [...(state.settings.games_to_watch || [])];
-        gameWatchWrites.draft = [...gameWatchWrites.confirmed];
-    }
+    // Before the first settings load the controls hold defaults. Saving them would clear the Mining list.
+    if (gameWatchWrites.confirmed === null) throw new Error('settings_not_loaded');
     const edit = { before: [...gameWatchWrites.draft],
         after: [...(settings.games_to_watch || gameWatchWrites.draft)], append: appendGame };
     gameWatchWrites.pending.push(edit);

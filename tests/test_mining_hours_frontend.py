@@ -98,6 +98,7 @@ async function fetch(url, options) {
     assert.equal(Object.hasOwn(settings, 'mining_hours'), false);
     return {ok:true,json:async()=>({success:true,settings:{games_to_watch:[]}})};
 }
+reconcileGameWatchSettings({games_to_watch:[]});  // settings have loaded
 saveSettings().then(()=>assert.equal(calls,1)).catch(error => { console.error(error); process.exitCode = 1; });
 """
     result = subprocess.run([NODE, "-"], input=script, text=True, capture_output=True)
