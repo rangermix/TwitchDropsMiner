@@ -1,7 +1,7 @@
 """Real campaign regressions for optional runtime priority-list fallback."""
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -41,7 +41,7 @@ def _campaign(
     campaign_id, game_name, *, game_id=1, settings=None, drops=None,
     starts_at=None, ends_at=None, linked=True, acl=(),
 ):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     twitch = MagicMock()
     twitch.settings = settings or _settings()
     return DropsCampaign(
@@ -100,7 +100,7 @@ def test_empty_saved_list_only_uses_fallback_when_enabled(strict):
 
 
 def test_fallback_order_uses_earliest_valid_campaign_then_case_insensitive_name():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     early = now + timedelta(hours=3)
     later = now + timedelta(hours=8)
     settings = _settings("Priority")
@@ -141,7 +141,7 @@ def test_wanted_subscription_reward_does_not_admit_unwanted_timed_rewards(select
 
 @pytest.mark.parametrize("selected", [True, False])
 def test_expired_wanted_reward_cannot_admit_an_empty_game_or_campaign(selected):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     settings = _settings(
         *(["Mixed"] if selected else []),
         mining_benefits={"BADGE": True, "DIRECT_ENTITLEMENT": False},
@@ -158,7 +158,7 @@ def test_expired_wanted_reward_cannot_admit_an_empty_game_or_campaign(selected):
 
 
 def test_fallback_filters_expired_ignored_pruned_and_subscription_drops_together():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     settings = _settings(drop_name_blacklist=["mask"])
     campaign = _campaign("mixed", "Fallback", settings=settings, drops=[
         _drop("Expired", ends_at=(now - timedelta(hours=1)).isoformat()),
@@ -185,7 +185,7 @@ def test_fallback_filters_expired_ignored_pruned_and_subscription_drops_together
 
 
 def test_fallback_rejects_unlinked_out_of_horizon_and_all_expired_campaigns():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     settings = _settings()
     inventory = [
         _campaign("unlinked", "Unlinked", linked=False),

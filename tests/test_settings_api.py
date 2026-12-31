@@ -5,7 +5,7 @@ import json
 import tempfile
 import unittest
 from collections import deque
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -488,7 +488,7 @@ async def test_maintenance_waits_after_loading_zero_refresh_interval(tmp_path, m
     path = tmp_path / "settings.json"
     path.write_text('{"minimum_refresh_interval_minutes": 0}', encoding="utf-8")
     monkeypatch.setattr("src.config.settings.SETTINGS_PATH", path)
-    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, tzinfo=UTC)
     twitch = SimpleNamespace(
         settings=Settings(), _mnt_triggers=deque(), request_inventory_refresh=MagicMock(),
     )
