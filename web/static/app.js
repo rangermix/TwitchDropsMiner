@@ -2705,6 +2705,7 @@ async function saveRewardPriority(order) {
         for (const type of focusEvents) document.addEventListener(type, onFocusMove, true);
     }
     try {
+        if (!state.settings.reward_priority) throw new Error('settings_not_loaded'); // the controls still hold page defaults
         const response = await fetch('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'},
             body:JSON.stringify({reward_priority:order})});
         if (!response.ok) throw new Error();
@@ -2751,6 +2752,7 @@ async function onMiningHoursChange() {
         'Could not save mining hours. Please try again.';
     controls.forEach(control => { control.disabled = true; });
     try {
+        if (!state.settings.mining_hours) throw new Error('settings_not_loaded'); // the controls still hold page defaults
         const response = await fetch('/api/settings', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

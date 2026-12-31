@@ -364,3 +364,11 @@ updateSettingsUI({mining_benefits:{BADGE:true,EMOTE:false}},true);
 assert.deepEqual(state.settings.mining_benefits,{BADGE:true,EMOTE:false});
 })().catch(e=>{console.error(e);process.exit(1)});
 """)
+
+
+def test_reward_order_change_before_settings_load_sends_nothing():
+    run_javascript(REWARD_FUNCTIONS, REWARD_DOM + r"""
+(async()=>{state.settings={};ok(rewardTypes);
+await saveRewardPriority([...rewardTypes]);
+assert.deepEqual(calls,[],'the page default would replace the stored order');
+})().catch(error=>{console.error(error);process.exit(1)});""")

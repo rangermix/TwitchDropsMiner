@@ -73,6 +73,13 @@ function updateSettingsUI(settings) { state.settings = settings; }
     assert.deepEqual(state.settings.mining_hours, {mode: 'always', start: '12:00', end: '12:00'});
     assert.equal(elements['mining-hours-range-inputs'].style.display, 'none');
     assert.equal(error.hidden, true);
+    const saved = calls.length;
+    state.settings = {};  // not loaded yet: the inputs hold page defaults
+    range.checked = true; always.checked = false; start.value = '08:00'; end.value = '22:00';
+    await onMiningHoursChange();
+    assert.equal(calls.length, saved, 'page defaults must not replace the stored hours');
+    assert.equal(error.hidden, false);
+    assert.ok(!range.disabled);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """
     result = subprocess.run([NODE, "-"], input=script, text=True, capture_output=True)
