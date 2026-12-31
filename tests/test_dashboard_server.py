@@ -66,7 +66,11 @@ async def test_signal_ends_an_idle_server_and_reaches_the_previous_handler():
             else:
                 timer = threading.Timer(0.2, signal.raise_signal, (signal.SIGTERM,))
             timer.start()
-            await asyncio.wait_for(task, 5)
+            try:
+                await asyncio.wait_for(task, 5)
+            finally:
+                timer.cancel()
+                timer.join()
     finally:
         signal.signal(signal.SIGTERM, original)
     assert received == [signal.SIGTERM]
@@ -221,8 +225,10 @@ async def test_last_lines_reach_an_open_dashboard(monkeypatch, by_signal):
             await asyncio.gather(*emits)
             await client.wait()
     finally:
-        await client.disconnect()
-        server.request_exit()
-        await asyncio.wait_for(task, 5)
-        signal.signal(signal.SIGTERM, original)
+        try:
+            await client.disconnect()
+            server.request_exit()
+            await asyncio.wait_for(task, 5)
+        finally:
+            signal.signal(signal.SIGTERM, original)
     assert received == ["error", "exiting"]
