@@ -236,6 +236,7 @@ class GUIInventory(TypedDict):
     card_view: str
     list_view: str
     no_campaigns: str
+    no_matching_campaigns: str
     status: GUIInvStatus
     starts: str
     ends: str
