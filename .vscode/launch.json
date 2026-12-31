@@ -15,56 +15,10 @@
             "console": "integratedTerminal"
         },
         {
-            "name": "Run App (CALL)",
+            "name": "Run App",
             "type": "debugpy",
             "request": "launch",
             "program": "main.py",
-            "args": [
-                "-vvv"
-            ],
-            "console": "integratedTerminal",
-            "justMyCode": false
-        },
-        {
-            "name": "Run App (DUMP)",
-            "type": "debugpy",
-            "request": "launch",
-            "program": "main.py",
-            "args": [
-                "--dump"
-            ],
-            "console": "integratedTerminal",
-            "justMyCode": false
-        },
-        {
-            "name": "Run App (DEBUG+WS)",
-            "type": "debugpy",
-            "request": "launch",
-            "program": "main.py",
-            "args": [
-                "-vvv",
-                "--debug-ws"
-            ],
-            "console": "integratedTerminal",
-            "justMyCode": false
-        },
-        {
-            "name": "Run App (DEBUG+GQL)",
-            "type": "debugpy",
-            "request": "launch",
-            "program": "main.py",
-            "args": [
-                "-vvv",
-                "--debug-gql"
-            ],
-            "console": "integratedTerminal",
-            "justMyCode": false
-        },
-        {
-            "name": "Debug GUI",
-            "type": "debugpy",
-            "request": "launch",
-            "program": "gui.py",
             "console": "integratedTerminal",
             "justMyCode": false
         },

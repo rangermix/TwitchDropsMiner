@@ -281,9 +281,10 @@ class DropsCampaign:
         )
 
     def can_earn(self, channel: Channel | None = None, ignore_channel_status: bool = False) -> bool:
-        # True if any of the containing drops can be earned
+        # True if any of the containing drops can be earned, or a claim is about to open one:
+        # leaving in those seconds would end Manual Mode and switch game.
         return self._base_can_earn(channel, ignore_channel_status) and any(
-            drop._base_can_earn() for drop in self.drops
+            drop._base_can_earn() or drop.claim_unlocks_next for drop in self.drops
         )
 
     def can_earn_within(self, stamp: datetime) -> bool:
@@ -294,7 +295,9 @@ class DropsCampaign:
             and self._valid
             and self.ends_at > datetime.now(UTC)
             and self.starts_at < stamp
-            and any(drop._can_earn_within(stamp) for drop in self.drops)
+            and any(
+                drop._can_earn_within(stamp) or drop.claim_unlocks_next for drop in self.drops
+            )
         )
 
     def bump_minutes(self, channel: Channel) -> None:
