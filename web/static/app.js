@@ -284,6 +284,10 @@ socket.on('channel_update', (data) => {
     updateChannel(data);
 });
 
+socket.on('channel_viewers', (data) => {
+    updateViewers(data);
+});
+
 socket.on('channel_remove', (data) => {
     removeChannel(data.id);
 });
@@ -427,6 +431,13 @@ function addConsoleLineRaw(line) {
 
 function updateChannel(channelData) {
     state.channels[channelData.id] = channelData;
+    renderChannels();
+}
+
+function updateViewers(viewers) {
+    for (const [id, count] of Object.entries(viewers)) {
+        if (state.channels[id]) state.channels[id].viewers = count;
+    }
     renderChannels();
 }
 
