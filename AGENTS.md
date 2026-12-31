@@ -335,6 +335,9 @@ lang/                # Translation JSON files (20 languages)
 - Sharded connections (up to 50 topics per socket, max 199 channels)
 - Topics: User.Drops, User.Notifications, Channel.StreamState, Channel.StreamUpdate
 - Automatic reconnection with exponential backoff
+- An idle connection sleeps until a message or its next PING/PONG deadline, at most 30
+  seconds. Topic changes and reconnect requests must also shorten that wait
+  (`_shorten_wait()`). Regression: `tests/test_websocket_wait.py`.
 - Message routing to registered callbacks
 
 **src/config/settings.py** - Application settings:

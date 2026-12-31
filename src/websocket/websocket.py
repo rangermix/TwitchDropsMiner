@@ -36,6 +36,11 @@ WSMsgType = aiohttp.WSMsgType
 logger = logging.getLogger("TwitchDrops")
 ws_logger = logging.getLogger("TwitchDrops.websocket")
 
+# Seconds without a message that end a batch of messages
+SILENCE = 0.5
+# Longest wait in seconds: the loop's clock can stand still while the machine is suspended
+MAX_IDLE = 30
+
 
 class Websocket:
     """
@@ -68,6 +73,8 @@ class Websocket:
         self._reconnect_requested = asyncio.Event()
         # set when the topics changed
         self._topics_changed = asyncio.Event()
+        # ends the current wait for a message
+        self._recv_timeout: asyncio.Timeout | None = None
         # ping timestamps
         self._next_ping: float = time()
         self._max_pong: float = self._next_ping + PING_TIMEOUT.total_seconds()
@@ -111,8 +118,9 @@ class Websocket:
     def request_reconnect(self):
         """Request a websocket reconnection."""
         # reset our ping interval, so we send a PING after reconnect right away
-        self._next_ping = time()
+        self._next_ping = 0
         self._reconnect_requested.set()
+        self._shorten_wait()
 
     async def start(self):
         """Start the websocket connection and wait until connected."""
@@ -225,8 +233,9 @@ class Websocket:
             try:
                 try:
                     while not self._reconnect_requested.is_set():
-                        await self._handle_ping()
-                        await self._handle_topics()
+                        if not self._closed.is_set():
+                            await self._handle_ping()
+                            await self._handle_topics()
                         await self._handle_recv()
                 finally:
                     self._ws.clear()
@@ -280,7 +289,7 @@ class Websocket:
         removed = self._submitted.difference(current)
         if removed:
             topics_list = list(map(str, removed))
-            ws_logger.debug(f"Websocket[{self._idx}]: Removing topics: {', '.join(topics_list)}")
+            ws_logger.debug("Websocket[%s]: Removing topics: %s", self._idx, ", ".join(topics_list))
             for topics in chunk(topics_list, 10):
                 await self.send(
                     {
@@ -296,7 +305,7 @@ class Websocket:
         added = current.difference(self._submitted)
         if added:
             topics_list = list(map(str, added))
-            ws_logger.debug(f"Websocket[{self._idx}]: Adding topics: {', '.join(topics_list)}")
+            ws_logger.debug("Websocket[%s]: Adding topics: %s", self._idx, ", ".join(topics_list))
             for topics in chunk(topics_list, 10):
                 await self.send(
                     {
@@ -309,22 +318,39 @@ class Websocket:
                 )
             self._submitted.update(added)
 
-    async def _gather_recv(self, messages: list[JsonType], timeout: float = 0.5):
+    def _shorten_wait(self):
+        """Let the handler act within SILENCE seconds, together with other changes until then."""
+        timeout = self._recv_timeout
+        if timeout is not None and not timeout.expired():
+            when = asyncio.get_running_loop().time() + SILENCE
+            timeout.reschedule(min(when, timeout.when() or when))
+
+    def _wait_time(self) -> float:
+        """Return how many seconds the handler may wait for a message."""
+        if self._topics_changed.is_set():
+            return SILENCE
+        return min(max(0, min(self._next_ping, self._max_pong) - time()), MAX_IDLE)
+
+    async def _gather_recv(self, messages: list[JsonType], timeout: float = SILENCE):
         """
-        Gather incoming messages over the timeout specified.
+        Wait for a message, then gather more until SILENCE seconds pass without one.
 
         Args:
             messages: List to append received messages to (modified in-place)
-            timeout: How long to gather messages for in seconds
+            timeout: How long to wait for the first message in seconds
 
         Raises:
+            TimeoutError: When no further message arrived in time
             WebsocketClosed: When the websocket connection closes
         """
         ws = self._ws.get_with_default(None)
         assert ws is not None
         while True:
-            raw_message: aiohttp.WSMessage = await ws.receive(timeout=timeout)
-            ws_logger.debug(f"Websocket[{self._idx}] received: {raw_message}")
+            # aiohttp keeps a message that arrives as this expires for the next receive()
+            async with asyncio.timeout(timeout) as self._recv_timeout:
+                raw_message: aiohttp.WSMessage = await ws.receive()
+            timeout = SILENCE
+            ws_logger.debug("Websocket[%s] received: %s", self._idx, raw_message)
             if raw_message.type is WSMsgType.TEXT:
                 try:
                     message: JsonType = json.loads(raw_message.data)
@@ -372,10 +398,12 @@ class Websocket:
 
     async def _handle_recv(self):
         """Handle receiving and processing messages from the websocket."""
-        # listen over 0.5s for incoming messages
         messages: list[JsonType] = []
-        with suppress(TimeoutError):
-            await self._gather_recv(messages, timeout=0.5)
+        try:
+            with suppress(TimeoutError):
+                await self._gather_recv(messages, self._wait_time())
+        finally:
+            self._recv_timeout = None
         # process them
         for message in messages:
             msg_type = message["type"]
@@ -408,6 +436,7 @@ class Websocket:
             changed = True
         if changed:
             self._topics_changed.set()
+            self._shorten_wait()
             self.set_status(refresh_topics=True)
 
     def remove_topics(self, topics_set: set[str]):
@@ -425,6 +454,7 @@ class Websocket:
         for topic in existing:
             del self.topics[topic]
         self._topics_changed.set()
+        self._shorten_wait()
         self.set_status(refresh_topics=True)
 
     async def send(self, message: JsonType):
