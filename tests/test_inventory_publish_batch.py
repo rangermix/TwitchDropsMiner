@@ -236,6 +236,23 @@ async def cancel_publish(miner):
     return SHOWN
 
 
+async def cancel_while_adding(miner):
+    status = miner.twitch.gui.status
+    update = status.update
+
+    def cancel(text):
+        update(text)
+        if "(0/" in text:
+            asyncio.current_task().cancel()  # raised at the next wait, inside the publish loop
+
+    status.update = cancel
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.create_task(
+            miner.service._publish_inventory(sample_campaigns(miner.twitch), time.monotonic()))
+    status.update = update
+    return SHOWN
+
+
 async def exit_publish(miner):
     miner.twitch._state = State.EXIT
     with pytest.raises(ExitRequest):
@@ -245,7 +262,7 @@ async def exit_publish(miner):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("interrupt", [fail_publish, cancel_publish, exit_publish])
+@pytest.mark.parametrize("interrupt", [fail_publish, cancel_while_adding, cancel_publish, exit_publish])
 async def test_interrupted_publish_leaves_later_updates_working(interrupt):
     miner = make_miner()
     shown = await interrupt(miner)
@@ -292,5 +309,5 @@ async def test_reload_with_no_campaigns_left_empties_the_dashboard():
     await publish(miner, [])
 
     # With nothing to add the batch can overtake the clear; both leave the dashboard empty.
-    assert "inventory_batch_update" in miner.socket.inventory_events()
+    assert ("inventory_batch_update", {"campaigns": []}) in miner.socket.events
     assert miner.socket.client_view() == []
