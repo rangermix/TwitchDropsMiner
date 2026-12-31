@@ -72,7 +72,9 @@ are left to watch. Late claims no longer replace the drop you are watching.
 Inventory has expandable campaigns, card/list view buttons and **Add to mining list** for linked games
 not yet selected. Enabling the unlinked-campaign override also offers it on unlinked cards.
 Campaign details appear once, with matching linked/unlinked card layouts.
-It supports **All / Linked / Not Linked** account-link filters. **Settings → Mining** has a
+Choose **All / Linked / Not Linked** to filter campaigns by account link.
+Inventory tells you in your language when no campaigns match. Use **Clear Filters**
+to reset your search and filters. **Settings → Mining** has a
 default-off option to mine campaigns reported as Not Linked; read its warning and
 check Twitch progress. Automatic claims for game rewards wait for Twitch to report
 the campaign as linked. See the [dashboard guide](docs/usage.md#account-link-override).

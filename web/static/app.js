@@ -1298,7 +1298,8 @@ function renderInventory() {
     }
 
     if (campaigns.length === 0) {
-        container.replaceChildren(makeElement('p', { class: 'empty-message' }, 'No campaigns match the current filters.'));
+        container.replaceChildren(makeElement('p', { class: 'empty-message' },
+            t.gui?.inventory?.no_matching_campaigns || 'No campaigns match the current filters.'));
         return;
     }
 
@@ -3437,7 +3438,7 @@ function applyTranslations(t) {
             if (label) document.getElementById(id)?.setAttribute('title', label);
         }
 
-        const searchInput = document.getElementById('games-filter');
+        const searchInput = document.getElementById('inventory-game-search');
         if (searchInput) searchInput.placeholder = f.search_placeholder;
 
     }

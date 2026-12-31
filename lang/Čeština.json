@@ -157,6 +157,7 @@
             "starts": "Začíná: {time}",
             "ends": "Začíná: {time}",
             "no_campaigns": "Zatím nejsou načteny žádné kampaně...",
+            "no_matching_campaigns": "Aktuálním filtrům neodpovídají žádné kampaně.",
             "claimed_drops": "získáno",
             "ignored_drops": "{count} ignorováno",
             "skipped_drops": "{count} přeskočeno",

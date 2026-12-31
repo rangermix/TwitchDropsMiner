@@ -346,6 +346,7 @@
         },
         "inventory": {
             "no_campaigns": "Még nincs betöltött kampány...",
+            "no_matching_campaigns": "Egyetlen kampány sem felel meg a jelenlegi szűrőknek.",
             "status": {
                 "active": "Aktív ✔",
                 "upcoming": "Hamarosan ⏳",
