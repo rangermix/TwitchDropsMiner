@@ -261,6 +261,37 @@ async def test_failed_claim_reloads_inventory_instead_of_watching_a_finished_dro
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["in_flight", "lost_before", "lost_now", "reward"])
+async def test_retry_without_a_refusal_keeps_the_drop_earnable(case):
+    twitch = _twitch()
+    if case == "reward":  # Repeatable rewards have no shared claim ledger.
+        del twitch.drop_claims
+        twitch.gql_request.return_value = {"data": {"claimDropRewards": {"status": "NOPE"}}}
+    first = _campaign(twitch, _drop("a", minutes=60, instance="from-twitch")).timed_drops["a"]
+    if case == "in_flight":
+        twitch.drop_claims.in_flight.add(first._claim_key)
+    elif case == "lost_before":
+        twitch.drop_claims.uncertain_at[first._claim_key] = 1.0
+    elif case == "lost_now":
+        twitch.gql_request.side_effect = SessionError("REQUEST")
+    await first.retry_claim()
+    assert twitch.gql_request.await_count == (case in ("lost_now", "reward"))
+    assert not first.claim_refused and first.can_earn()
+
+
+@pytest.mark.asyncio
+async def test_later_successful_retry_clears_the_refusal():
+    twitch = _twitch()
+    twitch.gql_request.side_effect = [{"data": {"claimDropRewards": {"status": "NOPE"}}}, CLAIMED]
+    first = _campaign(twitch, _drop("a", minutes=60, instance="from-twitch")).timed_drops["a"]
+    assert first.can_earn()
+    await first.retry_claim()
+    assert first.claim_refused and not first.can_earn()
+    await first.retry_claim()
+    assert first.is_claimed and not first.claim_refused
+
+
+@pytest.mark.asyncio
 async def test_error_while_looking_for_the_next_drop_still_reloads_inventory():
     twitch = _twitch()
     following = _drop("b") | {"preconditionDrops": [{"id": "a"}]}

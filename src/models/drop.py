@@ -87,6 +87,10 @@ class DropClaimLedger:
 class BaseDrop:
     # Sitewide reward groups have an event title and separate names for their rewards.
     ignore_name_aliases: tuple[str, ...] = ()
+    # Twitch refused the claim of the main loop; the next reload builds a new model.
+    claim_refused: bool = False
+    # The claim after a claim event failed: its reload has the deciding retry.
+    claim_reload_due: bool = False
 
     def __init__(
         self, campaign: DropsCampaign, data: JsonType, claimed_benefits: dict[str, datetime]
@@ -305,6 +309,17 @@ class BaseDrop:
         elif not result and not self.claim_requires_account_link:
             logger.error(f"Drop claim has potentially failed! Drop ID: {self.id}")
         return result
+
+    async def retry_claim(self) -> None:
+        """Claim after a reload or re-plan. A refused drop is finished: stop watching for it."""
+        claimed = await self.claim()
+        ledger, key = self._ledger, self._claim_key
+        # Without an answer from Twitch it is no refusal: a claim event may still be claiming
+        # it, or the reply was lost. Repeatable rewards have no shared ledger and earn on.
+        self.claim_refused = (
+            not claimed and ledger is not None and not self.claim_reload_due
+            and key not in ledger.in_flight and key not in ledger.uncertain_at
+        )
 
     async def _announce_claim(self, progress: str | None = None) -> None:
         """Print the claim, refresh the GUI and send the claim notifications.
@@ -542,10 +557,9 @@ class TimedDrop(BaseDrop):
 
     @property
     def waiting_for_claim(self) -> bool:
-        """Check for a held claim anywhere in the unclaimed prerequisite chain."""
+        """Check for a held or refused claim anywhere in the unclaimed prerequisite chain."""
         if (
-            not self.precondition_drops or self.auto_claim_enabled
-            or not self.is_mineable or self.ends_at <= datetime.now(UTC)
+            not self.precondition_drops or not self.is_mineable or self.ends_at <= datetime.now(UTC)
         ):
             return False
         pending = list(self.precondition_drops)
@@ -557,7 +571,7 @@ class TimedDrop(BaseDrop):
             seen.add(prerequisite_id)
             prerequisite = self.campaign.timed_drops.get(prerequisite_id)
             if prerequisite is not None and not prerequisite.is_claimed:
-                if prerequisite.claim_held:
+                if prerequisite.claim_held or prerequisite.claim_refused:
                     return True
                 pending.extend(prerequisite.precondition_drops)
         return False
@@ -617,6 +631,7 @@ class TimedDrop(BaseDrop):
             and not self.awaiting_account_link
             and not self.completion_reported
             and not self.claim_held
+            and not self.claim_refused
             # NOTE: This may be a bad idea, as it invalidates the can_earn status
             # and provides no way to recover from this state until the next reload
             # (which may then hold the drop, see retain_uncredited_hold).

@@ -503,7 +503,10 @@ lang/                # Translation JSON files (20 languages)
   (`claim_unlocks_next`): otherwise a re-plan or channel update in between ends
   Manual Mode and switches channel. The confirmed claim then requests the games
   update, not the completion. When the claim after a claim event fails, reload
-  inventory, which retries the claim, instead of resuming watching.
+  inventory, which retries the claim, instead of resuming watching. If Twitch refuses
+  that retry, the drop and the drops behind it stop counting as earnable or wanted
+  (`claim_refused`) until a later claim succeeds or inventory reloads. A re-plan before the
+  reload (`claim_reload_due`) and a claim without an answer are not a refusal.
   See `tests/test_drop_claim_correctness.py`.
 - Auto-claim defaults on. Resolve the campaign override first, then the game
   override, then the global setting. An explicit false overrides true. Key
