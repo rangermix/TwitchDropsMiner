@@ -128,6 +128,7 @@ class PointsReader:
         ops: list[GQLRequest] = [
             GQL_OPERATIONS["ChannelPointsContext"].with_variables({"channelLogin": c.login}) for c in channels
         ]
+        bets = self._service.bets
         try:
             response = await asyncio.wait_for(self._service.gql(ops, "ChannelPointsContext"), POINTS_READ_TIMEOUT)
         except TimeoutError:
@@ -136,7 +137,7 @@ class PointsReader:
         answers = response if isinstance(response, list) else []
         # a short reply leaves the last channels for the next read
         for channel, answer in zip(channels, answers, strict=False):
-            await self._service.apply_points(channel, answer)
+            await self._service.apply_points(channel, answer, bets)
         return {channel.id for channel, _answer in zip(channels, answers, strict=False)}
 
     async def read_due(self, live: list[Channel], now: float) -> None:

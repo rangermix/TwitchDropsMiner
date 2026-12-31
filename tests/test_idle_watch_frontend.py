@@ -400,3 +400,22 @@ await first;
 assert.deepEqual(sent[1], {alpha: {favorite: true}, beta: {favorite: true}});
 assert.deepEqual(withQueuedOptions({}), {});  // nothing stays after the replies
 """)
+
+
+def test_adding_a_channel_before_settings_load_sends_no_list():
+    run_idle(r"""
+const calls = [];
+global.fetch = async (url, options) => {
+    const body = JSON.parse(options.body); calls.push(body);
+    return {ok: true, json: async () => ({success: true, settings: {idle_channels: body.idle_channels}})};
+};
+state.settings = {};
+input().value = 'delta';
+await addIdleChannel();
+assert.deepEqual(calls, [], 'the saved list would be replaced');
+assert.equal(error().hidden, false);
+assert.equal(input().value, 'delta');
+updateSettingsUI({idle_channels: ['alpha', 'beta', 'gamma']});
+await addIdleChannel();
+assert.deepEqual(calls, [{idle_channels: ['alpha', 'beta', 'gamma', 'delta']}]);
+""")

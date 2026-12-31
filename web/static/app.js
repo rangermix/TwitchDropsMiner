@@ -3635,6 +3635,8 @@ async function saveIdleChannels(next) {
     renderIdleChannels(next); // the pending order, so a moved row does not jump back while saving
     let saved = false;
     try {
+        // Before the settings have loaded, next lacks the saved channels and would replace them.
+        if (!Array.isArray(state.settings.idle_channels)) throw new Error('settings_not_loaded');
         const response = await fetch('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({idle_channels: next})});
         if (!response.ok) throw new Error(message);
