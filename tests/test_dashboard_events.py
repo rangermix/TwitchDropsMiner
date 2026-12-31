@@ -171,3 +171,63 @@ async def test_pool_keeps_status_on_pause_but_clears_it_with_topics():
     await asyncio.sleep(0)
     assert events.emit.await_args.args[1]["status"] == "New"
     assert events.emit.await_args.args[1]["total_topics"] == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("shrink_first", [False, True])
+async def test_account_change_drains_retiring_socket_even_after_interrupted_shutdown(shrink_first):
+    status = WebsocketStatusManager(AsyncMock())
+    twitch = SimpleNamespace(gui=SimpleNamespace(websockets=status), identity=1)
+    pool = WebsocketPool(twitch)
+    entered, release = asyncio.Event(), asyncio.Event()
+    closing, closed = asyncio.Event(), asyncio.Event()
+    observed = []
+
+    async def callback(user_id, data):
+        entered.set()
+        await release.wait()
+        observed.append(twitch.identity)
+
+    async def close():
+        closing.set()
+        await closed.wait()
+
+    topic = WebsocketTopic("User", "Drops", 1, callback)
+    pool.add_topics([topic])
+    old = pool.websockets[0]
+    old._ws.set(SimpleNamespace(close=close))
+    old._handle_message({"data": {"topic": str(topic), "message": "{}"}})
+    await asyncio.wait_for(entered.wait(), 2)
+    callbacks = tuple(old._callback_tasks)
+    try:
+        if shrink_first:
+            pool.remove_topics([str(topic)])
+            await asyncio.wait_for(closing.wait(), 2)
+        task = asyncio.create_task(pool.stop(clear_topics=True))
+        await asyncio.wait_for(closing.wait(), 2)
+        await asyncio.sleep(0)
+        assert not task.done()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        # The transport finishes independently. A new connection already owns index zero.
+        old._ws.clear()
+        closed.set()
+        pool.add_topics([_topic(9)])
+        replacement = pool.websockets[0]
+        assert replacement is not old
+        replacement.set_status("New")
+        await asyncio.sleep(0)
+        assert status._websockets[0]["status"] == "New"
+        await asyncio.wait_for(pool.stop(clear_topics=True), 2)
+        twitch.identity = 2
+        release.set()
+        await asyncio.gather(*callbacks, return_exceptions=True)
+        assert observed == []
+        assert old.topics == {}
+        assert status._websockets == {}
+    finally:
+        closed.set()
+        for task in callbacks:
+            task.cancel()
+        await asyncio.gather(*callbacks, return_exceptions=True)

@@ -273,6 +273,7 @@ lang/                # Translation JSON files (20 languages)
   from the manager's current watched channel ID.
   Match delayed claims by campaign and drop IDs before clearing dashboard progress.
   Retire socket status before pool index reuse so late callbacks cannot change totals.
+  The pool owns retiring sockets until their callbacks drain, including after cancellation.
   See `tests/test_dashboard_events.py`.
 - Serves static web frontend from `web/` directory
 - Integrates with WebGUIManager via `set_managers()`
