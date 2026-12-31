@@ -94,7 +94,7 @@ class DropHistory:
         # Collect reward names; fall back gracefully if the API shape differs
         benefits: list[str] = []
         try:
-            benefits = [b.name for b in drop.benefits]
+            benefits = [b.name for b in drop.benefits if b.name]
         except Exception:
             try:
                 # rewards_text() returns a single formatted string — wrap in a list
@@ -114,6 +114,10 @@ class DropHistory:
             "campaign_id": campaign.id,
         }
 
+        # A single entry the loader rejects would quarantine the entire file on restart.
+        if not self._valid_entry(entry):
+            logger.warning("Cannot record claim with invalid history fields.")
+            return False
         self._entries.append(entry)
         self._dirty = not self._save(self._entries)
         if not self._dirty:
@@ -244,8 +248,18 @@ class DropHistory:
                     or data["version"] != HISTORY_VERSION):
                 raise ValueError("Unknown drop history format")
             entries = data.get("entries")
-            if not isinstance(entries, list) or not all(self._valid_entry(e) for e in entries):
+            if not isinstance(entries, list):
                 raise ValueError("Invalid drop history entries")
+            for entry in entries:
+                # Older v1 writers could save null drop or reward names from Twitch.
+                if isinstance(entry, dict):
+                    if "drop_name" in entry and entry["drop_name"] is None:
+                        entry["drop_name"] = ""
+                    names = entry.get("benefits")
+                    if isinstance(names, list) and None in names:
+                        entry["benefits"] = [name for name in names if name is not None]
+                if not self._valid_entry(entry):
+                    raise ValueError("Invalid drop history entry")
         except (ValueError, RecursionError):
             self._quarantine()
         except OSError as exc:
@@ -263,11 +277,14 @@ class DropHistory:
             return False
         text_fields = ("id", "claimed_at", "game", "campaign", "drop_name", "campaign_id")
         fields = (entry[field] for field in text_fields)
-        for value in chain(fields, benefits):
-            if not isinstance(value, str):
-                return False
-            value.encode("utf-8")
-        return datetime.fromisoformat(entry["claimed_at"]).tzinfo is not None
+        try:
+            for value in chain(fields, benefits):
+                if not isinstance(value, str):
+                    return False
+                value.encode("utf-8")
+            return datetime.fromisoformat(entry["claimed_at"]).tzinfo is not None
+        except ValueError:
+            return False
 
     def _quarantine(self) -> None:
         """Move the unusable file to a new backup path in the same directory."""

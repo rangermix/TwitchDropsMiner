@@ -265,10 +265,16 @@ lang/                # Translation JSON files (20 languages)
 
 - REST API endpoints: `/api/status`, `/api/channels`, `/api/campaigns`, `/api/settings`, `/api/session`, `/api/session/finish`, `/api/session/retry`, `/api/session/logout`, `/api/session/vnc`, `/api/reload`, `/api/cache/clear`, `/api/close`, `/api/version`, `/api/history`, `/api/history/export.csv`, `/api/history/stats`
 - Socket.IO server for real-time bi-directional communication
+- Keep the short grace period for queued console lines before Uvicorn closes dashboard
+  connections on both miner and signal exits. Cancellation must still close connections.
 - The dashboard replaces its channel list on Socket.IO reconnect and batch updates.
   Idle cleanup with no wanted games cancels retired channels' delayed online checks
   before clearing the list. REST and reconnect snapshots derive the watching flag
   from the manager's current watched channel ID.
+  Match delayed claims by campaign and drop IDs before clearing dashboard progress.
+  Retire socket status before pool index reuse so late callbacks cannot change totals.
+  The pool owns retiring sockets until their callbacks drain, including after cancellation.
+  See `tests/test_dashboard_events.py`.
 - Serves static web frontend from `web/` directory
 - Integrates with WebGUIManager via `set_managers()`
 - The Settings **Clear All Cache** action discards local campaign, channel, and other
@@ -490,7 +496,13 @@ lang/                # Translation JSON files (20 languages)
   readings start the 60-second wait for a missing claim event. A later correction,
   real claim ID, sign-out or shutdown cancels it. Request fresh inventory, never
   construct a claim ID from minutes. Estimates, siblings and repeatable reward
-  grants are not proof of completion. See `tests/test_drop_claim_correctness.py`.
+  grants are not proof of completion. During the event wait and the in-flight
+  automatic claim, keep the campaign eligible if a successor would open
+  (`claim_unlocks_next`): otherwise a re-plan or channel update in between ends
+  Manual Mode and switches channel. The confirmed claim then requests the games
+  update, not the completion. When the claim after a claim event fails, reload
+  inventory, which retries the claim, instead of resuming watching.
+  See `tests/test_drop_claim_correctness.py`.
 - Auto-claim defaults on. Resolve the campaign override first, then the game
   override, then the global setting. An explicit false overrides true. Key
   overrides by Twitch IDs and remove them when the user selects Inherit.
@@ -836,6 +848,9 @@ progress to an ignored drop while the miner intentionally targets another reward
   as the default. On macOS, users must quit the helper-owned browser instance to flush
   its profile. Keep the release-ready README, installation examples, login guide, and
   generated release-note instructions consistent with these behaviors.
+- Desktop helper cleanup waits for browser children to release temporary profile
+  files. Keep retries bounded and cancellation-safe. Report `HELPER_PROFILE_CLEANUP`
+  if the profile remains, without exposing its path. See `tests/test_login_helper.py`.
 - The helper's optional `--ca-file PATH` adds CA certificates for its TDM connection
   only, through `HelperHTTP.trust()`: system trust via truststore plus the file's
   certificates. Verification and hostname checks stay on. It is mutually exclusive
@@ -1458,6 +1473,9 @@ by drop ID. The History tab provides game/date filters, pagination, statistics, 
 and confirmed local deletion. Date-only filters mean midnight UTC; aware timestamps
 preserve their instant. CSV attachment names use UTF-8 percent encoding with an ASCII
 fallback. History text is defined in `gui.history` for every locale and rendered as text.
+Validate new entries before appending them. A missing Twitch reward name must not
+interrupt announcements or change eligibility. In v1 history, read null drop titles
+as empty strings and omit null reward names, keeping claim IDs and named rewards.
 The loader accepts UTF-8 with a BOM and preserves invalid or unsupported files as
 `.bad` backups with unique names. A failed read or backup disables writes for that
 run and leaves the original in place. Writes flush and sync a temporary snapshot

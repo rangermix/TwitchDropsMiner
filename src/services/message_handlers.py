@@ -211,13 +211,20 @@ class MessageHandlerService:
 
             if watching_channel is not None:
                 self._twitch._watch_service.stall.websocket(watching_channel, drop, None)
+            # A late claim can outlive a channel switch, a pause or an inventory replacement.
+            self._twitch.gui.progress.finish_drop(drop)
             claim_id = message["data"]["drop_instance_id"]
             if not drop.is_claimed and (drop.claim_requires_account_link or not drop.auto_claim_enabled):
                 drop.defer_claim(claim_id)
                 return
             drop.update_claim(claim_id)
             campaign = drop.campaign
-            claimed = await drop.claim()
+            try:
+                claimed = await drop.claim()
+            except Exception:
+                # Completion may have left the re-plan to this claim.
+                self._twitch.request_inventory_refresh()
+                raise
             if not claimed and not drop.auto_claim_enabled:
                 # An inventory refresh may have replaced the model while the claim waited.
                 current = self._twitch._drops.get(drop_id)
@@ -227,7 +234,6 @@ class MessageHandlerService:
                 ):
                     current.defer_claim(claim_id)
                 return
-            drop.display()
 
             # About 4-20s after claiming the drop, next drop can be started
             # by re-sending the watch payload. We can test for it by fetching the current drop
@@ -236,6 +242,8 @@ class MessageHandlerService:
 
             if watching_channel is not None:
                 for _attempt in range(8):
+                    if self._twitch.watching_channel.get_with_default(None) is not watching_channel:
+                        break
                     try:
                         context = await asyncio.wait_for(
                             self._twitch.gql_request(
@@ -248,12 +256,23 @@ class MessageHandlerService:
                         drop_data = context["data"]["currentUser"]["dropCurrentSession"]
                     except (RequestException, TimeoutError, KeyError, TypeError):
                         break
+                    except Exception:
+                        # Do not skip the follow-up below: a failed claim relies on its reload.
+                        self._twitch.request_inventory_refresh()
+                        raise
                     if not isinstance(drop_data, dict) or drop_data.get("dropID") != drop.id:
                         break
                     await asyncio.sleep(2)
 
-            if campaign.can_earn(watching_channel):
-                self._twitch.restart_watching()
+            # An unclaimed finished drop counts as earnable, but watching it earns nothing.
+            # Check the drop, not this call: a duplicate event returns False while the first claims.
+            if drop.is_claimed and campaign.can_earn(watching_channel):
+                # Recheck after the claim and progress polls. A newer watch owns its timer.
+                if (
+                    self._twitch.watching_channel.get_with_default(None) is watching_channel
+                    and self._twitch.gui.progress.finish_drop(drop)
+                ):
+                    self._twitch.restart_watching()
             else:
                 self._twitch.request_inventory_refresh()
             return

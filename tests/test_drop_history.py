@@ -80,6 +80,48 @@ def test_persistence_across_instances(tmp_path):
     assert reloaded.get_entries()[0]["drop_name"] == "Watch 30 Minutes"
 
 
+def test_null_reward_names_in_existing_history_keep_every_claim(tmp_path):
+    history = _fresh_history(tmp_path)
+    assert history.record(_MockDrop(), _MockCampaign())
+    assert history.record(_MockBroadcasterDrop(), _MockBroadcasterCampaign())
+    target = tmp_path / HISTORY_FILENAME
+    payload = json.loads(target.read_bytes())
+    payload["entries"][0]["drop_name"] = None
+    payload["entries"][1]["benefits"] = [None, "Café", None]
+    contents = json.dumps(payload).encode()
+    target.write_bytes(contents)
+
+    loaded = DropHistory(tmp_path)
+    assert loaded.total_count == 2
+    assert loaded.get_entries()[1] == {**history.get_entries()[1], "drop_name": ""}
+    assert loaded.get_entries()[0]["benefits"] == ["Café"]
+    assert "Café" in loaded.to_csv()
+    assert target.read_bytes() == contents
+    assert loaded.record(_MockBroadcasterDrop(), _MockBroadcasterCampaign())
+    assert loaded.record(_MockDrop(), _MockCampaign(), "new")
+    assert DropHistory(tmp_path).total_count == 3
+    saved = json.loads(target.read_bytes())["entries"]
+    assert saved[0]["drop_name"] == ""
+    assert saved[1]["benefits"] == ["Café"]
+    assert list(tmp_path.iterdir()) == [target]
+
+
+@pytest.mark.parametrize("bad_value", [True, "\ud800", None])
+def test_invalid_metadata_cannot_make_saved_history_unreadable(tmp_path, bad_value):
+    history = _fresh_history(tmp_path)
+    assert history.record(_MockDrop(), _MockCampaign())
+    target = tmp_path / HISTORY_FILENAME
+    contents = target.read_bytes()
+    campaign = _MockCampaign()
+    campaign.name = bad_value
+
+    assert not history.record(_MockDrop(), campaign, "malformed")
+    assert history.total_count == 1
+    assert target.read_bytes() == contents
+    assert history.record(_MockDrop(), _MockCampaign(), "next")
+    assert [e["id"] for e in DropHistory(tmp_path).get_entries()] == ["next", _MockDrop.id]
+
+
 def test_get_entries_filters(tmp_path):
     history = _fresh_history(tmp_path)
     history.record(_MockDrop(), _MockCampaign())
@@ -176,6 +218,9 @@ def test_unusable_file_is_preserved_before_next_claim(tmp_path, contents):
     [
         {"game": []},
         {"benefits": [1]},
+        {"benefits": [None, 1]},
+        {"benefits": None},
+        {"drop_name": 1},
         {"required_minutes": True},
         {"claimed_at": "invalid"},
         {"claimed_at": "2026-01-01T00:00:00"},
