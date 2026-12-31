@@ -241,20 +241,32 @@ async def test_channel_selection_order():
             mutate(rng, wanted, games)
 
 
-@pytest.mark.parametrize("look_up", ["get_selection_priority", "mineable_drops"])
+@pytest.mark.parametrize("look_up", [
+    lambda service, channel: service.get_selection_priority(channel),
+    lambda service, channel: service.mineable_drops(channel),
+    lambda service, channel: service._manual_rank(channel, TemporaryGameOrder()),
+    lambda service, channel: service._default_mining_priority(channel),
+], ids=["get_selection_priority", "mineable_drops", "manual_rank", "default_priority"])
 def test_unwanted_campaigns_are_not_compared_with_every_wanted_game(monkeypatch, look_up):
     twitch = make_miner()
+    twitch.settings.priority_list_only = False
     twitch.wanted_games = [Game({"id": str(i), "name": f"Game {i}"}) for i in range(1, 51)]
     twitch.inventory = [
         make_campaign(twitch, str(i), game=(100 + i, f"Other {i}"), ends=1, acl=(),
                       minutes=(30,), benefits=("BADGE",))
         for i in range(10)
     ]
-    channel = make_channel(twitch, 1, None)
+    channel = make_channel(twitch, 1, (1, "Game 1"))
     compared = []
     equals = Game.__eq__
-    monkeypatch.setattr(Game, "__eq__", lambda a, b: compared.append(1) or equals(a, b))
 
-    getattr(ChannelService(twitch), look_up)(channel)
+    def record(a, b):
+        if any(game.name.startswith("Other") for game in (a, b)):
+            compared.append((a.name, b.name))
+        return equals(a, b)
+
+    monkeypatch.setattr(Game, "__eq__", record)
+
+    look_up(ChannelService(twitch), channel)
 
     assert not compared
