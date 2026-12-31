@@ -1071,6 +1071,9 @@ Keep artwork separate from progress and catalog reads. Match by campaign, group 
 reward ID; prefer public Twitch CDN thumbnails, then banners, then campaign images.
 Artwork failures must not remove campaigns. These operations have no persisted hashes.
 
+A reply that is not JSON raises `GQLException`, like an error reply. Callers handle it as one
+failed request; it must not reach `Twitch.run()`, which would end the miner.
+
 Regular inventory reads are all-or-nothing. A failed required read or details batch
 keeps the last complete snapshot and healthy channel, or waits in IDLE on first load.
 Maintenance retries after two minutes, doubling to the configured refresh interval.

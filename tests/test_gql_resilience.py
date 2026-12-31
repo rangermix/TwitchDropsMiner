@@ -2,10 +2,14 @@
 
 import asyncio
 from collections import deque
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
+import aiohttp
 import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestServer
 
 from src.api import GQLClient
 from src.auth.session_bundle import SessionError
@@ -14,11 +18,13 @@ from src.config.client_info import ClientType
 from src.exceptions import ExitRequest, GQLException
 from src.services.inventory_service import INVENTORY_RETRY_DELAY, InventoryService
 from tests.test_auto_claim import _campaign_payload
-from tests.test_watched_channel_recovery import _channel, _reloading_miner, _run
+from tests.test_drop_claim_correctness import _campaign, _drop
+from tests.test_watched_channel_recovery import LIVE, _channel, _reloading_miner, _run
 
 
 SERVICE_ERROR = {"errors": [{"message": "service error"}]}  # no "extensions" key
 OK = {"data": {"ok": True}}
+CLAIM = GQL_OPERATIONS["ClaimDrop"]["operationName"]
 
 
 def _gql(responses):
@@ -295,6 +301,63 @@ async def test_bad_inventory_response_returns_control_to_maintenance(reply):
     assert browser.gql.await_count == 1
 
 
+@asynccontextmanager
+async def _http_gql(body, content_type):
+    """A GQL client that reads real HTTP responses with this body, and their count."""
+    reply_count = Mock()
+
+    async def reply(request):
+        reply_count()
+        return web.Response(status=403, body=body, content_type=content_type)
+
+    app = web.Application()
+    app.router.add_post("/gql", reply)
+    auth = SimpleNamespace(validate=AsyncMock(return_value=SimpleNamespace(
+        browser_active=False, headers=lambda **kwargs: {},
+    )))
+    async with TestServer(app) as server, aiohttp.ClientSession() as session:
+        http = SimpleNamespace(request=lambda *args, **kwargs: session.post(server.make_url("/gql")))
+        yield GQLClient(http, auth, ClientType.WEB), reply_count
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("body, content_type", [
+    (b"<html>Forbidden</html>", "text/html"), (b"<html>", "application/json"),
+    (b'{"data": ', "application/json"), (b'{"data": "\xff"}', "application/json"),
+    (b"", "application/json"),
+])
+async def test_unreadable_reply_is_a_failed_request(body, content_type):
+    async with _http_gql(body, content_type) as (client, reply_count):
+        with pytest.raises(GQLException):
+            await client.request(GQL_OPERATIONS["Inventory"])
+    reply_count.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_unreadable_claim_reply_does_not_stop_the_miner(tmp_path, monkeypatch):
+    client, watched = _reloading_miner(
+        tmp_path, monkeypatch, discovered=[1], stream_status=[LIVE],
+    )
+    campaign = _campaign(client, _drop("a", minutes=60, instance="from-twitch"), _drop("b"))
+    client.inventory, client._drops = [campaign], dict(campaign.timed_drops)
+    vars(client.settings).update(
+        games_to_watch=[campaign.game.name], priority_list_only=True, reward_priority=[],
+        mining_benefits={"DIRECT_ENTITLEMENT": True}, drop_name_blacklist=[],
+        allow_unlinked_campaigns=False, proxy="",
+    )
+    client._campaign_alerts = MagicMock()
+    client._state = State.GAMES_UPDATE
+    async with _http_gql(b"<html>Forbidden</html>", "text/html") as (gql, reply_count):
+        async def request(ops):
+            return await gql.request(ops) if ops["operationName"] == CLAIM else LIVE
+
+        client.gql_request = request
+        await _run(client)
+    reply_count.assert_called_once()
+    assert not campaign.timed_drops["a"].is_claimed
+    assert client.watching_channel.get_with_default(None).id == watched.id
+
+
 @pytest.mark.asyncio
 async def test_no_increase_to_mutation_retry_budget():
     claim = GQL_OPERATIONS["ClaimDrop"].with_variables({"input": {"dropInstanceID": "id"}})
@@ -312,8 +375,6 @@ async def test_no_increase_to_mutation_retry_budget():
 @pytest.mark.asyncio
 @pytest.mark.parametrize("error", [GQLException("502: Bad Gateway"), SessionError("REQUEST")])
 async def test_outage_at_campaign_boundary_keeps_other_channels(tmp_path, monkeypatch, error):
-    from tests.test_watched_channel_recovery import LIVE
-
     client, watched = _reloading_miner(tmp_path, monkeypatch, discovered=[], stream_status=[LIVE])
     acl = _channel(client, 3)
     acl._stream = None
