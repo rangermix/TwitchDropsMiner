@@ -94,12 +94,12 @@ async def test_a_balance_read_sent_before_a_bet_does_not_return_its_points(read)
         return [answer for _ in ops] if isinstance(op, list) else answer
 
     tw.gql_request.side_effect = gql
+    svc.watched = b  # the batch skips the watched channel
     reading = asyncio.create_task(read(svc, a, b, 0.0))
     await started.wait()
     await svc.events.predictions.process_event(1, event())
     await settle()
     assert svc.balances[a.id] == 500
-    svc.watched = b  # the batch skips the watched channel
     release.set()
     await reading
     assert svc.balances[a.id] == 500
