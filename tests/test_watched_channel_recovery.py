@@ -554,3 +554,32 @@ async def test_failed_watch_detects_offline_channel_without_stream_down(tmp_path
         await asyncio.gather(task, return_exceptions=True)
     assert not watched.online
     assert client._state is State.CHANNEL_SWITCH
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reward_priority", [[], ["DIRECT_ENTITLEMENT", "BADGE", "EMOTE", "UNKNOWN"]])
+async def test_replan_during_the_claim_wait_keeps_the_channel_with_reward_priority(
+    tmp_path, monkeypatch, reward_priority,
+):
+    client, watched = _reloading_miner(tmp_path, monkeypatch, discovered=[1, 2], stream_status=[LIVE] * 9)
+    chain = _campaign(client, _drop("a", minutes=59), _drop("b") | {"preconditionDrops": [{"id": "a"}]})
+    other = _campaign(client, _drop("c"))
+    other.id, other.game = "other", Game({"id": "2", "name": "Other Game"})
+    rival = client.get_live_streams.return_value[1]
+    rival._stream.game = other.game
+    vars(client.settings).update(
+        proxy="", games_to_watch=[chain.game.name, other.game.name], reward_priority=reward_priority,
+        mining_benefits={"DIRECT_ENTITLEMENT": True}, drop_name_blacklist=[], priority_list_only=True,
+        allow_unlinked_campaigns=False, telegram_bot_token="", telegram_chat_id="", discord_webhook_url="",
+    )
+    client.gui.broadcast_wanted_items_now, client._campaign_alerts = AsyncMock(), MagicMock()
+    client.inventory, client._drops = [other, chain], dict(chain.timed_drops)
+    client.wanted_games = [chain.game, other.game]
+    chain.timed_drops["a"].report_twitch_minutes(60)
+    try:
+        assert chain.can_earn(watched) and not client.should_switch(rival)
+        client._state = State.GAMES_UPDATE
+        await _run(client)
+        assert client.watching_channel.get_with_default(None).id == watched.id
+    finally:
+        client.drop_claims.clear()

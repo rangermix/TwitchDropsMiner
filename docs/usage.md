@@ -224,8 +224,8 @@ linking.
 
 If Twitch reports full watch time but the ready-to-claim event is missing,
 TDM checks inventory again after one minute. If an automatic claim would unlock
-the next drop, Manual Mode keeps the campaign eligible while waiting for the
-event and while Twitch processes the claim. A time estimate does not trigger
+the next drop, TDM keeps the campaign eligible, with the reward priority of that
+next drop, while waiting for the event and while Twitch processes the claim. A time estimate does not trigger
 a claim. The reward still needs a claim ID from Twitch and any required account
 link. A stale inventory refresh does not repeat a confirmed regular claim during
 the same session.
