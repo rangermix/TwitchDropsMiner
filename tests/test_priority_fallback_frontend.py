@@ -426,3 +426,16 @@ global.fetch = async (url, options) => { body = JSON.parse(options.body);
 saveExcludedGames().then(() => { assert.notDeepEqual(body?.games_to_watch, []); })
     .catch(error => { console.error(error); process.exitCode = 1; });
 """)
+
+
+def test_a_click_before_settings_load_does_not_lose_saved_excluded_games():
+    html = (ROOT / "web/index.html").read_text(encoding="utf-8")
+    locked = " disabled" in html.split('id="excluded-games"')[1].split(">")[0]
+    run_javascript(["updateSettingsUI", "toggleMiningHoursRange"], PRIORITY_SETUP + f"""
+const box = document.getElementById('excluded-games');
+box.value = ''; box.disabled = {json.dumps(locked)};
+if (!box.disabled) document.activeElement = box; // a locked box cannot take the focus
+updateSettingsUI({{games_to_watch: [], excluded_games: ['Alpha', 'Beta']}}, true);
+assert.equal(box.disabled, false);
+assert.equal(box.value, 'Alpha\\nBeta', 'the next edit would save the box without the stored games');
+""")

@@ -1651,6 +1651,7 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
     if (excludedGames && authoritative && document.activeElement !== excludedGames
         && Array.isArray(settings.excluded_games)) {
         excludedGames.value = settings.excluded_games.join('\n');
+        excludedGames.disabled = false; // editable only once the saved list is shown
     }
 
     // Update proxy settings and indicator
