@@ -29,7 +29,8 @@ class Benefit:
     def __init__(self, data: JsonType):
         benefit_data: JsonType = data["benefit"]
         self.id: str = benefit_data["id"]
-        self.name: str = benefit_data["name"]
+        name = benefit_data.get("name")
+        self.name: str = name if isinstance(name, str) else ""
         self.type: BenefitType = (
             BenefitType(benefit_data["distributionType"])
             if benefit_data["distributionType"] in BenefitType.__members__

@@ -1,4 +1,4 @@
-"""The image reaps its own child processes, whatever flags the container runs with."""
+"""Runtime image contents, process ownership and health checks."""
 
 import json
 from pathlib import Path
@@ -24,3 +24,8 @@ def test_healthcheck_timeout_cannot_orphan_its_probe():
 
     # Shell form would make the timed-out shell's python child an orphan.
     assert json.loads(probe.removeprefix("CMD "))[:2] == ["python", "-c"]
+
+
+def test_runtime_image_includes_the_project_license():
+    runtime = DOCKERFILE.read_text(encoding="utf-8").rsplit("\nFROM ", 1)[-1].splitlines()
+    assert "COPY LICENSE /app/LICENSE" in runtime

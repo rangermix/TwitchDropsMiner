@@ -104,12 +104,12 @@ class DiscordNotifier:
 
         try:
             campaign = drop.campaign
-            benefits_text = ", ".join(b.name for b in drop.benefits) or "Unknown"
+            benefits_text = ", ".join(b.name for b in drop.benefits if b.name) or "Unknown"
 
             fields = [
                 {"name": "Campaign", "value": campaign.name, "inline": True},
                 {"name": "Game", "value": campaign.game.name, "inline": True},
-                {"name": "Drop", "value": drop.name, "inline": True},
+                {"name": "Drop", "value": drop.name or "Unknown", "inline": True},
                 {"name": "Reward", "value": benefits_text, "inline": False},
             ]
 
