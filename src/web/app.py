@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -36,6 +37,7 @@ from src.web.session_viewer import SessionViewer
 
 if TYPE_CHECKING:
     from socket import socket
+    from types import FrameType
 
     from src.core.client import Twitch
     from src.web.gui_manager import WebGUIManager
@@ -64,7 +66,7 @@ async def validation_error(request, exc):
 # Global references (set by main.py)
 gui_manager: WebGUIManager | None = None
 twitch_client: Twitch | None = None
-_server_instance: uvicorn.Server | None = None
+_server_instance: DashboardServer | None = None
 
 session_api = SessionAPI(web_auth, lambda: twitch_client)
 app.include_router(session_api.router)
@@ -655,8 +657,32 @@ if web_dir.exists():
 
 
 class DashboardServer(uvicorn.Server):
+    """Wait for the exit request, which uvicorn polls for ten times a second."""
+
+    DATE_HEADER_INTERVAL = 1
+
+    def __init__(self, config: uvicorn.Config) -> None:
+        super().__init__(config)
+        self._loop = asyncio.get_running_loop()
+        self._exit_requested = asyncio.Event()
+
+    def request_exit(self) -> None:
+        self.should_exit = True
+        self._exit_requested.set()
+
+    def handle_exit(self, sig: int, frame: FrameType | None) -> None:
+        super().handle_exit(sig, frame)
+        # A signal can arrive while the loop sleeps in select(); only this call wakes it.
+        self._loop.call_soon_threadsafe(self._exit_requested.set)
+
+    async def main_loop(self) -> None:
+        # uvicorn renews the Date header when the tick count is a multiple of ten.
+        while not await self.on_tick(0):
+            with suppress(TimeoutError):
+                await asyncio.wait_for(self._exit_requested.wait(), self.DATE_HEADER_INTERVAL)
+
     async def shutdown(self, sockets: list[socket] | None = None) -> None:
-        # Both a signal and a client exit can end Uvicorn's poll just as the
+        # Both a signal and a client exit can end the main loop just as the
         # miner queues its last console lines. Keep connections open briefly.
         try:
             if not self.force_exit:
@@ -686,7 +712,7 @@ async def shutdown_server():
     """Request dashboard shutdown. The caller awaits the server task."""
     if _server_instance is not None:
         logger.info("Setting server.should_exit = True")
-        _server_instance.should_exit = True
+        _server_instance.request_exit()
 
 
 if __name__ == "__main__":

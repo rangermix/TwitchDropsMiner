@@ -266,6 +266,8 @@ lang/                # Translation JSON files (20 languages)
 - Socket.IO server for real-time bi-directional communication
 - Keep the short grace period for queued console lines before Uvicorn closes dashboard
   connections on both miner and signal exits. Cancellation must still close connections.
+- End the web server with `DashboardServer.request_exit()`. The main loop wakes once per
+  second, so setting `should_exit` alone is noticed late.
 - The dashboard replaces its channel list on Socket.IO reconnect and batch updates.
   Idle cleanup with no wanted games cancels retired channels' delayed online checks
   before clearing the list. REST and reconnect snapshots derive the watching flag
