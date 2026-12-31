@@ -50,6 +50,15 @@ class CampaignProgressManager:
                 )
             )
 
+    def finish_drop(self, drop: TimedDrop) -> bool:
+        """Clear a finished drop, returning whether the watch can restart without hiding another."""
+        current = self._current_drop
+        if current is not None:
+            if current.campaign.id != drop.campaign.id or current.id != drop.id:
+                return False
+            self.stop_timer()
+        return True
+
     def stop_timer(self):
         """Stop the progress timer and clear the current drop."""
         self._current_drop = None
