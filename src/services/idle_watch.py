@@ -1394,16 +1394,19 @@ class IdleWatchService:
         now = time.monotonic()
         for channel, result in zip(live, results, strict=True):
             enabled = False
+            if not isinstance(result, BaseException):
+                try:
+                    # a false True would hand the channel to drop mining; CHANNELS_FETCH still finds a real one
+                    enabled = channel._check_drops_enabled(result, game=channel.game)
+                except READ_ERRORS as exc:
+                    result = exc  # a malformed entry fails this channel only
             channel.drops_unverified = isinstance(result, BaseException)
             if isinstance(result, BaseException):
                 if not isinstance(result, READ_ERRORS) or isinstance(result, ExitRequest):
                     raise result
                 failed.append(type(result).__name__)
-            else:
-                # a false True would hand the channel to drop mining; CHANNELS_FETCH still finds a real one
-                enabled = channel._check_drops_enabled(result, game=channel.game)
-                if channel.broadcast_id is not None:
-                    self._store_side_drops(channel, channel.broadcast_id, result, now)
+            elif channel.broadcast_id is not None:
+                self._store_side_drops(channel, channel.broadcast_id, result, now)
             if channel._stream is not None:
                 channel._stream.drops_enabled = enabled
         if failed:

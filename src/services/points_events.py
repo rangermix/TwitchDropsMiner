@@ -129,17 +129,25 @@ class PointsEvents:
             return True
         return False
 
-    def clear(self) -> None:
-        """Unsubscribe every topic and drop the open predictions when the loop stops."""
+    def clear(self, *, results: bool = False) -> None:
+        """Unsubscribe the topics and drop the open predictions when the loop stops.
+
+        The result topic stays while a bet waits for its result (Twitch sends it once), unless results is set.
+        """
         if self._topics:
-            self._twitch.websocket.remove_topics(list(self._topics))
-            self._topics.clear()
+            kept = None
+            if not results and (user_id := self._twitch.logged_in_user_id()) is not None and self.predictions.open_bets:
+                kept = WebsocketTopic.as_str("User", "Predictions", user_id)
+            gone = [name for name in self._topics if name != kept]
+            self._twitch.websocket.remove_topics(gone)
+            for name in gone:
+                del self._topics[name]
         self._limited = False
         self.predictions.clear()
 
     def reset(self) -> None:
         """Forget the ids acted on with the account."""
-        self.clear()
+        self.clear(results=True)
         self.predictions.reset()
         self._raids.clear()
         self._moments.clear()
