@@ -50,6 +50,8 @@ STREAK_REASON = "WATCH_STREAK"
 CLAIM_REASON = "CLAIM"
 # tick retries of a failed bonus claim per watched channel; after them claim-available retries it
 CLAIM_RETRIES = 2
+# a claim runs inside the tick and the client retries server errors without end
+CLAIM_TIMEOUT = 15
 STREAK_SHARE_CHECK_SECONDS = 300
 STREAK_SHARE_ATTEMPTS = 2
 STREAK_SHARE_TIMEOUT = 30
@@ -515,7 +517,10 @@ class IdleWatchService:
         op.dispatch_allowed = self.dispatch_guard(lambda: self.may_act(channel, "claim_channel_points"))
         self._claiming.add(claim_id)
         try:
-            response = await self.gql(op)
+            response = await asyncio.wait_for(self.gql(op), CLAIM_TIMEOUT)
+        except TimeoutError:
+            logger.warning("Twitch request ClaimCommunityPoints timed out")
+            response = None
         except RequestInvalid:
             return
         finally:
@@ -1008,7 +1013,13 @@ class IdleWatchService:
                     # the stream's default drops flag is True: every later stream check asks AvailableDrops
                     channel = Channel(twitch, id=channel_id, login=login, verify_drops=True)
                     if user.get("stream"):
-                        channel.external_update(user, [])
+                        try:
+                            channel.external_update(user, [])
+                        except READ_ERRORS as exc:
+                            # one malformed answer must not stop the other channels
+                            logger.warning("Idle channel %s skipped: unreadable stream (%s)", login, type(exc).__name__)
+                            self._skipped.add(login)
+                            continue
                     new.append(channel)
                 resolved[login] = channel
         room = max(MAX_CHANNELS - len(twitch.channels), 0)

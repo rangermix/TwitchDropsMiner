@@ -246,6 +246,7 @@ class Predictions:
         # kept before sending: whatever the reply says, a prediction-result that comes is logged
         placed = (channel.name, title)
         remember(self._placed, event_id, placed)
+        before = self._service.balances[channel.id]
         # sent once: it spends points
         response, code = await self._send(op, lambda: (
             # handled anew while it waited: the event ended, or the account bet on it itself
@@ -264,10 +265,12 @@ class Predictions:
             # reply) or GQLServerError (a top-level server-side error such as "service timeout", or one
             # without a readable message). Only a plain GQLException names Twitch's refusal (see
             # GQLClient._refusal).
+            self._spent(channel, before, amount)
             logger.warning("Bet of %d points on %s may have been placed (%s)", amount, channel.name, code)
             self._twitch.gui.points.log("bet_unknown", points=amount, channel=channel.name, title=title)
             return
         if code is None:
+            self._spent(channel, before, amount)
             outcome = event["outcomes"][index].get("title")
             outcome = outcome if isinstance(outcome, str) else outcome_id
             logger.info("Bet %d points on %s", amount, channel.name)
@@ -275,6 +278,13 @@ class Predictions:
             return
         logger.warning("Bet on %s was not accepted (%s)", channel.name, code)
         self._twitch.gui.points.log("bet_failed", channel=channel.name, code=code)
+
+    def _spent(self, channel: Channel, before: int, amount: int) -> None:
+        """Count a bet's points as spent, so the next bet does not stake them again before Twitch sends a balance."""
+        balances = self._service.balances
+        # a balance that came meanwhile may hold the bet already; none is left after an account change
+        if channel.id in balances:
+            balances[channel.id] = min(balances[channel.id], before - amount)
 
     @task_wrapper
     async def process_result(self, user_id: int, message: JsonType) -> None:
