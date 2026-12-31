@@ -102,6 +102,14 @@ class CampaignProgressManager:
         during discovery, until the next progress update.
         """
         drop = self.get_current_drop()
-        if drop is None or channel is None or not self._current_drop.can_earn(channel):  # type: ignore[union-attr]
+        current = self._current_drop
+        if (
+            drop is None or current is None or channel is None or not current.can_earn(channel)
+            or not current.campaign.can_progress_on(channel)
+        ):
             return None
-        return {**drop, "channel": channel.name}
+        return {
+            **drop, "channel": channel.name,
+            "current_minutes": min(drop["current_minutes"], drop["required_minutes"]),
+            "remaining_seconds": max(drop["remaining_seconds"], 0),
+        }

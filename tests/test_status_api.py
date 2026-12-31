@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from src.utils import AwaitableValue
 from src.web import app as web_app
 from src.web.managers.campaigns import CampaignProgressManager
+from tests.test_reward_campaigns import GTA, _build, _channel, _regular, _twitch
 
 
 CHANNEL = SimpleNamespace(name="ExampleStreamer")
@@ -17,7 +18,8 @@ OTHER = SimpleNamespace(name="OtherStreamer")
 def make_drop():
     drop = SimpleNamespace(
         id="drop-1", name="Drop 1", current_minutes=120, required_minutes=240, progress=0.5, claimed=False,
-        campaign=SimpleNamespace(id="campaign-1", name="Winter Drops", game=SimpleNamespace(name="Example Game")),
+        campaign=SimpleNamespace(id="campaign-1", name="Winter Drops", game=SimpleNamespace(name="Example Game"),
+                                 can_progress_on=lambda channel: True),
     )
     drop.can_earn = lambda channel: channel is CHANNEL and not drop.claimed
     return drop
@@ -97,3 +99,37 @@ def test_status_does_not_report_a_claimed_drop_that_is_still_shown(status):
     status.watching.set(CHANNEL)
     drop.claimed = True
     assert status.read()["current_drop"] is None
+
+
+def _progress(twitch):
+    progress = CampaignProgressManager(MagicMock(emit=AsyncMock()))
+    twitch.gui.display_drop = lambda drop, countdown=True, subone=False: progress.update(
+        drop, drop.remaining_minutes * 60 - 60 * subone)
+    return progress
+
+
+@pytest.mark.asyncio
+async def test_drop_is_not_reported_on_a_channel_without_drops():
+    twitch = _twitch()
+    regular, reward = _regular(twitch, GTA), _build(twitch=twitch)
+    progress = _progress(twitch)
+    regular.first_drop.display()
+    flagless = _channel(twitch, channel_id=2)
+    assert reward.can_progress_on(flagless) and not regular.can_progress_on(flagless)
+    result = progress.get_mined_drop(flagless)
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_estimated_minutes_stay_inside_the_documented_range():
+    twitch = _twitch()
+    twitch._drops = {}
+    regular = _regular(twitch, GTA)
+    progress = _progress(twitch)
+    channel = _channel(twitch, drops_enabled=True)
+    drop = regular.first_drop
+    drop.update_minutes(29)
+    for _ in range(4):
+        regular.bump_minutes(channel)
+    result = progress.get_mined_drop(channel)
+    assert result["remaining_seconds"] >= 0 and result["current_minutes"] <= result["required_minutes"]
