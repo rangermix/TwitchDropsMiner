@@ -362,7 +362,7 @@ def test_excluded_games_save_alone_and_report_a_failure():
 const assert = require('node:assert/strict');
 const input = {value: ' Alpha \r\n\nBeta: Part 2'};
 const document = {getElementById: id => id === 'excluded-games' ? input : null};
-const state = {translations: {gui: {auth: {request_failed: '<b>failed</b>'}}}};
+const state = {settings: {games_to_watch: []}, translations: {gui: {auth: {request_failed: '<b>failed</b>'}}}};
 const errors = [];
 console.error = () => {};
 function reportSettingsError(target, message) { errors.push(message); }
@@ -400,3 +400,29 @@ def test_settings_update_shows_excluded_games_and_autosave_never_sends_them():
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """,
     )
+
+
+def test_unrelated_settings_event_keeps_unsaved_text():
+    run_javascript(["updateSettingsUI", "toggleMiningHoursRange"], PRIORITY_SETUP + r"""
+const box = document.getElementById('excluded-games');
+updateSettingsUI({games_to_watch: [], excluded_games: ['Alpha']}, true);
+box.value = 'Alpha\nBeta: Part'; document.activeElement = box; // user is typing
+updateSettingsUI({games_to_watch: [], excluded_games: ['Alpha'], dark_mode: true}, true); // another tab
+assert.equal(box.value, 'Alpha\nBeta: Part');
+""")
+
+
+def test_saving_before_settings_load_does_not_clear_the_mining_list():
+    run_javascript(["parseDropNameBlacklist", "saveExcludedGames", "applyGameWatchEdit", "queueSettingsWrite"], r"""
+const assert = require('node:assert/strict');
+const document = {getElementById: () => ({value: 'Alpha'})};
+const state = {settings: {}, translations: {}};
+const gameWatchWrites = {confirmed: null, draft: [], pending: [], tail: Promise.resolve(), revision: 0};
+function renderGamesToWatch() {} function renderChannels() {} function renderInventory() {}
+function reportSettingsError() {}
+let body;
+global.fetch = async (url, options) => { body = JSON.parse(options.body);
+    return {ok: true, json: async () => ({success: true, settings: {games_to_watch: body.games_to_watch}})}; };
+saveExcludedGames().then(() => { assert.notDeepEqual(body?.games_to_watch, []); })
+    .catch(error => { console.error(error); process.exitCode = 1; });
+""")

@@ -1648,7 +1648,8 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
     }
     const excludedGames = document.getElementById('excluded-games');
     // A late reply to another save may carry an older list.
-    if (excludedGames && authoritative && Array.isArray(settings.excluded_games)) {
+    if (excludedGames && authoritative && document.activeElement !== excludedGames
+        && Array.isArray(settings.excluded_games)) {
         excludedGames.value = settings.excluded_games.join('\n');
     }
 
@@ -2821,6 +2822,7 @@ async function saveSettings() {
 // Saves alone, so an autosave before settings load cannot clear the list.
 async function saveExcludedGames() {
     try {
+        if (!Array.isArray(state.settings.games_to_watch)) throw new Error('settings_not_loaded');
         await queueSettingsWrite({ excluded_games: parseDropNameBlacklist(document.getElementById('excluded-games').value) });
     } catch (error) {
         console.error('Failed to save excluded games:', error);
