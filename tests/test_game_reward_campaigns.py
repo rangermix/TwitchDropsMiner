@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import src.models.channel as channel_module
 from src.config.settings import default_settings
 from src.exceptions import ExitRequest, GQLException
 from src.models import RewardCampaign
@@ -421,3 +422,45 @@ def test_a_goal_that_no_longer_fits_is_not_mined():
     data = {**_game_data(ANY, goal=15), "endsAt": _iso(timedelta(minutes=10))}
     campaign = RewardCampaign.from_reward_campaign(_twitch(), data, {}, "uid")
     assert list(campaign.timed_drops) == [GROUP_ID] and not campaign.mineable_drop_ids
+
+
+@pytest.mark.asyncio
+async def test_slow_drops_check_keeps_the_named_streamer_online(monkeypatch):
+    monkeypatch.setattr(channel_module, "STREAM_CHECK_TIMEOUT", 0.4)
+    twitch = _twitch()
+    twitch.on_channel_update = lambda *_: None
+    campaign = _named(twitch)
+    named, = campaign.allowed_channels
+
+    async def request(op):
+        if "channelID" in op["variables"]:
+            await asyncio.sleep(3600)  # GQLClient repeats "service timeout" without a cap
+        return _live(7)
+
+    twitch.gql_request = request
+    await named.refresh_stream()
+    assert named.online and campaign.can_earn(named)
+
+
+@pytest.mark.asyncio
+async def test_reload_after_the_named_reward_keeps_the_streamer_for_the_any_streamer_reward(tmp_path, monkeypatch):
+    streamer = _live(7)
+    client, directories, _ops = _miner(
+        tmp_path, monkeypatch, streamer=streamer, found=(7,), campaigns=lambda c: [_game_campaign(c, ANY)])
+    broadcast = int(streamer["data"]["user"]["stream"]["id"])
+    lookup = client.get_live_streams
+
+    async def same_broadcast(game, **kwargs):
+        channels = await lookup(game, **kwargs)
+        channels[0]._stream.broadcast_id = broadcast
+        return channels
+
+    client.get_live_streams = same_broadcast
+    # The channel object of the finished named campaign is still the watched one.
+    named, = _named(client).allowed_channels
+    named.external_update(streamer["data"]["user"], [])
+    client.watching_channel.set(named)
+    await _select(client)
+    watched = client.watching_channel.get_with_default(None)
+    assert client.channels[7].drops_enabled and client.can_watch(client.channels[7])
+    assert watched is not None

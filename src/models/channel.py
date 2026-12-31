@@ -462,7 +462,10 @@ class Channel:
         stream = copy(channel._stream)
         if stream is not None:
             stream.channel = self
-            if stream == self._stream and not channel._verify_drops:
+            if stream == self._stream and (
+                not channel._verify_drops
+                or channel.acl_based and self.drops_enabled and stream.game == self.game
+            ):
                 # Preserve drop eligibility of the discovered copy for this broadcast.
                 stream.drops_enabled = self.drops_enabled
         self._set_stream(stream)
@@ -492,7 +495,11 @@ class Channel:
         stream = Stream.from_get_stream(self, channel_data)
         if self._verify_drops:
             try:
-                stream.drops_enabled = await self.fetch_drops_enabled(stream.game)
+                # GQL repeats some errors without a cap: leave time to keep the stream.
+                stream.drops_enabled = await asyncio.wait_for(
+                    self.fetch_drops_enabled(stream.game),
+                    timeout=STREAM_CHECK_TIMEOUT / 2 if self.acl_based else None,
+                )
             except ExitRequest:
                 raise
             except (MinerException, aiohttp.ClientError, TimeoutError, KeyError, TypeError):
