@@ -301,7 +301,7 @@ Clearing cache is useful for recovery; it cannot correct inaccurate campaign det
 returned by Twitch. If progress or eligibility still looks wrong, follow
 [Troubleshooting](troubleshooting.md).
 
-[All guides](README.md) · [Telegram notifications](notifications.md)
+[All guides](README.md) · [Telegram and Discord notifications](notifications.md)
 
 ## Mining hours
 

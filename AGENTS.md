@@ -145,7 +145,6 @@ lang/                # Translation JSON files (20 languages)
 
 **src/__main__.py** - Entry point:
 
-- Parses command-line arguments
 - Initializes Settings, Twitch client, and WebGUIManager
 - Starts the FastAPI web server (uvicorn on port 8080)
 - Runs the main asyncio event loop
@@ -430,7 +429,6 @@ lang/                # Translation JSON files (20 languages)
   the persistence and maintenance-timer regressions.
 - Language selection
 - Proxy support (including verification)
-- Logging and dump flags from command-line arguments
 - Persistence to JSON file (`settings.json`) in DATA_DIR. Read UTF-8 with or without a BOM.
   Flush and fsync the temporary file before replacement. Missing files use defaults;
   unreadable settings must not be overwritten, moved, or silently reset. Preserve
@@ -1191,12 +1189,6 @@ source env/bin/activate
 # Run locally for development only (activate venv first!)
 source env/bin/activate && python main.py
 
-# With verbose logging (stackable: -vv, -vvv)
-source env/bin/activate && python main.py -v
-
-# Create data dump for debugging
-source env/bin/activate && python main.py --dump
-
 # Access the web interface at http://localhost:8080
 ```
 
@@ -1344,9 +1336,8 @@ protocol rejection; preserve rejection and target-cleanup assertions.
 
 ### Manual Testing
 
-1. Run with `-vvv` for maximum verbosity (levels: -v, -vv, -vvv, -vvvv)
-2. Check log files in `./logs/` directory
-3. Monitor web GUI console output and browser developer tools
+1. Check log files in `./logs/` directory
+2. Monitor web GUI console output and browser developer tools
 
 ## Web GUI Architecture
 
