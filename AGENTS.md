@@ -848,6 +848,9 @@ progress to an ignored drop while the miner intentionally targets another reward
   as the default. On macOS, users must quit the helper-owned browser instance to flush
   its profile. Keep the release-ready README, installation examples, login guide, and
   generated release-note instructions consistent with these behaviors.
+- Desktop helper cleanup waits for browser children to release temporary profile
+  files. Keep retries bounded and cancellation-safe. Report `HELPER_PROFILE_CLEANUP`
+  if the profile remains, without exposing its path. See `tests/test_login_helper.py`.
 - The helper's optional `--ca-file PATH` adds CA certificates for its TDM connection
   only, through `HelperHTTP.trust()`: system trust via truststore plus the file's
   certificates. Verification and hostname checks stay on. It is mutually exclusive
