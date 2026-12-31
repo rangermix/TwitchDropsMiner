@@ -271,6 +271,22 @@ class TestTelegramMessageEscaping(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Mask &lt;Special&gt; &amp; Badge", sent["text"])
         self.assertNotIn("<Sharpen>", sent["text"])
 
+    async def test_missing_titles_and_reward_names_in_claim_and_progress_alerts(self):
+        self.drop.name = ""
+        unnamed = MagicMock()
+        unnamed.name = ""
+        mixed = [unnamed, *self.drop.benefits, unnamed]
+        for send in (self.notifier.notify_drop_claimed, self.notifier.notify_drop_progress):
+            for benefits, expected in (
+                (mixed, "Mask &lt;Special&gt; &amp; Badge"),
+                ([unnamed, unnamed], "Unknown"),
+            ):
+                self.drop.benefits = benefits
+                sent = await self._capture_message()
+                self.assertTrue(await send(self.drop))
+                self.assertIn("<b>Drop:</b> Unknown", sent["text"].splitlines())
+                self.assertIn(f"<b>Reward:</b> {expected}", sent["text"].splitlines())
+
     async def test_escape_keeps_intentional_bold_markup(self):
         sent = await self._capture_message()
         await self.notifier.notify_drop_claimed(self.drop)

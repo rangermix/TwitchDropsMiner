@@ -40,6 +40,7 @@ with Python, third-party hosting, and services operated for other users are not 
 - Sign in inside the dashboard; TDM saves and renews your session automatically.
 - Review [claims recorded by TDM](docs/usage.md#drop-history), export them to CSV, and set up
   [Telegram or Discord alerts](docs/notifications.md) for claims, new versions and optional mining reminders.
+  History keeps claims even when Twitch omits a reward name.
   Discord claim alerts include reward artwork when available. Refreshing inventory
   does not repeat alerts for regular drops already claimed in the same session.
 - Manage everything from a web dashboard with optional password protection.
