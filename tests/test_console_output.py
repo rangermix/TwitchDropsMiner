@@ -4,7 +4,9 @@ import asyncio
 from unittest.mock import AsyncMock, patch
 
 import pytest
+import uvicorn
 
+from src.web import app
 from src.web.managers.console import ConsoleOutputManager
 
 
@@ -61,3 +63,54 @@ async def test_unkeyed_duplicates_keep_existing_behavior():
 
     assert len(output.get_history()) == 2
     assert broadcaster.emit.await_count == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("by_signal", [False, True])
+async def test_exit_keeps_dashboard_open_for_final_console_lines(monkeypatch, by_signal):
+    delivered = []
+    closed = False
+
+    async def close_connections(self, sockets=None):
+        nonlocal closed
+        closed = True
+
+    async def emit(event, data):
+        # Socket.IO has to schedule its writers before Uvicorn closes connections.
+        await asyncio.sleep(0)
+        if not closed:
+            delivered.append(data["message"])
+
+    monkeypatch.setattr(uvicorn.Server, "shutdown", close_connections)
+    server = app.DashboardServer(uvicorn.Config(app.socket_app))
+    monkeypatch.setattr(app, "_server_instance", server)
+    output = ConsoleOutputManager(AsyncMock(emit=emit))
+    if by_signal:
+        # Uvicorn can see the signal before the miner has queued its last lines.
+        server.should_exit = True
+        shutdown = asyncio.create_task(server.shutdown())
+        await asyncio.sleep(0)
+    output.print("Fatal error")
+    output.print("Exiting")
+    if not by_signal:
+        await app.shutdown_server()
+        assert server.should_exit
+        shutdown = asyncio.create_task(server.shutdown())
+    await asyncio.wait_for(shutdown, timeout=1)
+
+    assert delivered == output.get_history()
+    assert closed
+
+
+@pytest.mark.asyncio
+async def test_cancelling_dashboard_grace_still_closes_connections(monkeypatch):
+    close = AsyncMock()
+    monkeypatch.setattr(uvicorn.Server, "shutdown", close)
+    server = app.DashboardServer(uvicorn.Config(app.socket_app))
+    shutdown = asyncio.create_task(server.shutdown())
+    await asyncio.sleep(0)
+    shutdown.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await shutdown
+    assert server.force_exit
+    close.assert_awaited_once()

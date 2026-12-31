@@ -61,14 +61,21 @@ class WebsocketStatusManager:
         if topics is not None:
             self._websockets[idx]["topics"] = topics
 
-        # Broadcast the update
+        self._emit(idx, self._websockets[idx]["status"], self._websockets[idx]["topics"])
+
+    def remove(self, idx: int, status: str) -> None:
+        """Publish the final zero-topic status with the remaining pool totals."""
+        if self._websockets.pop(idx, None) is not None:
+            self._emit(idx, status, 0)
+
+    def _emit(self, idx: int, status: str, topics: int) -> None:
         asyncio.create_task(
             self._broadcaster.emit(
                 "websocket_status",
                 {
                     "idx": idx,
-                    "status": self._websockets[idx]["status"],
-                    "topics": self._websockets[idx]["topics"],
+                    "status": status,
+                    "topics": topics,
                     "total_websockets": len(self._websockets),
                     "total_topics": sum(ws["topics"] for ws in self._websockets.values()),
                 },
