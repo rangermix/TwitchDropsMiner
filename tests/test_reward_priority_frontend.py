@@ -350,7 +350,11 @@ async function fetch(url,options){bodies.push(JSON.parse(options.body));return {
 (async()=>{
 await saveSettings();
 assert.equal(bodies.length,0);  // a save before settings load would store defaults
-updateSettingsUI({games_to_watch:[],mining_benefits:{BADGE:true,EMOTE:true}},true);
+updateSettingsUI({games_to_watch:[]},true);
+await saveSettings();
+assert.equal(bodies.length,1);
+assert.equal('mining_benefits' in bodies[0],false);
+updateSettingsUI({mining_benefits:{BADGE:true,EMOTE:true}},true);
 state.settings.mining_benefits={BADGE:false,EMOTE:true};
 updateSettingsUI({mining_benefits:{BADGE:true,EMOTE:true}},false,['reward_priority']);
 assert.deepEqual(state.settings.mining_benefits,{BADGE:false,EMOTE:true});
