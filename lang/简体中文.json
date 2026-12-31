@@ -157,6 +157,7 @@
             "starts": "开始时间: {time}",
             "ends": "结束时间: {time}",
             "no_campaigns": "尚未加载任何活动...",
+            "no_matching_campaigns": "没有符合当前筛选条件的活动。",
             "claimed_drops": "已领取",
             "ignored_drops": "已忽略 {count} 个",
             "skipped_drops": "已跳过 {count} 个",

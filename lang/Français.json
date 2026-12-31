@@ -157,6 +157,7 @@
             "starts": "Début : {time}",
             "ends": "Fin : {time}",
             "no_campaigns": "Aucune campagne chargée pour le moment...",
+            "no_matching_campaigns": "Aucune campagne ne correspond aux filtres actuels.",
             "claimed_drops": "récupéré",
             "ignored_drops": "{count} ignorés",
             "skipped_drops": "{count} passés",

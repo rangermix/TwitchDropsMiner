@@ -54,7 +54,7 @@ attempts. An old browser failure is not evidence that renewal failed.
 
 ## Docker and timezone
 
-Use the `rangermix/twitch-drops-miner:2.9.1` image or build a [Docker image from source](installation.md#build-a-source-checkout).
+Use the `rangermix/twitch-drops-miner:2.9.2` image or build a [Docker image from source](installation.md#build-a-source-checkout).
 Both include Firefox, Chromium, Xvfb, a window manager and noVNC. A home server or
 NAS can run either image without a display.
 Only the dashboard port is published. VNC and login-browser control remain on container
@@ -75,17 +75,17 @@ not guarantee successful sign-in.
 
 Download the helper matching your **miner version** from the sign-in screen or its
 [GitHub release](https://github.com/rangermix/TwitchDropsMiner/releases). The
-[v2.9.1 release](https://github.com/rangermix/TwitchDropsMiner/releases/tag/v2.9.1)
+[v2.9.2 release](https://github.com/rangermix/TwitchDropsMiner/releases/tag/v2.9.2)
 includes the archives below.
 Choose the platform of the computer where you will run the helper, which may differ
 from your miner server:
 
-| Computer | v2.9.1 archive |
+| Computer | v2.9.2 archive |
 | --- | --- |
-| Windows x64 | `tdm-login-helper-2.9.1-windows-x64.tar.gz` |
-| Linux x64 | `tdm-login-helper-2.9.1-linux-x64.tar.gz` |
-| macOS Apple silicon (arm64) | `tdm-login-helper-2.9.1-macos-arm64.tar.gz` |
-| macOS Intel (x64) | `tdm-login-helper-2.9.1-macos-x64.tar.gz` |
+| Windows x64 | `tdm-login-helper-2.9.2-windows-x64.tar.gz` |
+| Linux x64 | `tdm-login-helper-2.9.2-linux-x64.tar.gz` |
+| macOS Apple silicon (arm64) | `tdm-login-helper-2.9.2-macos-arm64.tar.gz` |
+| macOS Intel (x64) | `tdm-login-helper-2.9.2-macos-x64.tar.gz` |
 
 Extract the archive to a folder before running it. Install a native Chrome, Chromium,
 or Firefox 143+ browser on that computer; the helper does not include a browser.
@@ -104,8 +104,10 @@ or Firefox 143+ browser on that computer; the helper does not include a browser.
    windows of that browser instance normally after Twitch confirms the login; on
    macOS, quit that instance. Keep the helper running while it reopens its temporary
    profile, verifies the session, and sends it directly to the selected miner.
-4. Wait for the helper's success message and the normal dashboard. The helper and
-   desktop computer are no longer needed for automatic renewal.
+4. Wait for the helper's success message and the normal dashboard. On Windows,
+   browser processes can briefly lock the temporary profile after the windows close.
+   Keep the helper running while it retries cleanup. The helper and desktop computer
+   are no longer needed for automatic renewal.
 
 Only enable helper access when you are ready to connect from a trusted home network.
 The first helper that reaches the miner during that window is admitted; later

@@ -157,6 +157,7 @@
             "starts": "Mulai : {time}",
             "ends": "Akhir : {time}",
             "no_campaigns": "Belum ada kampanye yang dimuat...",
+            "no_matching_campaigns": "Tidak ada kampanye yang cocok dengan filter saat ini.",
             "claimed_drops": "diklaim",
             "ignored_drops": "{count} diabaikan",
             "skipped_drops": "{count} dilewati",

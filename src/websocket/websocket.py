@@ -57,7 +57,7 @@ class Websocket:
 
         self._pool: WebsocketPool = pool
         self._twitch: Twitch = pool._twitch
-        self._ws_gui: WebsocketStatus = self._twitch.gui.websockets
+        self._ws_gui: WebsocketStatus | None = self._twitch.gui.websockets
         self._state_lock = asyncio.Lock()
         # websocket index
         self._idx: int = index
@@ -97,9 +97,16 @@ class Websocket:
             status: New status message, or None to keep current
             refresh_topics: If True, update the topic count in the GUI
         """
-        self._twitch.gui.websockets.update(
-            self._idx, status=status, topics=(len(self.topics) if refresh_topics else None)
-        )
+        if self._ws_gui is not None:
+            self._ws_gui.update(
+                self._idx, status=status, topics=(len(self.topics) if refresh_topics else None)
+            )
+
+    def retire(self) -> None:
+        """Release the status slot before another socket can be assigned this index."""
+        if self._ws_gui is not None:
+            self._ws_gui.remove(self._idx, _.t["gui"]["websocket"]["disconnected"])
+            self._ws_gui = None
 
     def request_reconnect(self):
         """Request a websocket reconnection."""
@@ -125,6 +132,8 @@ class Websocket:
         Args:
             remove: If True, clear topics and remove from GUI
         """
+        if remove:
+            self.retire()
         async with self._state_lock:
             self._closed.set()
             ws = self._ws.get_with_default(None)
@@ -142,8 +151,6 @@ class Websocket:
             if remove:
                 self.topics.clear()
                 self._topics_changed.set()
-                # TODO: WebsocketStatusManager doesn't have a remove() method yet
-                # self._twitch.gui.websockets.remove(self._idx)
 
     def stop_nowait(self, *, remove: bool = False):
         """
@@ -152,6 +159,8 @@ class Websocket:
         Args:
             remove: If True, clear topics and remove from GUI
         """
+        if remove:
+            self.retire()
         asyncio.create_task(self.stop(remove=remove))
 
     async def _backoff_connect(self, ws_url: str, **kwargs):
@@ -265,7 +274,6 @@ class Websocket:
             # nothing to do
             return
         self._topics_changed.clear()
-        self.set_status(refresh_topics=True)
         auth_state = await self._twitch.get_auth()
         current: set[WebsocketTopic] = set(self.topics.values())
         # handle removed topics
@@ -400,6 +408,7 @@ class Websocket:
             changed = True
         if changed:
             self._topics_changed.set()
+            self.set_status(refresh_topics=True)
 
     def remove_topics(self, topics_set: set[str]):
         """
@@ -416,6 +425,7 @@ class Websocket:
         for topic in existing:
             del self.topics[topic]
         self._topics_changed.set()
+        self.set_status(refresh_topics=True)
 
     async def send(self, message: JsonType):
         """

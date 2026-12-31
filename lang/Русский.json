@@ -157,6 +157,7 @@
             "starts": "Начало: {time}",
             "ends": "Окончание: {time}",
             "no_campaigns": "Кампании ещё не загружены...",
+            "no_matching_campaigns": "Нет кампаний, соответствующих текущим фильтрам.",
             "claimed_drops": "получено",
             "ignored_drops": "{count} игнорируется",
             "skipped_drops": "{count} пропущено",

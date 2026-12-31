@@ -157,6 +157,7 @@
             "starts": "Începe : {time}",
             "ends": "Se termină : {time}",
             "no_campaigns": "Nicio campanie încărcată încă...",
+            "no_matching_campaigns": "Nicio campanie nu corespunde filtrelor curente.",
             "claimed_drops": "revendicat",
             "ignored_drops": "{count} ignorate",
             "skipped_drops": "{count} omise",

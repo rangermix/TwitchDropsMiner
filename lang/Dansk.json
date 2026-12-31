@@ -157,6 +157,7 @@
             "starts": "Starter: {time}",
             "ends": "Slutter: {time}",
             "no_campaigns": "Ingen kampagner indlæst endnu...",
+            "no_matching_campaigns": "Ingen kampagner matcher de aktuelle filtre.",
             "claimed_drops": "hentet",
             "ignored_drops": "{count} ignoreret",
             "skipped_drops": "{count} sprunget over",

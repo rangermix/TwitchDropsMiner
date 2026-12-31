@@ -157,6 +157,7 @@
             "starts": "Beginnt: {time}",
             "ends": "Endet: {time}",
             "no_campaigns": "Noch keine Kampagnen geladen...",
+            "no_matching_campaigns": "Keine Kampagnen entsprechen den aktuellen Filtern.",
             "claimed_drops": "abgeholt",
             "ignored_drops": "{count} ignoriert",
             "skipped_drops": "{count} übersprungen",

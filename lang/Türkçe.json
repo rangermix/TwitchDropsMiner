@@ -157,6 +157,7 @@
             "starts": "Başladı: {time}",
             "ends": "Bitiş: {time}",
             "no_campaigns": "Henüz yüklenen kampanya yok...",
+            "no_matching_campaigns": "Geçerli filtrelerle eşleşen kampanya yok.",
             "claimed_drops": "talep edildi",
             "ignored_drops": "{count} yoksayıldı",
             "skipped_drops": "{count} atlandı",
