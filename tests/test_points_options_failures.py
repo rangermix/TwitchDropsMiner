@@ -1,4 +1,4 @@
-"""Regression tests for faults in the points options code (feat/points-followup)."""
+"""Regression tests for faults in the points options code."""
 
 from unittest.mock import AsyncMock
 

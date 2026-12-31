@@ -1,4 +1,4 @@
-"""The balance filter of a second bet (feat/points-followup; fixed by the feat/idle-watching stake fix)."""
+"""The balance filter of a second bet."""
 
 import pytest
 
