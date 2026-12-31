@@ -37,6 +37,8 @@ class WebsocketPool:
         self._twitch: Twitch = twitch
         self._running = asyncio.Event()
         self.websockets: list[Websocket] = []
+        # Removed sockets keep their callbacks until shutdown has drained them.
+        self._retiring: dict[Websocket, asyncio.Task[None]] = {}
 
     @property
     def running(self) -> bool:
@@ -60,7 +62,25 @@ class WebsocketPool:
             clear_topics: If True, clear all topics and remove websockets from GUI
         """
         self._running.clear()
-        await asyncio.gather(*(ws.stop(remove=clear_topics) for ws in self.websockets))
+        if clear_topics:
+            while self.websockets:
+                self._retire(self.websockets.pop())
+        # A cancelled or failed close still owns callbacks. Retry it on the next stop
+        # and join any removals already in progress instead of closing a transport twice.
+        for ws, task in self._retiring.items():
+            if task.done():
+                if not task.cancelled():
+                    logger.warning("Retrying websocket shutdown after %s", type(task.exception()).__name__)
+                self._retire(ws)
+        await asyncio.gather(*(ws.stop() for ws in self.websockets), *self._retiring.values())
+
+    def _retire(self, ws: Websocket) -> None:
+        ws.retire()
+        self._retiring[ws] = asyncio.create_task(self._drain(ws))
+
+    async def _drain(self, ws: Websocket) -> None:
+        await ws.stop(remove=True)
+        del self._retiring[ws]
 
     def add_topics(self, topics: abc.Iterable[WebsocketTopic]):
         """
@@ -126,7 +146,7 @@ class WebsocketPool:
             if count <= (len(self.websockets) - 1) * WS_TOPICS_LIMIT:
                 ws = self.websockets.pop()
                 recycled_topics.extend(ws.topics.values())
-                ws.stop_nowait(remove=True)
+                self._retire(ws)
             else:
                 break
         if recycled_topics:
