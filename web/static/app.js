@@ -823,9 +823,8 @@ function campaignMatchesFilters(campaign, filters) {
 
 
 function onInventoryFilterChange() {
-    // Save filter state to settings and re-render inventory
+    // Saving also re-renders the inventory
     saveSettings();
-    renderInventory();
 }
 
 function clearInventoryFilters() {
@@ -847,9 +846,7 @@ function clearInventoryFilters() {
     selectedInventoryGames = [];
     updateGameTagsDisplay();
 
-    // Save and re-render
     saveSettings();
-    renderInventory();
 }
 
 
@@ -934,7 +931,6 @@ function toggleGameSelection(gameName) {
     updateGameTagsDisplay();
     renderGameDropdown(document.getElementById('inventory-game-search').value);
     saveSettings();
-    renderInventory();
 }
 
 function removeGameTag(gameName) {
@@ -944,7 +940,6 @@ function removeGameTag(gameName) {
         updateGameTagsDisplay();
         renderGameDropdown(document.getElementById('inventory-game-search').value);
         saveSettings();
-        renderInventory();
     }
 }
 
@@ -1104,17 +1099,17 @@ function queueSettingsWrite(settings, appendGame = null) {
     const edit = { before: [...gameWatchWrites.draft],
         after: [...(settings.games_to_watch || gameWatchWrites.draft)], append: appendGame };
     gameWatchWrites.pending.push(edit);
-    const refresh = () => {
+    const refresh = edited => {
         gameWatchWrites.draft = gameWatchWrites.pending.reduce(
             (games, pending) => applyGameWatchEdit(pending, games), gameWatchWrites.confirmed);
-        if (JSON.stringify(state.settings.games_to_watch) !== JSON.stringify(gameWatchWrites.draft)) {
-            state.settings.games_to_watch = [...gameWatchWrites.draft];
-        }
+        const changed = JSON.stringify(state.settings.games_to_watch) !== JSON.stringify(gameWatchWrites.draft);
+        if (!edited && !changed) return; // the edit itself is already shown
+        if (changed) state.settings.games_to_watch = [...gameWatchWrites.draft];
         renderGamesToWatch();
         renderChannels();
         renderInventory();
     };
-    refresh();
+    refresh(true);
     const operation = gameWatchWrites.tail.then(async () => {
         try {
             const games = applyGameWatchEdit(edit, gameWatchWrites.confirmed);
@@ -1823,8 +1818,6 @@ function selectLinkedGames() {
     if (newGames.length === 0) return;
 
     state.settings.games_to_watch = [...existing, ...newGames];
-    renderGamesToWatch();
-    renderChannels();
     saveSettings();
 }
 
@@ -2039,13 +2032,6 @@ function handleDragEnd(e) {
 
     state.settings.games_to_watch = newOrder;
 
-    // Re-render to update priority numbers
-    renderSelectedGames(newOrder);
-
-    // Re-render channels list to apply updated filter
-    renderChannels();
-
-    // Save settings
     saveSettings();
 }
 
@@ -2062,8 +2048,6 @@ function toggleGameWatch(gameName, checked) {
     }
 
     state.settings.games_to_watch = games;
-    renderGamesToWatch();
-    renderChannels();
     saveSettings();
 }
 
@@ -2080,8 +2064,6 @@ function changeGamePriority(gameName, newIndex) {
         games.splice(newIndex, 0, gameName);
 
         state.settings.games_to_watch = games;
-        renderGamesToWatch();
-        renderChannels();
         saveSettings();
     }
 }
@@ -2092,8 +2074,6 @@ function removeGameFromWatch(gameName) {
     if (index > -1) {
         games.splice(index, 1);
         state.settings.games_to_watch = games;
-        renderGamesToWatch();
-        renderChannels();
         saveSettings();
     }
 }
@@ -2109,8 +2089,6 @@ function selectAllGames() {
     });
     
     state.settings.games_to_watch = [...existing, ...newGames];
-    renderGamesToWatch();
-    renderChannels();
     saveSettings();
 }
 
@@ -2124,8 +2102,6 @@ function deselectAllGames() {
     
     showConfirmModal(msg, () => {
         state.settings.games_to_watch = [];
-        renderGamesToWatch();
-        renderChannels();
         saveSettings();
     });
 }
@@ -2185,8 +2161,6 @@ function addGameFromSearch() {
 
         // Clear search and update UI
         searchInput.value = '';
-        renderGamesToWatch();
-        renderChannels();
         saveSettings();
     };
 
