@@ -1,9 +1,10 @@
 Twitch Drops Miner has two licenses.
 
-- Part 1, MITNC-1.0, covers changes made from the commit that added this
-  text onward.
-- Part 2, the MIT License, covers all earlier code. That code stays
-  available under MIT, and its notice must stay in all copies.
+- Part 1, MITNC-1.0, covers changes merged into the main branch after this
+  text was merged there.
+- Part 2, the MIT License, covers all code that was in the main branch
+  before that. That code stays available under MIT, and its notice must
+  stay in all copies.
 
 ========================================================================
 Part 1: MITNC-1.0
