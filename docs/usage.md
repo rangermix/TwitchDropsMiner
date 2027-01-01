@@ -446,8 +446,8 @@ use goes to drop mining instead.
     no longer open, or when Twitch sent a prediction without a usable start time or
     length. Each such skip and each result (won, lost, refunded) goes to the channel
     points log; a bet that may not be placed at that moment (paused, option off,
-    channel offline or usable for drops) is not logged there. A bet without an answer from Twitch (a timeout, a lost connection, or a server
-    error such as "service timeout") is logged as possibly placed. The result of every
+    channel offline or usable for drops) is not logged there. A bet without an answer from Twitch (a timeout, a lost connection, a server
+    error such as "service timeout", or a reply without a result) is logged as possibly placed. The result of every
     bet TDM sent is logged when Twitch sends one. No strategy is known to beat the other
     viewers.
 - `join_chat` (off by default) joins the chat of the idle-watched channel over Twitch's

@@ -260,11 +260,14 @@ class Predictions:
             return
         if response is not None:
             code = error_code(response, "makePrediction")
-        elif code != GQLException.__name__:
+            unknown = code is not None and code.lower() == "unknown"
+        else:
+            unknown = code != GQLException.__name__
+        if unknown:
             # The bet may have been placed: no answer (a timeout, a lost connection, an unconfirmed HTTP
-            # reply) or GQLServerError (a top-level server-side error such as "service timeout", or one
-            # without a readable message). Only a plain GQLException names Twitch's refusal (see
-            # GQLClient._refusal).
+            # reply), GQLServerError (an unreadable reply, a top-level server-side error such as "service
+            # timeout", or one without a readable message) or a reply without a result or a named error.
+            # Only a named error or a plain GQLException is Twitch's refusal (see GQLClient._refusal).
             self._spent(channel, before, amount)
             logger.warning("Bet of %d points on %s may have been placed (%s)", amount, channel.name, code)
             self._twitch.gui.points.log("bet_unknown", points=amount, channel=channel.name, title=title)

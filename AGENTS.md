@@ -1640,9 +1640,9 @@ live in `gui.points`, translated in every locale.
   `min(balance * prediction_percent // 100, prediction_max_points, balance)` is at least
   `MIN_BET` (10); otherwise `bet_skipped`, except when `may_act` refuses (only an INFO
   line). The fired event leaves `_latest`. Every sent bet is kept in `_placed` before
-  sending. A reply whose `makePrediction.error` is not null is `bet_failed`, as is a
+  sending. A reply whose `makePrediction.error` has a code other than UNKNOWN is `bet_failed`, as is a
   plain `GQLException`; any other send failure (`GQLServerError`, timeout, connection,
-  unconfirmed HTTP reply) is `bet_unknown`. `PredictionStrategy.choose()` needs two outcomes; counts that are not
+  unconfirmed HTTP reply, a reply without a result or a named error) is `bet_unknown`, counted as spent. `PredictionStrategy.choose()` needs two outcomes; counts that are not
   positive ints count as 0; ties keep the first; `smart` takes the two outcomes with the
   most users (a tie keeps the earlier) and, when `abs(u1 - u2) * 100 / (u1 + u2) <= 20`
   (no users counts as even), bets the one of the two with fewer points (a tie keeps the
