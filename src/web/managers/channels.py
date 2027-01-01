@@ -55,7 +55,8 @@ class ChannelListManager:
         changed, self._new_viewers = self._new_viewers, set()
         viewers = {id: self._channels[id]["viewers"] for id in changed if id in self._channels}
         if viewers:
-            await self._broadcaster.emit("channel_viewers", viewers)
+            # queued like the other channel events, so it cannot overtake one with an older count
+            asyncio.create_task(self._broadcaster.emit("channel_viewers", viewers))
 
     def _channel_data(self, channel: Channel) -> dict[str, Any]:
         """Use the same public identity in incremental, batch and reconnect state."""

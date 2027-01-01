@@ -58,6 +58,32 @@ async def test_viewer_counts_are_sent_together(shown):
 
 
 @pytest.mark.asyncio
+async def test_a_new_count_is_sent_after_an_older_channel_event(shown, monkeypatch):
+    manager, emit = shown
+    due = asyncio.Event()
+    monkeypatch.setattr(
+        channels_module, "asyncio", SimpleNamespace(sleep=lambda _: due.wait(), create_task=asyncio.create_task))
+    channel = manager.track[0]
+
+    def view(viewers):
+        channel.viewers = viewers
+        manager.display(channel)
+
+    manager.batch_update(manager.track)
+    view(20)
+    await asyncio.sleep(0)
+    emit.reset_mock()
+    due.set()  # the waiting counts are due while two more events arrive
+    channel.drops_enabled = False
+    manager.display(channel)
+    view(30)
+    await asyncio.sleep(0.01)
+    sent = [call.args for call in emit.await_args_list]
+    assert [event for event, _ in sent] == ["channel_update", "channel_viewers"]
+    assert sent[0][1]["viewers"] == 20 and sent[1][1] == {1: 30}
+
+
+@pytest.mark.asyncio
 async def test_other_changes_go_out_at_once_and_are_not_undone(shown):
     manager, emit = shown
 
