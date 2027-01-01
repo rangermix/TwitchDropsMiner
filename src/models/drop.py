@@ -280,8 +280,8 @@ class BaseDrop:
             result = await self._claim()
         except RequestInvalid:
             return self.is_claimed
-        except SessionError as exc:
-            if exc.code not in ("REQUEST", "RESPONSE"):
+        except (SessionError, GQLException) as exc:
+            if isinstance(exc, SessionError) and exc.code not in ("REQUEST", "RESPONSE"):
                 raise
             # Only a new inventory request can reconcile an ambiguous write. A queued
             # policy update, duplicate websocket event or already-running read cannot.
@@ -374,17 +374,12 @@ class BaseDrop:
             return True
         if not self.can_claim:
             return False
-        try:
-            operation = GQL_OPERATIONS["ClaimDrop"].with_variables(
-                {"input": {"dropInstanceID": self.claim_id}}
-            )
-            operation.single_attempt = self.single_attempt_claim
-            operation.dispatch_allowed = lambda: self.can_auto_claim
-            response = await self._twitch.gql_request(operation)
-        except GQLException:
-            # regardless of the error, we have to assume
-            # the claiming operation has potentially failed
-            return False
+        operation = GQL_OPERATIONS["ClaimDrop"].with_variables(
+            {"input": {"dropInstanceID": self.claim_id}}
+        )
+        operation.single_attempt = self.single_attempt_claim
+        operation.dispatch_allowed = lambda: self.can_auto_claim
+        response = await self._twitch.gql_request(operation)
         data = response.get("data") if isinstance(response, dict) else None
         if not isinstance(data, dict):
             return False
@@ -501,19 +496,23 @@ class TimedDrop(BaseDrop):
     @property
     def claim_unlocks_next(self) -> bool:
         """Whether a pending automatic claim opens another drop in this campaign."""
-        if not self.automatic_claim_expected:
-            return False
-        now, drops = datetime.now(UTC), self.campaign.timed_drops
-        return any(
-            self.id in drop.precondition_drops and drop.is_mineable
-            and drop.starts_at <= now < drop.ends_at
+        return self.automatic_claim_expected and any(
+            self.id in drop.precondition_drops and drop.opens_after_claim
+            for drop in self.campaign.watch_drops
+        )
+
+    @property
+    def opens_after_claim(self) -> bool:
+        """Whether only pending automatic claims keep this drop from being earned now."""
+        others = [self.campaign.timed_drops.get(pid) for pid in self.precondition_drops]
+        return (
+            self.is_mineable and self.starts_at <= datetime.now(UTC) < self.ends_at
+            and any(other is not None and other.automatic_claim_expected for other in others)
             # Another prerequisite may be waiting for its own claim.
             and all(
-                (other := drops.get(pid)) is not None
-                and (other.is_claimed or other.automatic_claim_expected)
-                for pid in drop.precondition_drops
+                other is not None and (other.is_claimed or other.automatic_claim_expected)
+                for other in others
             )
-            for drop in self.campaign.watch_drops
         )
 
     def report_twitch_minutes(self, minutes: int) -> None:

@@ -339,6 +339,9 @@ lang/                # Translation JSON files (20 languages)
 
 **src/config/settings.py** - Application settings:
 
+- Wait for the saved Mining list before queueing dashboard autosaves. Mining hours
+  and reward order each require their own loaded value. If a user tries to save
+  too early, show an error even while translations are loading.
 - Games to watch list (auto-populated from available campaigns if empty)
 - Available from v2.3.0, `priority_list_only` defaults to true. Disable it to append
   other eligible games to the runtime wanted queue without changing saved Mining list. Both modes use
@@ -500,9 +503,10 @@ lang/                # Translation JSON files (20 languages)
   construct a claim ID from minutes. Estimates, siblings and repeatable reward
   grants are not proof of completion. During the event wait and the in-flight
   automatic claim, keep the campaign eligible if a successor would open
-  (`claim_unlocks_next`): otherwise a re-plan or channel update in between ends
-  Manual Mode and switches channel. The confirmed claim then requests the games
-  update, not the completion. When the claim after a claim event fails, reload
+  (`claim_unlocks_next`). Rank the successor (`opens_after_claim`) by its own type
+  and deadline. Exclude the pending prerequisite (`automatic_claim_expected`) even
+  if receiving its claim ID makes `can_earn()` true again. To preserve Manual Mode,
+  defer the games update until claim confirmation. If the claim fails, reload
   inventory, which retries the claim, instead of resuming watching. If Twitch refuses
   that retry, the drop and the drops behind it stop counting as earnable or wanted
   (`claim_refused`) until a later claim succeeds or inventory reloads. A re-plan before the
@@ -1073,6 +1077,11 @@ missing artwork). Run the optional queries concurrently with individual 5 s time
 Keep artwork separate from progress and catalog reads. Match by campaign, group and
 reward ID; prefer public Twitch CDN thumbnails, then banners, then campaign images.
 Artwork failures must not remove campaigns. These operations have no persisted hashes.
+
+Treat an empty or undecodable claim reply as uncertain until a newer inventory
+read reconciles it. Direct HTTP reports `GQLException` and WEB sessions can report
+`SessionError` with REQUEST or RESPONSE. A duplicate event or an earlier read must
+not replay the claim or stop the miner.
 
 Regular inventory reads are all-or-nothing. A failed required read or details batch
 keeps the last complete snapshot and healthy channel, or waits in IDLE on first load.
