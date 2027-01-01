@@ -512,8 +512,8 @@ lang/                # Translation JSON files (20 languages)
   (`claim_refused`) until a later claim succeeds or inventory reloads. Refresh the
   inventory cards and wanted items when that flag changes. Keep the event refusal
   time in the shared ledger so a fetch already in progress cannot count as a
-  fresh read. Only a returned claim status can establish refusal. Missing or
-  malformed results require a newer inventory read before another attempt.
+  fresh read. Only a returned claim status can establish refusal. Missing, malformed,
+  PENDING and UNKNOWN results require a newer inventory read before another attempt.
   See `tests/test_drop_claim_correctness.py`.
 - Auto-claim defaults on. Resolve the campaign override first, then the game
   override, then the global setting. An explicit false overrides true. Key
