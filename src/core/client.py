@@ -855,15 +855,17 @@ class Twitch:
                     channel.remove()
                 ordered_channels = self._channel_service.order_for_selection(unbanned_channels)
                 watching_channel = self.watching_channel.get_with_default(None)
-                to_remove_channels = ordered_channels[MAX_CHANNELS:]
-                del ordered_channels[MAX_CHANNELS:]
-                if watching_channel is not None:
-                    # Keep the currently watched stream subscribed even when it
-                    # falls below the cap. Do not promote it in the selection order.
-                    for index, candidate in enumerate(to_remove_channels):
-                        if candidate.id == watching_channel.id and self.can_keep_watching(candidate):
-                            ordered_channels[-1], to_remove_channels[index] = candidate, ordered_channels[-1]
-                            break
+                # Keep the watched stream and the only streamer of a reward subscribed even when
+                # they fall below the cap. Do not promote them in the selection order.
+                removable = [
+                    channel for channel in ordered_channels
+                    if channel not in reward_channels
+                    and not (channel == watching_channel and self.can_keep_watching(channel))
+                ]
+                excess = max(0, len(ordered_channels) - MAX_CHANNELS)
+                to_remove_channels = removable[max(0, len(removable) - excess):]
+                removed = set(to_remove_channels)
+                ordered_channels = [channel for channel in ordered_channels if channel not in removed]
                 if to_remove_channels:
                     # tracked channels and gui were cleared earlier, so no need to do it here
                     # just make sure to unsubscribe from their topics

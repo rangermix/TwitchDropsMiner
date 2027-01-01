@@ -2,16 +2,17 @@
 
 import asyncio
 from copy import deepcopy
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 
 import src.models.channel as channel_module
+from src.config import MAX_CHANNELS
 from src.config.settings import default_settings
 from src.exceptions import ExitRequest, GQLException
 from src.models import RewardCampaign
-from src.models.channel import Channel
+from src.models.channel import Channel, Stream
 from src.models.game import Game
 from src.services.inventory_service import InventoryService
 from tests.test_reward_campaigns import (
@@ -482,3 +483,42 @@ async def test_empty_drops_answer_keeps_a_flag_confirmed_for_the_same_broadcast(
     twitch.gql_request = _replies(reply, [])
     assert await channel.refresh_stream()
     assert channel.drops_enabled is not new_broadcast
+
+
+@pytest.mark.asyncio
+async def test_offline_named_streamer_and_watched_channel_survive_the_cap(tmp_path, monkeypatch):
+    """Every directory returns up to 20 channels, so eleven wanted games fill the cap."""
+    other = [{"id": str(100 + number), "name": f"Game {number}"} for number in range(11)]
+    client, _directories, _ops = _miner(
+        tmp_path, monkeypatch, streamer=OFFLINE, wanted=(*other, GTA),
+        campaigns=lambda c: [*(_regular(c, game) for game in other), _named(c)])
+
+    async def live_streams(game, **_):
+        return [
+            _channel(client, {"id": str(game.id), "name": game.name}, drops_enabled=True,
+                     channel_id=game.id * 100 + number)
+            for number in range(20)
+        ]
+
+    client.get_live_streams = live_streams
+    await _select(client)
+    assert len(client.channels) == MAX_CHANNELS and 7 in client.channels
+    assert client.watching_channel.get_with_default(None).id in client.channels
+
+
+@pytest.mark.asyncio
+async def test_reload_keeps_the_directory_flag_when_the_watched_streamer_gets_its_own_reward(tmp_path, monkeypatch):
+    """The streamer is watched for the any-streamer reward and has left the directory's results."""
+    streamer = _live(7)
+    client, _directories, _ops = _miner(
+        tmp_path, monkeypatch, streamer=streamer, found=(),
+        campaigns=lambda c: [_game_campaign(c, ANY), _named(c)])
+    for drop in client.inventory[1].drops:  # the named reward opens later
+        drop.starts_at = datetime.now(UTC) + timedelta(minutes=30)
+    watched = Channel(client, id=7, login="vegetta777")
+    watched._stream = Stream.from_get_stream(watched, streamer["data"]["user"])
+    watched._stream.drops_enabled = True  # confirmed by the directory
+    client.watching_channel.set(watched)
+    asyncio.get_running_loop().call_later(0.5, client.close)
+    await _select(client)
+    assert client.channels[7].drops_enabled and client.can_watch(client.channels[7])

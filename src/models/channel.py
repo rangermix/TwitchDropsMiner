@@ -466,8 +466,12 @@ class Channel:
                 not channel._verify_drops
                 or channel.acl_based and self.drops_enabled and stream.game == self.game
             ):
-                # Preserve drop eligibility of the discovered copy for this broadcast.
-                stream.drops_enabled = self.drops_enabled
+                # Preserve drop eligibility of the discovered copy for this broadcast. A named
+                # streamer's copy may not know yet what the directory confirmed.
+                stream.drops_enabled = self.drops_enabled or (
+                    self.acl_based and self._verify_drops and not channel.acl_based
+                    and stream.drops_enabled and stream.game == self.game
+                )
         self._set_stream(stream)
 
     async def get_stream(self) -> Stream | None:

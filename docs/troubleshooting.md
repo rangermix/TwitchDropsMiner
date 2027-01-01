@@ -167,7 +167,8 @@ If TDM 2.2.0 says it is watching but Twitch inventory does not advance, update t
 requests without downloading stream audio or video. A Watching label or accepted
 telemetry alone does not establish progress; compare with Twitch inventory.
 
-Starting in v2.7.0, TDM supports watch-based sitewide Open Reward Campaigns.
+Starting in v2.7.0, TDM supports watch-based sitewide Open Reward Campaigns;
+game-specific ones are covered below.
 Twitch lists these campaigns, such as GTAVI Launch Celebration, separately on its Drops page. Each campaign's
 watch goal appears in Inventory under its first listed category, for example the daily
 GTA DVD Chest of GTAVI Launch Celebration under **Grand Theft Auto VI**. Inventory shows
