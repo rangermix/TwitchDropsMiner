@@ -12,6 +12,8 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 
 from src.api import GQLClient
+from src.auth.browser_session import BrowserSession
+from src.auth.imported_session import SessionTransport
 from src.auth.session_bundle import SessionError
 from src.config import GQL_OPERATIONS, State
 from src.config.client_info import ClientType
@@ -340,7 +342,7 @@ async def test_unreadable_reply_is_a_failed_request(body, content_type):
     (b"", "application/json"),
     (b"null", "application/json"),
     (b'{}', "application/json; charset=base64"),
-    (b'[' * 3000 + b']' * 3000, "application/json"),
+    pytest.param(b'[' * 3000 + b']' * 3000, "application/json", id="nested"),
     (b'{"errors":[{"message":"unconfirmed"}]}', "application/json"),
 ])
 async def test_unreadable_claim_waits_for_fresh_inventory(body, content_type):
@@ -362,6 +364,29 @@ async def test_unreadable_claim_waits_for_fresh_inventory(body, content_type):
         assert not twitch.drop_claims.uncertain_at
     reply_count.assert_called_once()
     twitch.drop_history.record.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("body, content_type", [
+    (b'{}', "application/json; charset=base64"),
+    pytest.param(b'[' * 3000 + b']' * 3000, "application/json", id="nested"),
+])
+async def test_web_session_reports_unreadable_json(body, content_type, monkeypatch):
+    async def reply(request):
+        return web.Response(body=body, headers={"Content-Type": content_type})
+
+    app = web.Application()
+    app.router.add_post("/gql", reply)
+    async with TestServer(app) as server:
+        monkeypatch.setattr(BrowserSession, "GQL_URL", str(server.make_url("/gql")))
+        transport = SessionTransport()
+        try:
+            with pytest.raises(SessionError) as error:
+                await transport.request("POST", BrowserSession.GQL_URL, headers={}, body={})
+            assert error.value.code == "REQUEST"
+            assert error.value.diagnostic.reason == "invalid_json"
+        finally:
+            await transport.close()
 
 
 @pytest.mark.asyncio
