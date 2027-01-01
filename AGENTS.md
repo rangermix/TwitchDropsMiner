@@ -261,8 +261,6 @@ lang/                # Translation JSON files (20 languages)
   partial-save replies preserve it. Disable duplicate submissions and keep actions
   outside the campaign toggle. Coverage:
   `tests/test_inventory_watch_controls.py`. Asset changes need the release cache-key bump.
-- Reject saves until the dashboard has loaded the relevant settings. Page defaults
-  must never overwrite the saved Mining list, mining hours or reward type order.
 
 - REST API endpoints: `/api/status`, `/api/channels`, `/api/campaigns`, `/api/settings`, `/api/session`, `/api/session/finish`, `/api/session/retry`, `/api/session/logout`, `/api/session/vnc`, `/api/reload`, `/api/cache/clear`, `/api/close`, `/api/version`, `/api/history`, `/api/history/export.csv`, `/api/history/stats`
 - Socket.IO server for real-time bi-directional communication
@@ -1312,7 +1310,9 @@ protocol rejection; preserve rejection and target-cleanup assertions.
   outside Git, the Docker build context, and the wiki publication surface.
 - `.github/workflows/version-release.yml` is the release entry point. It must provision
   `uv`, update `src/version.py`, `pyproject.toml`, and `uv.lock` together, and validate all
-  three before creating a release branch or tag. Release notes read `GEMINI_API_KEY`
+  three before creating a release branch or tag. The version bump runs `uv lock`.
+  Compare the released dependency versions with the reviewed lockfile when shipping
+  dependency fixes. Release notes read `GEMINI_API_KEY`
   from the step environment and send it as a header, never as an argument or URL.
   Keep data preservation and session recovery instructions in the current installation
   and authentication guides. Prepare versioned frontend cache keys through the
