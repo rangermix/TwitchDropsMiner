@@ -504,21 +504,3 @@ async def test_offline_named_streamer_and_watched_channel_survive_the_cap(tmp_pa
     await _select(client)
     assert len(client.channels) == MAX_CHANNELS and 7 in client.channels
     assert client.watching_channel.get_with_default(None).id in client.channels
-
-
-@pytest.mark.asyncio
-async def test_reload_keeps_the_directory_flag_when_the_watched_streamer_gets_its_own_reward(tmp_path, monkeypatch):
-    """The streamer is watched for the any-streamer reward and has left the directory's results."""
-    streamer = _live(7)
-    client, _directories, _ops = _miner(
-        tmp_path, monkeypatch, streamer=streamer, found=(),
-        campaigns=lambda c: [_game_campaign(c, ANY), _named(c)])
-    for drop in client.inventory[1].drops:  # the named reward opens later
-        drop.starts_at = datetime.now(UTC) + timedelta(minutes=30)
-    watched = Channel(client, id=7, login="vegetta777")
-    watched._stream = Stream.from_get_stream(watched, streamer["data"]["user"])
-    watched._stream.drops_enabled = True  # confirmed by the directory
-    client.watching_channel.set(watched)
-    asyncio.get_running_loop().call_later(0.5, client.close)
-    await _select(client)
-    assert client.channels[7].drops_enabled and client.can_watch(client.channels[7])

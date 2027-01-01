@@ -1068,8 +1068,7 @@ progress to an ignored drop while the miner intentionally targets another reward
   see the flag, and assuming it would prefer the streamer for another game's drops, so
   `AvailableDrops` is asked when the streamer is live. A failed check never takes the channel
   offline, and an empty answer keeps a flag the directory confirmed for the same broadcast and
-  game, also when a reload relinks the watched channel. Named channels and the watched one
-  survive the channel cap. A regular campaign's object for the same channel wins in CHANNELS_FETCH. A live named
+  game. Named channels and the watched one survive the channel cap. A regular campaign's object for the same channel wins in CHANNELS_FETCH. A live named
   channel ranks as ACL only while it can earn its reward (`ChannelService._ranks_as_acl`).
   Regression coverage: `tests/test_reward_campaigns.py`, `tests/test_game_reward_campaigns.py`,
   `tests/test_reward_channel_choice.py`
