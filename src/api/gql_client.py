@@ -15,8 +15,8 @@ from typing import TYPE_CHECKING, overload
 
 import aiohttp
 
-from src.config.constants import GQLOperation, gql_dispatch_guard
-from src.exceptions import GQLException
+from src.config.constants import GQLOperation, GQLRawQuery, gql_dispatch_guard
+from src.exceptions import GQLException, GQLServerError
 from src.utils import ExponentialBackoff, RateLimiter
 
 
@@ -30,6 +30,11 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("TwitchDrops")
 gql_logger = logging.getLogger("TwitchDrops.gql")
+
+# top-level GQL error messages of a request that timed out or failed inside Twitch; retried for reads
+TIMEOUT_ERRORS = ("service timeout", "service unavailable", "context deadline exceeded")
+# the server-side errors after which a mutation may have run
+SERVER_ERRORS = ("service error", "server error", "internal server error", *TIMEOUT_ERRORS)
 _private_discovery = ContextVar("private_gql_discovery", default=False)
 
 
@@ -108,7 +113,7 @@ class GQLClient:
             If the retry loop is broken unexpectedly
         """
         single_attempt = any(
-            isinstance(op, GQLOperation) and op.single_attempt
+            isinstance(op, (GQLOperation, GQLRawQuery)) and op.single_attempt
             for op in (ops if isinstance(ops, list) else [ops])
         )
         check_dispatch = gql_dispatch_guard(ops)
@@ -150,9 +155,8 @@ class GQLClient:
                             response_json = await response.json()
                         except (aiohttp.ContentTypeError, ValueError, LookupError, RecursionError):
                             # An HTML error page or a cut-off body: a failed request, not a crash.
-                            raise GQLException(
-                                f"Unreadable GraphQL response (HTTP {response.status})"
-                            ) from None
+                            # A mutation sent once may have run: only a plain GQLException is a refusal.
+                            raise GQLServerError(f"Unreadable GraphQL response (HTTP {response.status})") from None
 
             if not private:
                 gql_logger.debug("GQL Response: %s", response_json)
@@ -162,10 +166,15 @@ class GQLClient:
             response_list = response_json if isinstance(response_json, list) else [response_json]
 
             if single_attempt:
-                if any(not isinstance(row, dict) or row.get("errors") or row.get("error")
-                       for row in response_list):
+                unconfirmed = [row for row in response_list
+                               if not isinstance(row, dict) or row.get("errors") or row.get("error")]
+                if not unconfirmed:
+                    return orig_response
+                # GQLException only when every error is a named refusal; a server-side error or
+                # one without a readable message may come after the mutation ran
+                if all(self._refusal(row) for row in unconfirmed):
                     raise GQLException("Mutation response was not confirmed")
-                return orig_response
+                raise GQLServerError("Mutation response was not confirmed")
 
             force_retry: bool = False
             for response_json in response_list:
@@ -206,11 +215,7 @@ class GQLClient:
                                 except (KeyError, TypeError, IndexError):
                                     raise GQLException("Invalid GraphQL error path") from None
                                 break
-                            elif error_dict["message"] in (
-                                "service timeout",
-                                "service unavailable",
-                                "context deadline exceeded",
-                            ):
+                            elif error_dict["message"] in TIMEOUT_ERRORS:
                                 if inventory_read:
                                     # Recover brief timeouts in place; return longer outages
                                     # to the maintenance timer instead of blocking selection.
@@ -233,6 +238,24 @@ class GQLClient:
             await asyncio.sleep(delay)
 
         raise RuntimeError("Retry loop was broken")
+
+    @staticmethod
+    def _refusal(row: object) -> bool:
+        """True for an error row in which Twitch named its refusal: an `error` string (an HTTP-style
+        status such as Unauthorized, below 500), or `errors` whose messages are all non-empty; none of
+        them in SERVER_ERRORS (compared without case and outer spaces)."""
+        if not isinstance(row, dict):
+            return False
+        errors = row.get("errors")
+        if not errors:
+            error, status = row.get("error"), row.get("status")
+            if not isinstance(error, str) or not error.strip():
+                return False
+            return not (type(status) is int and status >= 500) and error.strip().lower() not in SERVER_ERRORS
+        if not isinstance(errors, list):
+            return False
+        messages = [error.get("message") if isinstance(error, dict) else None for error in errors]
+        return all(isinstance(m, str) and m.strip() and m.strip().lower() not in SERVER_ERRORS for m in messages)
 
     @staticmethod
     def merge_data(primary_data: JsonType, secondary_data: JsonType) -> JsonType:

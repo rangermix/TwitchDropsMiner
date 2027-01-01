@@ -44,11 +44,11 @@ GQLRequest: TypeAlias = "GQLOperation | GQLQuery | GQLRawQuery"
 # Core constants
 MAX_INT = sys.maxsize
 MAX_EXTRA_MINUTES = 15
+BASE_TOPICS = 3  # User topics subscribed at login: Drops, CommunityPoints, Notifications
 # A hold on a drop or reward goal Twitch did not credit through two extra-minute cutoffs
 # ends after this, so a short crediting outage never locks it out for good.
 UNCREDITED_RETRY = timedelta(hours=6)
 MINING_LOOKAHEAD = timedelta(hours=1)
-BASE_TOPICS = 2
 MAX_WEBSOCKETS = 8
 WS_TOPICS_LIMIT = 50
 TOPICS_PER_CHANNEL = 2
@@ -115,7 +115,7 @@ def gql_dispatch_guard(operations: GQLRequest | list[GQLRequest]) -> abc.Callabl
     checks = [
         operation.dispatch_allowed
         for operation in (operations if isinstance(operations, list) else [operations])
-        if isinstance(operation, GQLOperation) and operation.dispatch_allowed is not None
+        if isinstance(operation, (GQLOperation, GQLRawQuery)) and operation.dispatch_allowed is not None
     ]
     if not checks:
         return None
@@ -146,10 +146,17 @@ class GQLQuery(JsonType):
 class GQLRawQuery(JsonType):
     """Raw GraphQL query operation without persisted query hash."""
 
-    def __init__(self, query: str, variables: JsonType | None = None):
+    # Local transport policy on the operation copy. It is never part of the JSON body.
+    single_attempt: bool = False
+    dispatch_allowed: abc.Callable[[], bool] | None = None
+
+    def __init__(self, query: str, variables: JsonType | None = None, operation_name: str | None = None):
         super().__init__(query=query)
         if variables is not None:
             self.__setitem__("variables", variables)
+        if operation_name is not None:
+            # must match the name in the query; Twitch echoes it in error replies
+            self.__setitem__("operationName", operation_name)
 
 
 class WebsocketTopic:
@@ -197,11 +204,16 @@ WEBSOCKET_TOPICS: dict[str, dict[str, str]] = {
         "Drops": "user-drop-events",
         "Notifications": "onsite-notifications",
         "CommunityPoints": "community-points-user-v1",
+        "Predictions": "predictions-user-v1",  # idle watching, while predictions are on
     },
     "Channel": {  # Using channel_id
         "Drops": "channel-drop-events",  # unused
         "StreamState": "video-playback-by-id",
         "StreamUpdate": "broadcast-settings-update",
         "CommunityPoints": "community-points-channel-v1",  # unused
+        # idle watching only, for live listed channels while the loop runs (src/services/points_events.py)
+        "Predictions": "predictions-channel-v1",
+        "Raid": "raid",
+        "CommunityMoments": "community-moments-channel-v1",
     },
 }

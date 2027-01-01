@@ -96,3 +96,11 @@ class GQLException(RequestException):
 
     def __init__(self, message: str):
         super().__init__(message)
+
+
+class GQLServerError(GQLException):
+    """
+    No usable answer to the request as a whole: a reply that cannot be read, or a single-attempt
+    mutation answered with a server-side error (a timeout, an unavailable service) or without
+    a readable error. Twitch may have run a mutation.
+    """
