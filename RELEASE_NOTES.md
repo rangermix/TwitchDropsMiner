@@ -1,3 +1,33 @@
+# Release Notes - v2.9.3
+
+### Claims and campaign selection
+
+- If you rank reward types, TDM keeps the next drop's priority while
+  waiting for the automatic claim that unlocks it. This avoids switching
+  to a lower-priority campaign during the wait.
+- If Twitch refuses a claim for a completed regular drop after an inventory
+  refresh, TDM stops watching for that drop and any drops that depend on it.
+  Manual Mode can end if nothing else is available for the selected game.
+- If TDM cannot read Twitch's reply to a regular drop claim, it waits
+  for fresh inventory before deciding whether to try again.
+
+### Dashboard and inventory
+
+- The dashboard blocks early saves that could reset your Mining list,
+  mining hours or reward type order to defaults. If you tried to save
+  too early, try again once your settings appear.
+- If Twitch sends an HTML error page or incomplete JSON during an inventory
+  refresh, TDM keeps the last complete inventory and stays running.
+
+### Installation and login
+
+- Updated the locked versions of FastAPI, Starlette, Pydantic, python-dotenv
+  and related packages used for development and desktop helper builds.
+
+Follow the [Docker update guide](https://github.com/rangermix/TwitchDropsMiner/wiki/Installation)
+and keep your existing data mount. If you use the desktop helper, download
+the matching v2.9.3 archive from this release.
+
 # Release Notes - v2.9.2
 
 ### Claims and history
