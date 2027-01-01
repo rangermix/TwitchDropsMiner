@@ -38,3 +38,38 @@ saved.catch(() => {{}}).then(() => process.stdout.write(JSON.stringify(drawn)));
     assert json.loads(done.stdout) == {
         "games": expected, "channels": expected, "inventory": expected,
     }
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is required for frontend tests")
+@pytest.mark.parametrize(
+    "edit, lists",
+    [("toggleGameWatch('B', true)", ["games", "channels"]), ("onInventoryFilterChange()", ["inventory"])],
+    ids=["mining list", "inventory filter"],
+)
+def test_an_edit_before_the_settings_load_is_drawn(edit, lists):
+    """It cannot be saved yet, but the page still shows it."""
+    app = APP_JS.read_text(encoding="utf-8")
+    functions = "\n".join(
+        extract_javascript_function(app, name)
+        for name in ("applyGameWatchEdit", "queueSettingsWrite", "toggleGameWatch", "onInventoryFilterChange")
+    ) + "\nasync " + extract_javascript_function(app, "saveSettings")
+    script = f"""
+const state = {{settings: {{}}, translations: {{}}}};
+const gameWatchWrites = {{confirmed: null, draft: null, pending: [], revision: 0, tail: Promise.resolve()}};
+const control = {{checked: false, value: '1', min: '1', max: '9'}};
+const document = {{getElementById: () => control}};
+const parseDropNameBlacklist = () => [], getInventoryFilters = () => ({{}});
+const drawn = [], errors = [];
+const renderGamesToWatch = () => drawn.push('games'), renderChannels = () => drawn.push('channels');
+const renderInventory = () => drawn.push('inventory');
+const reportSettingsError = () => errors.push(1);
+const fetch = () => {{ throw new Error('nothing may be sent'); }};
+console.error = () => {{}};
+{functions}
+{edit};
+setTimeout(() => process.stdout.write(JSON.stringify([errors.length, drawn])), 0);
+"""
+    done = subprocess.run([NODE, "-"], check=True, capture_output=True, input=script, text=True)
+    errors, drawn = json.loads(done.stdout)
+    assert errors == 1
+    assert set(lists) <= set(drawn)
