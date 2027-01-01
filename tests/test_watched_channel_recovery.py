@@ -169,6 +169,10 @@ async def test_claim_refused_after_a_reload_ends_manual_mode(tmp_path, monkeypat
     assert not replies
     assert client.is_manual_mode() is stays
     assert client.watching_channel.get_with_default(None).id == (1 if stays else 2)
+    if retry == REFUSED:
+        client.gui.inv.refresh_campaigns.assert_called_with(client.inventory)
+        client.gui.broadcast_wanted_items.assert_called()
+        assert campaign.timed_drops["b"].waiting_for_claim
 
 
 @pytest.mark.asyncio

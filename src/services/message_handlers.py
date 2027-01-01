@@ -225,7 +225,6 @@ class MessageHandlerService:
                 # Completion may have left the re-plan to this claim.
                 self._twitch.request_inventory_refresh()
                 raise
-            drop.claim_reload_due = not claimed
             if not claimed and not drop.auto_claim_enabled:
                 # An inventory refresh may have replaced the model while the claim waited.
                 current = self._twitch._drops.get(drop_id)

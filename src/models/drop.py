@@ -51,6 +51,7 @@ class DropClaimLedger:
         self.waiting: dict[ClaimKey, asyncio.TimerHandle] = {}
         self.completed_at: dict[ClaimKey, float] = {}
         self.uncertain_at: dict[ClaimKey, float] = {}
+        self.event_refused_at: dict[ClaimKey, float] = {}
 
     def wait_for_event(self, twitch: Twitch, key: ClaimKey) -> None:
         """Re-read Twitch state once after the event grace period; never guess a claim ID."""
@@ -80,6 +81,7 @@ class DropClaimLedger:
         self.waiting.clear()
         self.completed_at.clear()
         self.uncertain_at.clear()
+        self.event_refused_at.clear()
         self.in_flight.clear()
         self.confirmed.clear()
 
@@ -89,8 +91,6 @@ class BaseDrop:
     ignore_name_aliases: tuple[str, ...] = ()
     # Twitch refused the claim of the main loop; the next reload builds a new model.
     claim_refused: bool = False
-    # The claim after a claim event failed: its reload has the deciding retry.
-    claim_reload_due: bool = False
 
     def __init__(
         self, campaign: DropsCampaign, data: JsonType, claimed_benefits: dict[str, datetime]
@@ -265,10 +265,11 @@ class BaseDrop:
     quiet_claim: bool = False
     single_attempt_claim: bool = False
 
-    async def claim(self) -> bool:
+    async def claim(self, *, retry: bool = False) -> bool:
         ledger, key = self._ledger, self._claim_key
         if ledger is not None and key in ledger.confirmed:
             self.is_claimed = True
+            self.claim_refused = False
             return True
         if not self.auto_claim_enabled or self.is_claimed:
             return self.is_claimed
@@ -288,12 +289,22 @@ class BaseDrop:
             if ledger is not None:
                 ledger.uncertain_at[key] = monotonic()
             result = False
+        else:
+            # Only an explicit claim status can decide a refusal. A concurrent
+            # reload begun before the event reply cannot count as its follow-up.
+            if ledger is not None and not result:
+                if not retry:
+                    ledger.event_refused_at[key] = monotonic()
+                elif key not in ledger.event_refused_at:
+                    self.claim_refused = True
         finally:
             if ledger is not None:
                 ledger.in_flight.discard(key)
         if result and not self.is_claimed:
             self.is_claimed = True
+            self.claim_refused = False
             if ledger is not None:
+                ledger.event_refused_at.pop(key, None)
                 ledger.confirmed.add(key)
                 ledger.cancel_wait(key)
                 # A reload may have installed another object while the request was pending.
@@ -310,16 +321,11 @@ class BaseDrop:
             logger.error(f"Drop claim has potentially failed! Drop ID: {self.id}")
         return result
 
-    async def retry_claim(self) -> None:
-        """Claim after a reload or re-plan. A refused drop is finished: stop watching for it."""
-        claimed = await self.claim()
-        ledger, key = self._ledger, self._claim_key
-        # Without an answer from Twitch it is no refusal: a claim event may still be claiming
-        # it, or the reply was lost. Repeatable rewards have no shared ledger and earn on.
-        self.claim_refused = (
-            not claimed and ledger is not None and not self.claim_reload_due
-            and key not in ledger.in_flight and key not in ledger.uncertain_at
-        )
+    async def retry_claim(self) -> bool:
+        """After a reload or re-plan, report whether the queue and dependents changed."""
+        was_refused = self.claim_refused
+        await self.claim(retry=True)
+        return self.claim_refused != was_refused
 
     async def _announce_claim(self, progress: str | None = None) -> None:
         """Print the claim, refresh the GUI and send the claim notifications.
@@ -368,33 +374,24 @@ class BaseDrop:
 
     async def _claim(self) -> bool:
         """
-        Returns True if the claim succeeded, False otherwise.
+        Return a confirmed outcome. Missing or malformed results require reconciliation.
         """
         if self.is_claimed:
             return True
         if not self.can_claim:
-            return False
+            raise RequestInvalid()
         operation = GQL_OPERATIONS["ClaimDrop"].with_variables(
             {"input": {"dropInstanceID": self.claim_id}}
         )
         operation.single_attempt = self.single_attempt_claim
         operation.dispatch_allowed = lambda: self.can_auto_claim
         response = await self._twitch.gql_request(operation)
-        data = response.get("data") if isinstance(response, dict) else None
-        if not isinstance(data, dict):
-            return False
-        if "errors" in data and data["errors"]:
-            return False
-        elif "claimDropRewards" in data:
-            if not isinstance(data["claimDropRewards"], dict):
-                return False
-            # Sitewide reward claims may answer without a status; treat as unconfirmed.
-            elif data["claimDropRewards"].get("status") in (
-                "ELIGIBLE_FOR_ALL",
-                "DROP_INSTANCE_ALREADY_CLAIMED",
-            ):
-                return True
-        return False
+        data = response.get("data") if isinstance(response, dict) and not response.get("errors") else None
+        claim = data.get("claimDropRewards") if isinstance(data, dict) and not data.get("errors") else None
+        status = claim.get("status") if isinstance(claim, dict) else None
+        if not isinstance(status, str) or not re.fullmatch(r"[A-Z][A-Z_0-9]*", status):
+            raise GQLException("Missing or invalid claim status")
+        return status in ("ELIGIBLE_FOR_ALL", "DROP_INSTANCE_ALREADY_CLAIMED")
 
 
 class TimedDrop(BaseDrop):
@@ -445,6 +442,9 @@ class TimedDrop(BaseDrop):
         ledger, key = self._ledger, self._claim_key
         if ledger is None:
             return
+        refused = ledger.event_refused_at.get(key)
+        if refused is not None and fetch_started_at is not None and fetch_started_at > refused:
+            del ledger.event_refused_at[key]
         uncertain = ledger.uncertain_at.get(key)
         if (
             uncertain is not None and fetch_started_at is not None and fetch_started_at > uncertain
@@ -455,6 +455,7 @@ class TimedDrop(BaseDrop):
                 ledger.confirmed.add(key)
         if key in ledger.confirmed:
             self.is_claimed = True
+            self.claim_refused = False
             self.real_current_minutes = self.required_minutes
             self.extra_current_minutes = 0
             self.campaign.progress_revision += 1
@@ -485,7 +486,7 @@ class TimedDrop(BaseDrop):
     def automatic_claim_expected(self) -> bool:
         """Keep a chain eligible while awaiting the event or its automatic claim reply."""
         return (
-            self._ledger is not None and not self.is_claimed
+            self._ledger is not None and not self.is_claimed and not self.claim_refused
             and (
                 self._claim_key in self._ledger.in_flight
                 or (self.completion_reported and self._claim_key in self._ledger.waiting)
@@ -744,8 +745,8 @@ class TimedDrop(BaseDrop):
                 return True
         return False
 
-    async def claim(self) -> bool:
-        result = await super().claim()
+    async def claim(self, *, retry: bool = False) -> bool:
+        result = await super().claim(retry=retry)
         if result:
             self.real_current_minutes = self.required_minutes
             self.extra_current_minutes = 0

@@ -11,7 +11,7 @@ from src.auth.session_bundle import SessionError
 from src.config.reward_priority import RewardPriority
 from src.config.settings import AutoClaimPolicy
 from src.drop_history import DropHistory
-from src.exceptions import RequestException
+from src.exceptions import GQLException, RequestException, RequestInvalid
 from src.models.campaign import DropsCampaign
 from src.models.drop import CLAIM_EVENT_GRACE, DropClaimLedger
 from src.services.message_handlers import MessageHandlerService
@@ -310,15 +310,90 @@ async def test_retry_without_a_refusal_keeps_the_drop_earnable(case):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("reply", [
+    GQLException("service error"), {}, {"data": None}, {"data": {"claimDropRewards": None}},
+    {"data": {"claimDropRewards": {}}}, {"data": {"claimDropRewards": {"status": " "}}},
+    {"data": {"claimDropRewards": {"status": 1}}},
+    {"data": {"claimDropRewards": {"status": "bad status"}}},
+    {"errors": [{}], "data": {"claimDropRewards": {"status": "NOPE"}}},
+])
+async def test_unclear_claim_reply_waits_for_a_new_inventory_before_retry(reply):
+    twitch = _twitch()
+    twitch.gql_request.side_effect = [reply, CLAIMED]
+    payload = _drop("a", minutes=60, instance="from-twitch")
+    first = _campaign(twitch, payload).timed_drops["a"]
+    with patch("src.models.drop.monotonic", return_value=10.0):
+        await first.retry_claim()
+    assert not first.claim_refused and first.can_earn()
+    stale = _campaign(twitch, payload).timed_drops["a"]
+    stale.reconcile_claim(10.0)
+    await stale.retry_claim()
+    twitch.gql_request.assert_awaited_once()
+    fresh = _campaign(twitch, payload).timed_drops["a"]
+    fresh.reconcile_claim(11.0)
+    await fresh.retry_claim()
+    assert fresh.is_claimed and twitch.gql_request.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_cancelled_dispatch_is_neither_a_refusal_nor_an_ambiguous_write():
+    twitch = _twitch()
+    twitch.gql_request.side_effect = [RequestInvalid(), CLAIMED]
+    drop = _campaign(twitch, _drop("a", minutes=60, instance="from-twitch")).timed_drops["a"]
+    await drop.retry_claim()
+    assert not drop.claim_refused and drop.can_earn()
+    await drop.retry_claim()
+    assert drop.is_claimed
+
+
+@pytest.mark.asyncio
+async def test_event_refusal_waits_for_a_new_fetch_even_if_the_drop_was_replaced():
+    twitch = _twitch()
+    payload = _drop("a", minutes=60, instance="from-twitch")
+    first = _campaign(twitch, payload).timed_drops["a"]
+    stale = _campaign(twitch, payload).timed_drops["a"]
+    twitch._drops, twitch.watching_channel = {"a": first}, AwaitableValue()
+    refusal = {"data": {"claimDropRewards": {"status": "NOPE"}}}
+
+    async def replace_while_pending(_operation):
+        twitch._drops["a"] = stale
+        return refusal
+
+    twitch.gql_request.side_effect = replace_while_pending
+    with (
+        patch("src.services.message_handlers.asyncio.sleep", AsyncMock()),
+        patch("src.models.drop.monotonic", return_value=10.0),
+    ):
+        await MessageHandlerService(twitch).process_drops(1, {
+            "type": "drop-claim", "data": {"drop_id": "a", "drop_instance_id": "from-twitch"},
+        })
+    twitch.gql_request.side_effect = [refusal, refusal]
+    stale.reconcile_claim(9.0)
+    await stale.retry_claim()
+    assert not stale.claim_refused
+    fresh = _campaign(twitch, payload).timed_drops["a"]
+    fresh.reconcile_claim(11.0)
+    await fresh.retry_claim()
+    assert fresh.claim_refused
+
+
+@pytest.mark.asyncio
 async def test_later_successful_retry_clears_the_refusal():
     twitch = _twitch()
     twitch.gql_request.side_effect = [{"data": {"claimDropRewards": {"status": "NOPE"}}}, CLAIMED]
-    first = _campaign(twitch, _drop("a", minutes=60, instance="from-twitch")).timed_drops["a"]
+    following = _drop("b") | {"preconditionDrops": [{"id": "a"}]}
+    campaign = _campaign(twitch, _drop("a", minutes=60, instance="from-twitch"), following)
+    first, second = campaign.timed_drops.values()
     assert first.can_earn()
     await first.retry_claim()
     assert first.claim_refused and not first.can_earn()
+    twitch.drop_claims.in_flight.add(first._claim_key)
+    await first.retry_claim()
+    assert first.claim_refused and not second.opens_after_claim and second.waiting_for_claim
+    twitch.drop_claims.in_flight.clear()
     await first.retry_claim()
     assert first.is_claimed and not first.claim_refused
+    assert second.can_earn() and not second.waiting_for_claim
 
 
 @pytest.mark.asyncio

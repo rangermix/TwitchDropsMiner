@@ -234,6 +234,7 @@ link. A stale inventory refresh does not repeat a confirmed regular claim during
 the same session. If the claim after a ready-to-claim event fails, TDM reloads inventory and
 tries again. When Twitch refuses the claim after a reload, TDM stops watching for that drop,
 which can end Manual Mode, and tries again at the next inventory refresh or settings change.
+If Twitch sends no usable claim result, TDM checks inventory before trying again.
 
 TDM claims eligible drops automatically by default. Since v2.8.0, you can change this:
 
