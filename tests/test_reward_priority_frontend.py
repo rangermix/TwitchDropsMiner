@@ -366,9 +366,19 @@ assert.deepEqual(state.settings.mining_benefits,{BADGE:true,EMOTE:false});
 """)
 
 
-def test_reward_order_change_before_settings_load_sends_nothing():
-    run_javascript(REWARD_FUNCTIONS, REWARD_DOM + r"""
-(async()=>{state.settings={};ok(rewardTypes);
-await saveRewardPriority([...rewardTypes]);
+@pytest.mark.skipif(NODE is None, reason='Node required')
+def test_reward_order_change_before_settings_and_translations_load_shows_error_without_saving():
+    run_rewards(r"""
+state.settings={};state.translations={};ok(rewardTypes);
+enabled().checked=true;
+await saveRewardPriority(rewardTypes);
 assert.deepEqual(calls,[],'the page default would replace the stored order');
-})().catch(error=>{console.error(error);process.exit(1)});""")
+assert.equal(enabled().checked,false);
+const error=document.getElementById('reward-priority-error');
+assert.equal(error.hidden,false);
+assert.equal(error.textContent,'Could not save the reward order. Try again.');
+updateSettingsUI({reward_priority:[]});
+await saveRewardPriority(rewardTypes);
+assert.deepEqual(calls,[{reward_priority:rewardTypes}]);
+assert.equal(error.hidden,true);
+""")

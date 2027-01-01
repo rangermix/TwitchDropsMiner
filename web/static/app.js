@@ -2713,7 +2713,8 @@ async function saveRewardPriority(order) {
         if (data.success !== true || JSON.stringify(data.settings?.reward_priority) !== JSON.stringify(order)) throw new Error();
         updateSettingsUI(data.settings, false, ['reward_priority']);
     } catch (_) {
-        reportSettingsError(error, state.translations.gui?.settings?.reward_priority_error || '');
+        reportSettingsError(error, state.translations.gui?.settings?.reward_priority_error ||
+            'Could not save the reward order. Try again.');
         error.hidden = false;
     } finally {
         if (focused) {
