@@ -127,6 +127,7 @@ function parseDropNameBlacklist() { return []; }
         serverValue = update.allow_unlinked_campaigns;
         return {ok: true, json: async () => ({success: true, settings: {allow_unlinked_campaigns: serverValue}})};
     };
+    reconcileGameWatchSettings({games_to_watch: []});  // settings have loaded
     const autosave = saveSettings();
     input.checked = true;
     await onUnlinkedMiningChange();
