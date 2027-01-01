@@ -1086,8 +1086,8 @@ reward ID; prefer public Twitch CDN thumbnails, then banners, then campaign imag
 Artwork failures must not remove campaigns. These operations have no persisted hashes.
 
 A reply that cannot be read (not JSON, an unknown charset, nested too deep) raises `GQLServerError`, a
-`GQLException`. Callers handle it as one failed request, never as Twitch's refusal; it must not reach
-`Twitch.run()`, which would end the miner.
+`GQLException`. Callers handle it as one failed request, never as Twitch's refusal or as one bad entry of a
+batch; it must not reach `Twitch.run()`, which would end the miner.
 Treat an empty or undecodable claim reply as uncertain until a newer inventory
 read reconciles it. Direct HTTP reports `GQLServerError` and WEB sessions can report
 `SessionError` with REQUEST or RESPONSE. A duplicate event or an earlier read must
