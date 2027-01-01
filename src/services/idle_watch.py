@@ -1392,6 +1392,8 @@ class IdleWatchService:
                     raise
                 except GQLException:
                     answers.append(None)  # the caller logs the skip
+            if all(answer is None for answer in answers):
+                raise  # no entry got through (a rate limit, an empty reply): the whole request failed
             return answers
         return response if isinstance(response, list) else [response]
 

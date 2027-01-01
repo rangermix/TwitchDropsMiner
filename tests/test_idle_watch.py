@@ -193,6 +193,22 @@ async def test_unreadable_lookup_is_retried_and_skips_no_channel():
     assert {c.login for c in tw.channels.values()} == {"a", "b", "c"}
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("body", [b'{"error":"Too Many Requests","status":429}', b"", b"null"])
+async def test_lookup_that_fails_for_every_channel_is_retried_and_skips_none(body):
+    from src.exceptions import GQLException
+
+    svc, tw = service(idle=["a", "b", "c"])
+    async with _http_gql(body, "application/json") as (gql, _):
+        tw.gql_request = gql.request
+        with pytest.raises(GQLException):  # _tick logs it and tries again
+            await svc.track()
+    assert svc._skipped == set()
+    tw.gql_request = answers_by_login({n: user(i, n, live=False) for i, n in enumerate("abc", 1)})
+    await svc.track()
+    assert {c.login for c in tw.channels.values()} == {"a", "b", "c"}
+
+
 def test_live_channels_follow_list_order_and_skip_banned_offline():
     chans = {1: fake(1, 1, login="a"), 2: fake(2, 2, login="b", banned=True),
              3: fake(3, 3, login="c", online=False), 4: fake(4, 4, login="d")}
