@@ -43,5 +43,7 @@ class RewardPriority:
     def campaign_key(self, campaign: DropsCampaign) -> tuple[int, float]:
         now = datetime.now(UTC)
         return min((self.drop_key(drop) for drop in campaign.mineable_watch_drops
-                    if not drop.is_claimed and drop.starts_at <= now < drop.ends_at and drop.can_earn()),
+                    if not drop.is_claimed and drop.starts_at <= now < drop.ends_at
+                    and not drop.automatic_claim_expected
+                    and (drop.can_earn() or drop.opens_after_claim)),
                    default=(len(self.TYPES), float("inf")))
