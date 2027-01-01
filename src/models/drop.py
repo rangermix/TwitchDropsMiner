@@ -481,19 +481,23 @@ class TimedDrop(BaseDrop):
     @property
     def claim_unlocks_next(self) -> bool:
         """Whether a pending automatic claim opens another drop in this campaign."""
-        if not self.automatic_claim_expected:
-            return False
-        now, drops = datetime.now(UTC), self.campaign.timed_drops
-        return any(
-            self.id in drop.precondition_drops and drop.is_mineable
-            and drop.starts_at <= now < drop.ends_at
+        return self.automatic_claim_expected and any(
+            self.id in drop.precondition_drops and drop.opens_after_claim
+            for drop in self.campaign.watch_drops
+        )
+
+    @property
+    def opens_after_claim(self) -> bool:
+        """Whether only pending automatic claims keep this drop from being earned now."""
+        others = [self.campaign.timed_drops.get(pid) for pid in self.precondition_drops]
+        return (
+            self.is_mineable and self.starts_at <= datetime.now(UTC) < self.ends_at
+            and any(other is not None and other.automatic_claim_expected for other in others)
             # Another prerequisite may be waiting for its own claim.
             and all(
-                (other := drops.get(pid)) is not None
-                and (other.is_claimed or other.automatic_claim_expected)
-                for pid in drop.precondition_drops
+                other is not None and (other.is_claimed or other.automatic_claim_expected)
+                for other in others
             )
-            for drop in self.campaign.watch_drops
         )
 
     def report_twitch_minutes(self, minutes: int) -> None:

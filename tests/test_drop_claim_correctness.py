@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from src.auth.session_bundle import SessionError
+from src.config.reward_priority import RewardPriority
 from src.config.settings import AutoClaimPolicy
 from src.drop_history import DropHistory
 from src.exceptions import RequestException
@@ -139,6 +140,35 @@ async def test_only_a_next_watch_drop_that_is_open_now_is_worth_waiting_for(chan
     assert first.campaign.can_earn() is waits
     assert twitch.request_games_update.called is not waits
     twitch.drop_claims.clear()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("first_type", ["BADGE", "DIRECT_ENTITLEMENT"])
+async def test_pending_claim_uses_the_next_drops_reward_type_and_deadline(first_type):
+    twitch = _twitch()
+    twitch.settings.reward_priority = list(RewardPriority.TYPES)
+    twitch.settings.mining_benefits = dict.fromkeys(RewardPriority.TYPES, True)
+    policy = RewardPriority(twitch.settings)
+    # The prerequisite would win on type or, for matching types, its earlier deadline.
+    prerequisite = _drop("a", minutes=59) | {"endAt": "2098-01-01T00:00:00Z"}
+    prerequisite["benefitEdges"][0]["benefit"]["distributionType"] = first_type
+    following = _drop("b") | {"preconditionDrops": [{"id": "a"}]}
+    campaign = _campaign(twitch, prerequisite, following)
+    twitch._drops = dict(campaign.timed_drops)
+    first, second = campaign.timed_drops["a"], campaign.timed_drops["b"]
+    assert policy.campaign_key(campaign) == policy.drop_key(first)
+    first.report_twitch_minutes(60)
+    assert policy.campaign_key(campaign) == policy.drop_key(second)
+    first.update_claim("from-twitch")
+
+    async def respond(_operation):
+        assert first.automatic_claim_expected and second.opens_after_claim
+        assert policy.campaign_key(campaign) == policy.drop_key(second)
+        return CLAIMED
+
+    twitch.gql_request.side_effect = respond
+    assert await first.claim()
+    assert policy.campaign_key(campaign) == policy.drop_key(second)
 
 
 @pytest.mark.asyncio

@@ -107,7 +107,9 @@ Starting in v2.9.0, TDM can try another eligible channel after ten minutes of
 Twitch. It can return if the new channel fails. This does not override a manual pick.
 When a stream ends, TDM looks for another eligible channel. In
 [Manual Mode](docs/usage.md#channels-and-manual-selection), it tries the selected game first.
-It keeps the game eligible while an automatic claim is pending for the next drop in a chain.
+While an automatic claim is the last step to unlock the next drop, TDM keeps the game
+eligible. If you [rank reward types](docs/usage.md#reward-types), TDM uses the next
+drop's type and deadline to rank the campaign.
 
 ## Quick start
 

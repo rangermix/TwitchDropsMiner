@@ -503,9 +503,10 @@ lang/                # Translation JSON files (20 languages)
   construct a claim ID from minutes. Estimates, siblings and repeatable reward
   grants are not proof of completion. During the event wait and the in-flight
   automatic claim, keep the campaign eligible if a successor would open
-  (`claim_unlocks_next`): otherwise a re-plan or channel update in between ends
-  Manual Mode and switches channel. The confirmed claim then requests the games
-  update, not the completion. When the claim after a claim event fails, reload
+  (`claim_unlocks_next`). Rank the successor (`opens_after_claim`) by its own type
+  and deadline. Exclude the pending prerequisite (`automatic_claim_expected`) even
+  if receiving its claim ID makes `can_earn()` true again. To preserve Manual Mode,
+  defer the games update until claim confirmation. If the claim fails, reload
   inventory, which retries the claim, instead of resuming watching.
   See `tests/test_drop_claim_correctness.py`.
 - Auto-claim defaults on. Resolve the campaign override first, then the game
