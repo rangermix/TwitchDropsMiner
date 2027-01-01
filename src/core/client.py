@@ -675,8 +675,8 @@ class Twitch:
                 for campaign in self.inventory:
                     if not campaign.upcoming:
                         for drop in campaign.drops:
-                            if drop.can_auto_claim:
-                                await drop.claim()
+                            if drop.can_auto_claim and await drop.retry_claim():
+                                refresh_policy_ui = True
                 # figure out which games we want based on selected priorities
                 self.wanted_games.clear()
                 games_to_watch: list[str] = self.settings.games_to_watch

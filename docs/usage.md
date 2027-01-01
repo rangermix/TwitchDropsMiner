@@ -84,9 +84,11 @@ it. These mining choices are separate from the Inventory tab's display filters.
 
 Ordering is optional and disabled by default. Enable **Prefer reward types in this
 order**, then drag the rows or enter a position number, as in the Mining list. Changes
-save immediately. Higher rows come first among currently earnable rewards; a reward
-locked behind prerequisites does not yet receive its preferred type rank. Within the
-same type, earlier reward deadlines come first, followed by the existing game order.
+save immediately. Higher rows come first among currently earnable rewards. Within
+the same type, earlier reward deadlines come first, followed by the existing game order.
+When only an automatic claim stands between you and the next reward, TDM uses that
+reward's type and deadline to rank the campaign. The individual reward in the queue
+receives its type rank once the prerequisites are complete.
 Selected games always take precedence over additional fallback games. The queue uses
 the same order while keeping upcoming and sequential rewards visible. This does not
 reorder your saved game list.
@@ -223,12 +225,20 @@ linking.
 ## Choose when to claim drops
 
 If Twitch reports full watch time but the ready-to-claim event is missing,
-TDM checks inventory again after one minute. If an automatic claim would unlock
-the next drop, Manual Mode keeps the campaign eligible while waiting for the
-event and while Twitch processes the claim. A time estimate does not trigger
-a claim. The reward still needs a claim ID from Twitch and any required account
+TDM checks inventory again after one minute. If an automatic claim would unlock the
+next drop, TDM keeps the campaign eligible while waiting for the event and while
+Twitch processes the claim. If [reward ordering](#reward-types) is enabled, TDM uses
+the next drop's type and deadline to rank the campaign. A time estimate does not
+trigger a claim. The reward still needs a claim ID from Twitch and any required account
 link. A stale inventory refresh does not repeat a confirmed regular claim during
 the same session.
+
+If a claim fails after a ready-to-claim event, TDM reloads inventory and tries again.
+If Twitch refuses the claim after that refresh, TDM stops watching for that drop and
+any rewards that depend on it. Manual Mode can end if the game has no other eligible
+rewards. TDM can retry after a later inventory refresh or a change to mining settings
+if the drop is still eligible. If Twitch sends no usable claim result, TDM checks
+inventory before trying again.
 
 TDM claims eligible drops automatically by default. Since v2.8.0, you can change this:
 
