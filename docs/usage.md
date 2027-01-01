@@ -233,6 +233,13 @@ trigger a claim. The reward still needs a claim ID from Twitch and any required 
 link. A stale inventory refresh does not repeat a confirmed regular claim during
 the same session.
 
+If a claim fails after a ready-to-claim event, TDM reloads inventory and tries again.
+If Twitch refuses the claim after that refresh, TDM stops watching for that drop and
+any rewards that depend on it. Manual Mode can end if the game has no other eligible
+rewards. TDM can retry after a later inventory refresh or a change to mining settings
+if the drop is still eligible. If Twitch sends no usable claim result, TDM checks
+inventory before trying again.
+
 TDM claims eligible drops automatically by default. Since v2.8.0, you can change this:
 
 - **Settings → Mining → Automatically claim rewards** sets the global default.

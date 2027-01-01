@@ -31,6 +31,7 @@ with Python, third-party hosting, and services operated for other users are not 
   If a claim reply is unreadable, TDM checks fresh inventory before retrying the claim.
 - In images with this feature, keep the default automatic claiming or
   [choose when to claim drops yourself](docs/usage.md#choose-when-to-claim-drops).
+  If Twitch refuses a claim after an inventory refresh, TDM moves on to other eligible drops.
 - Starting in v2.7.0, track [watch-based Open Reward Campaigns](docs/troubleshooting.md#no-campaigns-or-no-progress)
   and see how many times you have earned a repeat reward. Builds with artwork fallback
   show a reward banner or campaign image when the thumbnail is missing.

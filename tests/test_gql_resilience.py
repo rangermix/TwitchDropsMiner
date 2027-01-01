@@ -421,8 +421,11 @@ async def test_unreadable_claim_reply_does_not_stop_the_miner(tmp_path, monkeypa
 
         client.gql_request = request
         await _run(client)
+        drop = campaign.timed_drops["a"]
+        assert not drop.claim_refused and drop.can_earn()
+        await drop.retry_claim()
     reply_count.assert_called_once()
-    assert not campaign.timed_drops["a"].is_claimed
+    assert not drop.is_claimed
     assert client.watching_channel.get_with_default(None).id == watched.id
 
 

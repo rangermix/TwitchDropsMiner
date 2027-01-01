@@ -29,7 +29,7 @@ def _campaign(cid="c1", *, ends_in=timedelta(hours=5), game=GAME, earnable=True,
               active=True):
     drop = SimpleNamespace(
         is_watch_drop=True, is_claimed=False, is_mineable=True, ends_at=NOW + ends_in,
-        awaiting_account_link=False, claim_held=False, waiting_for_claim=False,
+        awaiting_account_link=False, claim_held=False, claim_refused=False, waiting_for_claim=False,
         get_wanted_unclaimed_benefits=lambda benefits: ["Badge"] if wanted and benefits == {"BADGE": True} else [],
     )
     return SimpleNamespace(
