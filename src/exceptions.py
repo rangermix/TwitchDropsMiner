@@ -100,6 +100,7 @@ class GQLException(RequestException):
 
 class GQLServerError(GQLException):
     """
-    A single-attempt mutation answered with a server-side error (a timeout, an unavailable
-    service) or without a readable error: Twitch may have run it.
+    No usable answer to the request as a whole: a reply that cannot be read, or a single-attempt
+    mutation answered with a server-side error (a timeout, an unavailable service) or without
+    a readable error. Twitch may have run a mutation.
     """

@@ -15,6 +15,7 @@ import pytest
 
 from src.config import GQL_OPERATIONS, MAX_CHANNELS, State, WebsocketTopic
 from src.core.client import Twitch
+from src.exceptions import GQLServerError
 from src.models.campaign import DropsCampaign
 from src.models.channel import Channel
 from src.models.game import Game
@@ -23,6 +24,7 @@ from src.services.channel_service import ChannelService
 from src.services.idle_watch import IDLE_VISIT_SECONDS, RESTART_SECONDS, IdleWatchService
 from src.services.message_handlers import MessageHandlerService
 from src.services.watch_service import WatchService
+from tests.test_gql_resilience import _http_gql
 from tests.test_idle_points import POINTS_OPTIONS
 
 
@@ -176,6 +178,19 @@ async def test_track_makes_room_before_it_adds_the_stream_topics(gave_up, synced
     # because the watched channel (raids) is not picked yet
     assert [c[0] for c in order.mock_calls] == ["make_room", "add_topics", *synced]
     order.make_room.assert_called_once_with(4)
+
+
+@pytest.mark.asyncio
+async def test_unreadable_lookup_is_retried_and_skips_no_channel():
+    svc, tw = service(idle=["a", "b", "c"])
+    async with _http_gql(b"<html>Forbidden</html>", "text/html") as (gql, reply_count):
+        tw.gql_request = gql.request
+        with pytest.raises(GQLServerError):  # _tick logs it and tries again
+            await svc.track()
+    reply_count.assert_called_once()  # not once more for each channel
+    tw.gql_request = answers_by_login({n: user(i, n, live=False) for i, n in enumerate("abc", 1)})
+    await svc.track()
+    assert {c.login for c in tw.channels.values()} == {"a", "b", "c"}
 
 
 def test_live_channels_follow_list_order_and_skip_banned_offline():

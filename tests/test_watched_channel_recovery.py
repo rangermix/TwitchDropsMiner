@@ -10,14 +10,14 @@ from unittest.mock import AsyncMock, MagicMock
 import aiohttp
 import pytest
 
-from src.config import State
+from src.config import GQL_OPERATIONS, State
 from src.exceptions import ExitRequest, MinerException
 from src.i18n import _
 from src.models.channel import Channel, Stream
 from src.models.game import Game
 from src.services.watch_service import WatchService
 from src.utils.async_helpers import AwaitableValue
-from tests.test_drop_claim_correctness import _campaign, _drop
+from tests.test_drop_claim_correctness import CLAIMED, _campaign, _drop
 from tests.test_session_lifecycle import miner
 
 
@@ -125,6 +125,93 @@ async def test_reload_keeps_tracking_live_channel_outside_directory_results(tmp_
     # Without its topics a later stream-down event could never arrive.
     topics = {str(topic) for topic in client.websocket.add_topics.call_args.args[0]}
     assert {"video-playback-by-id.1", "broadcast-settings-update.1"} <= topics
+
+
+REFUSED = {"data": {"claimDropRewards": {"status": "NOPE"}}}
+
+
+def _claiming_miner(tmp_path, monkeypatch, *claims, extra=(), instance="from-twitch"):
+    """Re-plan with a finished drop that Twitch answers with these claim replies."""
+    client, watched = _reloading_miner(
+        tmp_path, monkeypatch, discovered=[1, 2], stream_status=[LIVE],
+    )
+    following = _drop("b") | {"preconditionDrops": [{"id": "a"}]}
+    campaign = _campaign(client, _drop("a", minutes=60, instance=instance), following, *extra)
+    other = _campaign(client, _drop("c"))
+    other.id, other.game = "other", Game({"id": "2", "name": "Other Game"})
+    client.get_live_streams.return_value[1]._stream.game = other.game
+    vars(client.settings).update(
+        games_to_watch=[campaign.game.name, other.game.name], priority_list_only=True,
+        mining_benefits={"DIRECT_ENTITLEMENT": True}, reward_priority=[], drop_name_blacklist=[],
+        allow_unlinked_campaigns=False, proxy="",
+        telegram_bot_token="", telegram_chat_id="", discord_webhook_url="",
+    )
+    client.gui.broadcast_wanted_items_now = AsyncMock()
+    client._campaign_alerts = MagicMock()
+    client.inventory, client._drops = [other, campaign], dict(campaign.timed_drops)
+    replies, claim = list(claims), GQL_OPERATIONS["ClaimDrop"]["operationName"]
+
+    async def gql(operation):
+        return replies.pop(0) if operation["operationName"] == claim else LIVE
+
+    client.gql_request = gql
+    client._state = State.GAMES_UPDATE
+    return client, watched, campaign, replies
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("retry, stays", [(CLAIMED, True), (REFUSED, False)])
+async def test_claim_refused_after_a_reload_ends_manual_mode(tmp_path, monkeypatch, retry, stays):
+    # The finished drop keeps its claim ID, but watching it earns nothing.
+    client, watched, campaign, replies = _claiming_miner(tmp_path, monkeypatch, retry)
+    client._manual_target_channel, client._manual_target_game = watched, campaign.game
+    await _run(client)
+    assert not replies
+    assert client.is_manual_mode() is stays
+    assert client.watching_channel.get_with_default(None).id == (1 if stays else 2)
+    if retry == REFUSED:
+        client.gui.inv.refresh_campaigns.assert_called_with(client.inventory)
+        client.gui.broadcast_wanted_items.assert_called()
+        assert campaign.timed_drops["b"].waiting_for_claim
+
+
+@pytest.mark.asyncio
+async def test_replan_before_the_reload_of_a_failed_claim_keeps_manual_mode(tmp_path, monkeypatch):
+    client, watched, campaign, replies = _claiming_miner(
+        tmp_path, monkeypatch, REFUSED, REFUSED, instance=None,
+    )
+    client._manual_target_channel, client._manual_target_game = watched, campaign.game
+    waiting = asyncio.Event()
+
+    async def hold(_seconds):
+        waiting.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr("src.services.message_handlers.asyncio", SimpleNamespace(sleep=hold))
+    event = asyncio.create_task(client._message_handler_service.process_drops(1, {
+        "type": "drop-claim", "data": {"drop_id": "a", "drop_instance_id": "from-twitch"},
+    }))
+    await waiting.wait()
+    client.request_inventory_refresh.assert_not_called()
+    await _run(client)
+    event.cancel()
+    await asyncio.gather(event, return_exceptions=True)
+    assert not replies
+    assert client.is_manual_mode()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("next_drop_claimed", [False, True])
+async def test_refused_drop_does_not_keep_a_campaign_with_only_unwanted_rewards(
+    tmp_path, monkeypatch, next_drop_claimed,
+):
+    badge = _drop("badge")
+    badge["benefitEdges"][0]["benefit"]["distributionType"] = "BADGE"
+    client, _, campaign, replies = _claiming_miner(tmp_path, monkeypatch, REFUSED, extra=[badge])
+    campaign.timed_drops["b"].is_claimed = next_drop_claimed
+    await _run(client)
+    assert not replies
+    assert client.watching_channel.get_with_default(None).id == 2
 
 
 @pytest.mark.asyncio
@@ -554,3 +641,32 @@ async def test_failed_watch_detects_offline_channel_without_stream_down(tmp_path
         await asyncio.gather(task, return_exceptions=True)
     assert not watched.online
     assert client._state is State.CHANNEL_SWITCH
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reward_priority", [[], ["DIRECT_ENTITLEMENT", "BADGE", "EMOTE", "UNKNOWN"]])
+async def test_replan_during_the_claim_wait_keeps_the_channel_with_reward_priority(
+    tmp_path, monkeypatch, reward_priority,
+):
+    client, watched = _reloading_miner(tmp_path, monkeypatch, discovered=[1, 2], stream_status=[LIVE] * 9)
+    chain = _campaign(client, _drop("a", minutes=59), _drop("b") | {"preconditionDrops": [{"id": "a"}]})
+    other = _campaign(client, _drop("c"))
+    other.id, other.game = "other", Game({"id": "2", "name": "Other Game"})
+    rival = client.get_live_streams.return_value[1]
+    rival._stream.game = other.game
+    vars(client.settings).update(
+        proxy="", games_to_watch=[chain.game.name, other.game.name], reward_priority=reward_priority,
+        mining_benefits={"DIRECT_ENTITLEMENT": True}, drop_name_blacklist=[], priority_list_only=True,
+        allow_unlinked_campaigns=False, telegram_bot_token="", telegram_chat_id="", discord_webhook_url="",
+    )
+    client.gui.broadcast_wanted_items_now, client._campaign_alerts = AsyncMock(), MagicMock()
+    client.inventory, client._drops = [other, chain], dict(chain.timed_drops)
+    client.wanted_games = [chain.game, other.game]
+    chain.timed_drops["a"].report_twitch_minutes(60)
+    try:
+        assert chain.can_earn(watched) and not client.should_switch(rival)
+        client._state = State.GAMES_UPDATE
+        await _run(client)
+        assert client.watching_channel.get_with_default(None).id == watched.id
+    finally:
+        client.drop_claims.clear()

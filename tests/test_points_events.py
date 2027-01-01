@@ -726,22 +726,37 @@ async def test_malformed_outcomes_are_skipped_at_send_time():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("reply", "code"), [
-    ({"data": {"makePrediction": {"prediction": None, "error": {"code": "NOT_ENOUGH_POINTS"}}}}, "NOT_ENOUGH_POINTS"),
-    ({"data": {"makePrediction": None}}, "unknown"),
-    ({"data": {"makePrediction": {"prediction": None, "error": {}}}}, "unknown"),  # an empty error
-    ({"data": {"makePrediction": {"prediction": {"id": "p"}, "error": {"code": ""}}}}, "unknown"),
-    ({}, "unknown"),
+async def test_a_named_bet_error_is_a_refusal_and_never_resent():
+    svc, tw, *_ = setup(reply={"data": {"makePrediction": {"prediction": None, "error": {"code": "NOT_ENOUGH_POINTS"}}}})
+    await svc.events.predictions.process_event(1, event())
+    await settle()
+    await svc.events.predictions.process_event(1, event())
+    await settle()
+    assert len(sent(tw)) == 1
+    tw.gui.points.log.assert_called_once_with("bet_failed", channel="A", code="NOT_ENOUGH_POINTS")
+    assert "e1" in svc.events.predictions._placed
+    assert svc.bets == 0  # the points were not spent
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reply", [
+    {"data": {"makePrediction": None}},
+    {"data": {"makePrediction": {"prediction": None, "error": {}}}},  # an empty error
+    {"data": {"makePrediction": {"prediction": {"id": "p"}, "error": {"code": ""}}}},
+    {"data": {"makePrediction": {"prediction": None, "error": {"code": "UNKNOWN"}}}},
+    {},
 ])
-async def test_bet_error_replies_are_logged_and_never_resent(reply, code):
+async def test_a_bet_reply_without_a_named_error_may_be_placed_and_counts_as_spent(reply):
     svc, tw, *_ = setup(reply=reply)
     await svc.events.predictions.process_event(1, event())
     await settle()
     await svc.events.predictions.process_event(1, event())
     await settle()
     assert len(sent(tw)) == 1
-    tw.gui.points.log.assert_called_once_with("bet_failed", channel="A", code=code)
+    tw.gui.points.log.assert_called_once_with("bet_unknown", points=50, channel="A", title="Who wins?")
     assert "e1" in svc.events.predictions._placed
+    assert svc.bets == 1
+    assert [r["status"] for r in svc.bet_log.entries(42)] == ["sending"]  # still waits for its result
 
 
 @pytest.mark.asyncio
