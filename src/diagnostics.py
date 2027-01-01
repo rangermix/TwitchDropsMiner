@@ -60,7 +60,7 @@ class Diagnostics:
     EXCEPTIONS = frozenset({"ValueError", "TypeError", "KeyError", "IndexError", "RuntimeError", "OSError",
                             "PermissionError", "FileNotFoundError", "TimeoutError", "CancelledError", "ClientError",
                             "ClientConnectionError", "ClientConnectorError", "ClientSSLError", "ClientPayloadError",
-                            "HTTPException", "GQLException", "MinerException", "SessionError", "LoginException", "WebsocketClosed"})
+                            "HTTPException", "GQLException", "GQLServerError", "MinerException", "SessionError", "LoginException", "WebsocketClosed"})
     ERROR_CODES = frozenset({"AUTH", "IDENTITY", "ACCOUNT_MISMATCH", "CATALOG", "REQUEST", "FILE", "FORMAT", "EXPIRED",
                              "REPLAY", "SDK_EXPIRED", "SDK_TIMEOUT", "SDK_ISSUANCE", "SDK_COOKIE", "SDK_PAGE", "SDK_SEED",
                              "CAPTURE_TIMEOUT", "STOPPED", "STALE", "UNAUTHENTICATED", "FORBIDDEN", "PERSISTED_QUERY_NOT_FOUND"})

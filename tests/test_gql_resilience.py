@@ -17,7 +17,7 @@ from src.auth.imported_session import SessionTransport
 from src.auth.session_bundle import SessionError
 from src.config import GQL_OPERATIONS, State
 from src.config.client_info import ClientType
-from src.exceptions import ExitRequest, GQLException
+from src.exceptions import ExitRequest, GQLException, GQLServerError
 from src.services.inventory_service import INVENTORY_RETRY_DELAY, InventoryService
 from tests.test_auto_claim import _campaign_payload
 from tests.test_drop_claim_correctness import _campaign, _drop, _twitch
@@ -332,6 +332,18 @@ async def test_unreadable_reply_is_a_failed_request(body, content_type):
     async with _http_gql(body, content_type) as (client, reply_count):
         with pytest.raises(GQLException):
             await client.request(GQL_OPERATIONS["Inventory"])
+    reply_count.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_unreadable_reply_to_a_bet_is_no_refusal():
+    bet = GQL_OPERATIONS["MakePrediction"].with_variables({"input": {
+        "eventID": "e1", "outcomeID": "o1", "points": 10, "transactionID": "t1",
+    }})
+    async with _http_gql(b"<html>Forbidden</html>", "text/html") as (client, reply_count):
+        # Predictions read a plain GQLException as Twitch's refusal; this bet may have been placed.
+        with pytest.raises(GQLServerError):
+            await client.request(bet)
     reply_count.assert_called_once()
 
 

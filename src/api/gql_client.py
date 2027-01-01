@@ -155,9 +155,8 @@ class GQLClient:
                             response_json = await response.json()
                         except (aiohttp.ContentTypeError, ValueError, LookupError, RecursionError):
                             # An HTML error page or a cut-off body: a failed request, not a crash.
-                            raise GQLException(
-                                f"Unreadable GraphQL response (HTTP {response.status})"
-                            ) from None
+                            # A mutation sent once may have run: only a plain GQLException is a refusal.
+                            raise GQLServerError(f"Unreadable GraphQL response (HTTP {response.status})") from None
 
             if not private:
                 gql_logger.debug("GQL Response: %s", response_json)
