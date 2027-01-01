@@ -18,7 +18,7 @@ from src.config.client_info import ClientType
 from src.exceptions import ExitRequest, GQLException
 from src.services.inventory_service import INVENTORY_RETRY_DELAY, InventoryService
 from tests.test_auto_claim import _campaign_payload
-from tests.test_drop_claim_correctness import _campaign, _drop
+from tests.test_drop_claim_correctness import _campaign, _drop, _twitch
 from tests.test_watched_channel_recovery import LIVE, _channel, _reloading_miner, _run
 
 
@@ -308,7 +308,7 @@ async def _http_gql(body, content_type):
 
     async def reply(request):
         reply_count()
-        return web.Response(status=403, body=body, content_type=content_type)
+        return web.Response(status=403, body=body, headers={"Content-Type": content_type})
 
     app = web.Application()
     app.router.add_post("/gql", reply)
@@ -331,6 +331,37 @@ async def test_unreadable_reply_is_a_failed_request(body, content_type):
         with pytest.raises(GQLException):
             await client.request(GQL_OPERATIONS["Inventory"])
     reply_count.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("body, content_type", [
+    (b"<html>Forbidden</html>", "text/html"),
+    (b'{"data":', "application/json"),
+    (b"", "application/json"),
+    (b"null", "application/json"),
+    (b'{}', "application/json; charset=base64"),
+    (b'[' * 3000 + b']' * 3000, "application/json"),
+    (b'{"errors":[{"message":"unconfirmed"}]}', "application/json"),
+])
+async def test_unreadable_claim_waits_for_fresh_inventory(body, content_type):
+    twitch = _twitch()
+    payload = _drop("a", minutes=60, instance="from-twitch")
+    drop = _campaign(twitch, payload).timed_drops["a"]
+    async with _http_gql(body, content_type) as (client, reply_count):
+        twitch.gql_request = client.request
+        with patch("src.models.drop.monotonic", return_value=10.0):
+            assert not await drop.claim()
+        assert not await drop.claim()
+        stale = _campaign(twitch, payload).timed_drops["a"]
+        stale.reconcile_claim(9.0)
+        assert not await stale.claim()
+        payload["self"]["isClaimed"] = True
+        fresh = _campaign(twitch, payload).timed_drops["a"]
+        fresh.reconcile_claim(11.0)
+        assert await fresh.claim()
+        assert not twitch.drop_claims.uncertain_at
+    reply_count.assert_called_once()
+    twitch.drop_history.record.assert_not_called()
 
 
 @pytest.mark.asyncio
