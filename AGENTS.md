@@ -1325,7 +1325,9 @@ protocol rejection; preserve rejection and target-cleanup assertions.
   outside Git, the Docker build context, and the wiki publication surface.
 - `.github/workflows/version-release.yml` is the release entry point. It must provision
   `uv`, update `src/version.py`, `pyproject.toml`, and `uv.lock` together, and validate all
-  three before creating a release branch or tag. Release notes read `GEMINI_API_KEY`
+  three before creating a release branch or tag. The version bump runs `uv lock`.
+  Compare the released dependency versions with the reviewed lockfile when shipping
+  dependency fixes. Release notes read `GEMINI_API_KEY`
   from the step environment and send it as a header, never as an argument or URL.
   Keep data preservation and session recovery instructions in the current installation
   and authentication guides. Prepare versioned frontend cache keys through the
