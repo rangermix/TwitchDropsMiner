@@ -1400,7 +1400,7 @@ The application uses a web-based interface accessible via browser:
 - `console_output` - New log lines
 - `channel_add/update/remove` - Channel list changes
 - `drop_progress` - Drop mining progress
-- `campaign_add` - New campaign added
+- `inventory_clear`, `inventory_batch_update` - Inventory reload: one clear, then every campaign in one event
 - `login_required` - Prompt for credentials
 - `settings_updated` - Settings changed
 
