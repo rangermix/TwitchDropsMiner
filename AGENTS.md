@@ -274,6 +274,8 @@ lang/                # Translation JSON files (20 languages)
   Retire socket status before pool index reuse so late callbacks cannot change totals.
   The pool owns retiring sockets until their callbacks drain, including after cancellation.
   See `tests/test_dashboard_events.py`.
+  Changes of only the viewer count wait up to 5 seconds and go out together as
+  `channel_viewers`; every other channel change goes out at once.
 - Serves static web frontend from `web/` directory
 - Integrates with WebGUIManager via `set_managers()`
 - The Settings **Clear All Cache** action discards local campaign, channel, and other
