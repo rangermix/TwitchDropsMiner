@@ -261,6 +261,8 @@ lang/                # Translation JSON files (20 languages)
   partial-save replies preserve it. Disable duplicate submissions and keep actions
   outside the campaign toggle. Coverage:
   `tests/test_inventory_watch_controls.py`. Asset changes need the release cache-key bump.
+- Reject saves until the dashboard has loaded the relevant settings. Page defaults
+  must never overwrite the saved Mining list, mining hours or reward type order.
 
 - REST API endpoints: `/api/status`, `/api/channels`, `/api/campaigns`, `/api/settings`, `/api/session`, `/api/session/finish`, `/api/session/retry`, `/api/session/logout`, `/api/session/vnc`, `/api/reload`, `/api/cache/clear`, `/api/close`, `/api/version`, `/api/history`, `/api/history/export.csv`, `/api/history/stats`
 - Socket.IO server for real-time bi-directional communication
