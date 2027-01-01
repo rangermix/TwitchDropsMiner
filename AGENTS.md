@@ -339,6 +339,9 @@ lang/                # Translation JSON files (20 languages)
 
 **src/config/settings.py** - Application settings:
 
+- Wait for the saved Mining list before queueing dashboard autosaves. Mining hours
+  and reward order each require their own loaded value. If a user tries to save
+  too early, show an error even while translations are loading.
 - Games to watch list (auto-populated from available campaigns if empty)
 - Available from v2.3.0, `priority_list_only` defaults to true. Disable it to append
   other eligible games to the runtime wanted queue without changing saved Mining list. Both modes use
