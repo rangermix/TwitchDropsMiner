@@ -1074,9 +1074,10 @@ Keep artwork separate from progress and catalog reads. Match by campaign, group 
 reward ID; prefer public Twitch CDN thumbnails, then banners, then campaign images.
 Artwork failures must not remove campaigns. These operations have no persisted hashes.
 
-An empty or undecodable HTTP reply raises `GQLException`. Treat a claim that raises
-this error as uncertain until a newer inventory read reconciles
-it. A duplicate event or an earlier read must not replay the claim or stop the miner.
+Treat an empty or undecodable claim reply as uncertain until a newer inventory
+read reconciles it. Direct HTTP reports `GQLException` and WEB sessions can report
+`SessionError` with REQUEST or RESPONSE. A duplicate event or an earlier read must
+not replay the claim or stop the miner.
 
 Regular inventory reads are all-or-nothing. A failed required read or details batch
 keeps the last complete snapshot and healthy channel, or waits in IDLE on first load.
