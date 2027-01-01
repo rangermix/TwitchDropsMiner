@@ -389,8 +389,11 @@ class BaseDrop:
         data = response.get("data") if isinstance(response, dict) and not response.get("errors") else None
         claim = data.get("claimDropRewards") if isinstance(data, dict) and not data.get("errors") else None
         status = claim.get("status") if isinstance(claim, dict) else None
-        if not isinstance(status, str) or not re.fullmatch(r"[A-Z][A-Z_0-9]*", status):
-            raise GQLException("Missing or invalid claim status")
+        if (
+            not isinstance(status, str) or not re.fullmatch(r"[A-Z][A-Z_0-9]*", status)
+            or status in ("PENDING", "UNKNOWN")
+        ):
+            raise GQLException("Unconfirmed claim status")
         return status in ("ELIGIBLE_FOR_ALL", "DROP_INSTANCE_ALREADY_CLAIMED")
 
 

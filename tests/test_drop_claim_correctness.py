@@ -315,6 +315,8 @@ async def test_retry_without_a_refusal_keeps_the_drop_earnable(case):
     {"data": {"claimDropRewards": {}}}, {"data": {"claimDropRewards": {"status": " "}}},
     {"data": {"claimDropRewards": {"status": 1}}},
     {"data": {"claimDropRewards": {"status": "bad status"}}},
+    {"data": {"claimDropRewards": {"status": "PENDING"}}},
+    {"data": {"claimDropRewards": {"status": "UNKNOWN"}}},
     {"errors": [{}], "data": {"claimDropRewards": {"status": "NOPE"}}},
 ])
 async def test_unclear_claim_reply_waits_for_a_new_inventory_before_retry(reply):
