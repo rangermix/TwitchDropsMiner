@@ -276,8 +276,8 @@ class BaseDrop:
             result = await self._claim()
         except RequestInvalid:
             return self.is_claimed
-        except SessionError as exc:
-            if exc.code not in ("REQUEST", "RESPONSE"):
+        except (SessionError, GQLException) as exc:
+            if isinstance(exc, SessionError) and exc.code not in ("REQUEST", "RESPONSE"):
                 raise
             # Only a new inventory request can reconcile an ambiguous write. A queued
             # policy update, duplicate websocket event or already-running read cannot.
@@ -359,17 +359,12 @@ class BaseDrop:
             return True
         if not self.can_claim:
             return False
-        try:
-            operation = GQL_OPERATIONS["ClaimDrop"].with_variables(
-                {"input": {"dropInstanceID": self.claim_id}}
-            )
-            operation.single_attempt = self.single_attempt_claim
-            operation.dispatch_allowed = lambda: self.can_auto_claim
-            response = await self._twitch.gql_request(operation)
-        except GQLException:
-            # regardless of the error, we have to assume
-            # the claiming operation has potentially failed
-            return False
+        operation = GQL_OPERATIONS["ClaimDrop"].with_variables(
+            {"input": {"dropInstanceID": self.claim_id}}
+        )
+        operation.single_attempt = self.single_attempt_claim
+        operation.dispatch_allowed = lambda: self.can_auto_claim
+        response = await self._twitch.gql_request(operation)
         data = response.get("data") if isinstance(response, dict) else None
         if not isinstance(data, dict):
             return False

@@ -339,6 +339,9 @@ lang/                # Translation JSON files (20 languages)
 
 **src/config/settings.py** - Application settings:
 
+- Wait for the saved Mining list before queueing dashboard autosaves. Mining hours
+  and reward order each require their own loaded value. If a user tries to save
+  too early, show an error even while translations are loading.
 - Games to watch list (auto-populated from available campaigns if empty)
 - Available from v2.3.0, `priority_list_only` defaults to true. Disable it to append
   other eligible games to the runtime wanted queue without changing saved Mining list. Both modes use
@@ -1071,6 +1074,11 @@ missing artwork). Run the optional queries concurrently with individual 5 s time
 Keep artwork separate from progress and catalog reads. Match by campaign, group and
 reward ID; prefer public Twitch CDN thumbnails, then banners, then campaign images.
 Artwork failures must not remove campaigns. These operations have no persisted hashes.
+
+Treat an empty or undecodable claim reply as uncertain until a newer inventory
+read reconciles it. Direct HTTP reports `GQLException` and WEB sessions can report
+`SessionError` with REQUEST or RESPONSE. A duplicate event or an earlier read must
+not replay the claim or stop the miner.
 
 Regular inventory reads are all-or-nothing. A failed required read or details batch
 keeps the last complete snapshot and healthy channel, or waits in IDLE on first load.
