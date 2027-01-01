@@ -1554,8 +1554,8 @@ live in `gui.points`, translated in every locale.
   20), so the listed channels, their stream topics and every event topic fit the pool;
   with 1 slot it stays `MAX_CHANNELS`. Side candidates (`side_candidate()`) are live
   listed channels, not `can_watch()`, not `watching_channel` (by id), and whose broadcast has
-  an AvailableDrops answer without a blocking campaign (`_blocking()`, owner decision
-  2026-12-09): a blocking id maps through `_campaigns` to a campaign whose `game` is in
+  an AvailableDrops answer without a blocking campaign (`_blocking()`):
+  a blocking id maps through `_campaigns` to a campaign whose `game` is in
   `wanted_games`, whose game is not special (`Game.is_special()`), and that
   `can_earn(channel, ignore_channel_status=True)`. `_side_drops` keeps the campaign ids,
   judged at each check because `wanted_games` changes at every inventory reload. Unknown
