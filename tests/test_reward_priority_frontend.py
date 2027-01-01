@@ -349,6 +349,10 @@ let availableGames=new Set(),selectedInventoryGames=[];const bodies=[];
 async function fetch(url,options){bodies.push(JSON.parse(options.body));return {ok:true,json:async()=>({success:true,settings:{mining_benefits:{BADGE:true}}})};}
 (async()=>{
 await saveSettings();
+assert.equal(bodies.length,0);  // a save before settings load would store defaults
+updateSettingsUI({games_to_watch:[]},true);
+await saveSettings();
+assert.equal(bodies.length,1);
 assert.equal('mining_benefits' in bodies[0],false);
 updateSettingsUI({mining_benefits:{BADGE:true,EMOTE:true}},true);
 state.settings.mining_benefits={BADGE:false,EMOTE:true};
@@ -359,4 +363,22 @@ assert.deepEqual(bodies.at(-1).mining_benefits,{BADGE:false,EMOTE:true});
 updateSettingsUI({mining_benefits:{BADGE:true,EMOTE:false}},true);
 assert.deepEqual(state.settings.mining_benefits,{BADGE:true,EMOTE:false});
 })().catch(e=>{console.error(e);process.exit(1)});
+""")
+
+
+@pytest.mark.skipif(NODE is None, reason='Node required')
+def test_reward_order_change_before_settings_and_translations_load_shows_error_without_saving():
+    run_rewards(r"""
+state.settings={};state.translations={};ok(rewardTypes);
+enabled().checked=true;
+await saveRewardPriority(rewardTypes);
+assert.deepEqual(calls,[],'the page default would replace the stored order');
+assert.equal(enabled().checked,false);
+const error=document.getElementById('reward-priority-error');
+assert.equal(error.hidden,false);
+assert.equal(error.textContent,'Could not save the reward order. Try again.');
+updateSettingsUI({reward_priority:[]});
+await saveRewardPriority(rewardTypes);
+assert.deepEqual(calls,[{reward_priority:rewardTypes}]);
+assert.equal(error.hidden,true);
 """)
