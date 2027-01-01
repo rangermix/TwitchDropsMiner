@@ -687,3 +687,20 @@ def test_filter_bar_groups_chips_under_translated_headings():
     for path in (ROOT / 'lang').glob('*.json'):
         filters = json.loads(path.read_text(encoding='utf-8'))['gui']['inventory']['filters']
         assert filters['status_heading'].strip() and filters['rewards_heading'].strip(), path
+
+
+@pytest.mark.parametrize("local_edit", ["", "state.settings.games_to_watch=['New'];"])
+def test_a_save_before_settings_load_sends_nothing_and_a_later_one_keeps_the_mining_list(local_edit):
+    run_inventory(r"""
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const reportSettingsError=()=>{};
+const saved=[...state.settings.games_to_watch,'Saved'];
+gameWatchWrites.confirmed=null;gameWatchWrites.draft=null;state.settings={};
+__EDIT__
+await saveSettings();
+assert.equal(requests.length,0);
+state.settings={games_to_watch:saved};reconcileGameWatchSettings(state.settings);
+const later=saveSettings();await tick();
+assert.equal(requests.length,1);
+assert.deepEqual(JSON.parse(requests[0].options.body).games_to_watch,saved);
+""".replace("__EDIT__", local_edit))
