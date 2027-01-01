@@ -24,6 +24,7 @@ class StreamSelector:
                 or not drop.is_mineable
                 or drop.awaiting_account_link
                 or drop.claim_held is True
+                or drop.claim_refused is True
                 or drop.waiting_for_claim is True
             ):
                 continue

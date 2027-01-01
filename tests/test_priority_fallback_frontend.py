@@ -273,6 +273,7 @@ def test_unrelated_autosave_cannot_revert_priority_mode_save_in_flight():
             games_to_watch: games, priority_list_only: serverMode,
         }})};
     };
+    reconcileGameWatchSettings({games_to_watch: games});  // settings have loaded
     const autosave = saveSettings();
     input.checked = false;
     await onPriorityModeChange();
