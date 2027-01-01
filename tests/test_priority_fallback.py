@@ -1,6 +1,7 @@
 """Real campaign regressions for optional runtime priority-list fallback."""
 
 import asyncio
+from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -8,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from src.config import MAX_INT, State
+from src.config.settings import default_settings
 from src.core.client import Twitch
 from src.models.campaign import DropsCampaign
 from src.models.channel import Channel, Stream
@@ -441,3 +443,44 @@ def test_excluded_games_do_not_change_strict_mode():
     campaigns = [_campaign("a", "Alpha", settings=settings), _campaign("b", "Beta", game_id=2, settings=settings)]
 
     assert _names(StreamSelector().get_wanted_game_tree(settings, campaigns)) == ["Alpha"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("others", "excluded", "queued", "stays"),
+    [
+        (False, True, True, False),  # nothing else to mine
+        (True, True, True, False),
+        (False, False, True, True),  # not on the Mining list, still allowed
+        (False, False, False, True),  # allowed, only out of the queue for now
+    ],
+)
+async def test_excluding_the_manual_game_ends_manual_mode(
+    tmp_path, monkeypatch, others, excluded, queued, stays
+):
+    # Imported here: test_reward_campaigns imports this module.
+    from tests.test_reward_campaigns import GTA, OTHER, _regular
+    from tests.test_watched_channel_recovery import LIVE, _reloading_miner
+
+    live = deepcopy(LIVE)  # the watched streamer plays the manual game
+    live["data"]["user"]["broadcastSettings"]["game"] = {"id": GTA["id"], "name": GTA["displayName"]}
+    client, watched = _reloading_miner(tmp_path, monkeypatch, discovered=[], stream_status=[live] * 9)
+    client.settings.mining_benefits = default_settings["mining_benefits"].copy()
+    client.settings.notification_events = {}
+    client.settings.priority_list_only = False
+    client.settings.games_to_watch = []
+    client.settings.excluded_games = [GTA["displayName"]] if excluded else []
+    client.inventory = [_regular(client, game) for game in ((GTA, OTHER) if others else (GTA,))]
+    client._campaigns = {campaign.id: campaign for campaign in client.inventory}
+    manual_game = client.inventory[0].game
+    if not queued:
+        client._stream_selector.get_wanted_games = MagicMock(return_value=[])
+    watched._stream.game = manual_game
+    client.wanted_games = [campaign.game for campaign in client.inventory]
+    client.enter_manual_mode(watched)
+    client._state = State.GAMES_UPDATE
+    asyncio.get_running_loop().call_later(0.3, client.close)
+    await asyncio.wait_for(client._run(), 2)
+    wanted = client._stream_selector.get_wanted_games(client.settings, client.inventory)
+    assert (manual_game in wanted) is (not excluded and queued)
+    assert client.is_manual_mode() is stays

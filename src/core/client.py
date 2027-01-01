@@ -724,6 +724,13 @@ class Twitch:
                     )
                     if not manual_has_drops:
                         self.exit_manual_mode("All drops completed for manual game")
+                    elif (
+                        self._manual_target_game not in self.wanted_games
+                        # Other reasons to leave the queue pass, such as a pending claim.
+                        and self._manual_target_game.name.lower()
+                        in {name.lower() for name in self.settings.excluded_games}
+                    ):
+                        self.exit_manual_mode("Manual game is excluded")
                     elif self._manual_target_game in self.wanted_games:
                         # Move manual game to front of wanted_games for priority
                         self.wanted_games.remove(self._manual_target_game)

@@ -20,7 +20,7 @@ with Python, third-party hosting, and services operated for other users are not 
 
 - Choose and prioritize games, or let TDM discover available campaigns.
 - [Mine other eligible games as fallback](docs/usage.md#choose-games-and-priorities)
-  while preserving your saved priority list.
+  while preserving your saved priority list and skipping your excluded games.
 - [Reorder the wanted queue on Main](docs/usage.md#change-the-queue-order-temporarily)
   until restart, without changing your saved Mining list. Channel selection follows
   this order among campaigns the channel can earn. In v2.5.0, queue rows also show

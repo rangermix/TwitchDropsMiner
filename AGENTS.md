@@ -225,6 +225,8 @@ lang/                # Translation JSON files (20 languages)
 - In Manual Mode, live callbacks must retain a watchable target and fail over only
   within its game. An explicit pick can retarget it; a categoryless event pick
   clears the old game lock. A discovery relink must not override an explicit pick.
+  Excluding the game ends it, also when nothing else can be mined; other reasons to leave the
+  queue, such as a pending claim, do not end it by themselves.
 
 **src/models/drop.py** - Drop types:
 
