@@ -181,7 +181,7 @@ async def test_tied_outcomes_or_unwritable_ledger_skip(watch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("cause", [
     "disconnect", "new_subscription", "account", "signout", "switch", "broadcast", "ban", "drops",
-    "pause", "limit", "off", "close", "manual", "late", "winner",
+    "pause", "manual_pick", "limit", "off", "close", "manual", "late", "winner",
 ])
 async def test_recheck_right_before_mutation_dispatch(watch, cause):
     tw = watch
@@ -205,6 +205,8 @@ async def test_recheck_right_before_mutation_dispatch(watch, cause):
             tw.watching_channel.set(tw.current)
         elif cause == "pause":
             tw.mining_time = False
+        elif cause == "manual_pick":
+            tw._manual_target_channel = tw.current
         elif cause == "limit":
             tw.settings.predictions["maximum"] = 50
         elif cause == "off":

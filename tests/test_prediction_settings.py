@@ -37,7 +37,7 @@ async def test_explicit_account_opt_in_round_trip_and_stale_requests(path, monke
     user = 42
     events = AsyncMock()
     manager = SettingsManager(
-        events, settings, MagicMock(), on_idle_change=wake, current_user=lambda: user, server_instance="server-a"
+        events, settings, MagicMock(), on_idle_change=wake, current_user=lambda: user, instance_id="server-a"
     )
     monkeypatch.setattr(web_app, "gui_manager", SimpleNamespace(settings=manager))
     request = SettingsUpdate(predictions=submitted(strategy="most_points", percent=4, maximum=250))
@@ -71,7 +71,7 @@ async def test_save_failure_does_not_authorize_spending(path):
     settings = Settings()
     wake = MagicMock()
     manager = SettingsManager(
-        AsyncMock(), settings, MagicMock(), on_idle_change=wake, current_user=lambda: 42, server_instance="server-a"
+        AsyncMock(), settings, MagicMock(), on_idle_change=wake, current_user=lambda: 42, instance_id="server-a"
     )
     settings.save = MagicMock(side_effect=OSError("disk full"))
     with pytest.raises(OSError):
@@ -92,7 +92,7 @@ def test_bad_file_or_update_never_enables_fallback_spending(path, bad):
     path.write_text(json.dumps({"predictions": bad, "dark_mode": True}), encoding="utf-8")
     settings = Settings()
     assert settings.predictions == PredictionPolicy.DEFAULT and settings.dark_mode
-    manager = SettingsManager(AsyncMock(), settings, MagicMock(), current_user=lambda: 42, server_instance="server-a")
+    manager = SettingsManager(AsyncMock(), settings, MagicMock(), current_user=lambda: 42, instance_id="server-a")
     with pytest.raises(ValueError):
         posted = {**bad, "instance_id": "server-a"} if isinstance(bad, dict) else bad
         manager.update_settings({"predictions": posted, "dark_mode": False})
@@ -102,7 +102,7 @@ def test_bad_file_or_update_never_enables_fallback_spending(path, bad):
 def test_out_of_range_next_revision_cannot_enable_an_uneditable_policy(path):
     settings = Settings()
     settings.predictions["revision"] = 2**52 - 1
-    manager = SettingsManager(AsyncMock(), settings, MagicMock(), current_user=lambda: 42, server_instance="server-a")
+    manager = SettingsManager(AsyncMock(), settings, MagicMock(), current_user=lambda: 42, instance_id="server-a")
     with pytest.raises(ValueError):
         manager.update_settings({"predictions": submitted(revision=2**52 - 1)})
     assert not settings.predictions_enabled and not path.exists()
@@ -110,7 +110,7 @@ def test_out_of_range_next_revision_cannot_enable_an_uneditable_policy(path):
 
 def test_late_enable_after_restart_does_not_apply_to_same_revision(path):
     settings = Settings()
-    manager = SettingsManager(AsyncMock(), settings, MagicMock(), current_user=lambda: 42, server_instance="server-b")
+    manager = SettingsManager(AsyncMock(), settings, MagicMock(), current_user=lambda: 42, instance_id="server-b")
     stale = submitted()
     assert manager.get_settings()["predictions"]["revision"] == stale["revision"]
     with pytest.raises(ValueError):

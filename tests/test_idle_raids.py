@@ -50,6 +50,7 @@ async def unconfirmed(monkeypatch, tmp_path):
     tw = Miner(monkeypatch, ["one", "two"])
     tw._auth_state = SimpleNamespace(logged_in=True, user_id=42)
     tw._changing_auth = False
+    tw._manual_target_channel = None
     tw.settings.join_raids = True
     tw.websocket = WebsocketPool(tw)
     monkeypatch.setattr(Websocket, "start_nowait", lambda ws: None)
@@ -241,7 +242,7 @@ async def test_malformed_or_mismatched_update_never_spends_a_reservation(miner, 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("blocker", [
     "disabled", "removed", "switch", "watch failed", "paused", "Drops", "ban", "logout",
-    "account", "auth change", "new broadcast", "socket",
+    "account", "auth change", "new broadcast", "socket", "manual pick",
 ])
 async def test_stale_or_ineligible_idle_channel_cannot_act(miner, blocker):
     tw = miner
@@ -272,6 +273,8 @@ async def test_stale_or_ineligible_idle_channel_cannot_act(miner, blocker):
             tw.current.external_update(user(1, broadcast=20)["data"]["user"], [])
         case "socket":
             tw.websocket.websockets[0]._closed.set()
+        case "manual pick":
+            tw._manual_target_channel = object()
     await callback(raid())
     tw.gql_request.assert_not_called()
     assert not tw.events.ledger.path.exists()
@@ -654,14 +657,19 @@ async def test_opt_in_is_strict_separate_and_wakes_only_after_persistence(tmp_pa
     settings = Settings()
     assert settings.join_raids is False and settings.join_chat is True
     changed, wake = MagicMock(), MagicMock()
-    manager = SettingsManager(AsyncMock(), settings, MagicMock(), on_change=changed, on_idle_change=wake)
+    manager = SettingsManager(
+        AsyncMock(), settings, MagicMock(), on_change=changed, on_idle_change=wake, instance_id="a" * 32,
+    )
     monkeypatch.setattr(web_app, "gui_manager", SimpleNamespace(settings=manager))
     with pytest.raises(ValueError):
         SettingsUpdate(join_raids=1)
     with pytest.raises(ValueError):
         manager.update_settings({"join_chat": False, "join_raids": None})
     assert settings.join_chat is True
-    reply = await web_app.update_settings(SettingsUpdate(join_raids=True))
+    with pytest.raises(web_app.HTTPException) as stale:
+        await web_app.update_settings(SettingsUpdate(join_raids=True, idle_instance_id="b" * 32))
+    assert stale.value.status_code == 422 and not settings.join_raids
+    reply = await web_app.update_settings(SettingsUpdate(join_raids=True, idle_instance_id="a" * 32))
     assert reply["settings"]["join_raids"] is True and Settings().join_raids is True
     assert settings.join_raids_revision == 1 and settings.join_chat_revision == 0
     changed.assert_not_called()
@@ -722,6 +730,17 @@ global.fetch = (url, options) => new Promise(resolve => {
     assert.ok(raid.checked && chat.checked && !raid.disabled);
     assert.equal(document.getElementById('join-raids-error').hidden, false);
     assert.equal(document.getElementById('join-chat-error').hidden, true);
+    state.pauseInstance = 'a'.repeat(32);
+    updateSettingsUI({...initial,idle_instance_id:state.pauseInstance}, true);
+    assert.ok(!raid.checked && !chat.checked);
+    raid.checked = true;
+    const stale = saveAdvancedSetting('join_raids');
+    assert.deepEqual(writes[3], {join_raids:true,idle_instance_id:state.pauseInstance});
+    state.pauseInstance = 'b'.repeat(32);
+    updateSettingsUI({...initial,idle_instance_id:state.pauseInstance}, true);
+    finish[3]({...initial,join_raids:true,join_raids_revision:7,idle_instance_id:'a'.repeat(32)});
+    await stale;
+    assert.ok(!raid.checked && !raid.disabled && !chat.checked);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """,
     )

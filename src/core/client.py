@@ -1136,6 +1136,8 @@ class Twitch:
         self._manual_target_channel = channel
         self._manual_target_game = game
         self._manual_excluded_game = excluded_game
+        # A preview is passive. An explicit pick ends idle actions before discovery resumes.
+        self._watch_service.idle.wake()
         logger.info(f"Entered manual mode for game: {game.name}, channel: {channel.name}")
 
         # Broadcast manual mode change to GUI

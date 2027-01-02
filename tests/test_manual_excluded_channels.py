@@ -14,6 +14,7 @@ from src.models.game import Game
 from src.services.idle_watch import IdleChannel
 from src.web import app as web
 from tests.test_banned_channels import _ban_response
+from tests.test_chat_presence import Chat
 from tests.test_priority_fallback import _campaign, _drop
 from tests.test_reward_campaigns import OTHER, _build, _channel
 from tests.test_watched_channel_recovery import GAME, LIVE, _reloading_miner
@@ -416,11 +417,23 @@ async def test_idle_ban_blocks_manual_pick_until_confirmed_clear(excluded):
 
 
 @pytest.mark.asyncio
-async def test_api_preview_leaves_idle_watching_alone_until_explicit_pick(excluded, monkeypatch):
+@pytest.mark.parametrize("join_chat", [False, True])
+async def test_api_preview_leaves_idle_watching_alone_until_explicit_pick(excluded, monkeypatch, join_chat):
     client = excluded
     client.settings.idle_channels = ["sample"]
+    client.settings.join_chat = join_chat
+    client._auth_state.user_id = 42
+    client._auth_state.access_token = "sample-secret"
+    client._auth_state._logged_in.set()
+    server = Chat()
+    client.get_session = AsyncMock(return_value=server)
     client._state_change.clear()
-    client.gql_request = AsyncMock(side_effect=[[LIVE], [_ban_response(1, None)]])
+    streams = AsyncMock(side_effect=[[LIVE], [_ban_response(1, None)]])
+
+    async def gql(ops):
+        return await streams(ops) if isinstance(ops, list) else await server.gql(ops)
+
+    client.gql_request = gql
     monkeypatch.setattr(web, "twitch_client", client)
     monkeypatch.setattr(web, "gui_manager", client.gui)
     watching = asyncio.Event()
@@ -434,14 +447,22 @@ async def test_api_preview_leaves_idle_watching_alone_until_explicit_pick(exclud
     task = asyncio.create_task(idle.until_drops())
     try:
         await asyncio.wait_for(watching.wait(), 2)
+        if join_chat:
+            await asyncio.wait_for(server.joined.wait(), 2)
+            assert server.sent[-1] == "JOIN #sample"
+        old = idle.channel
         details = await web.manual_channels(web.ManualChannelRequest(game_id=1))
         assert details == {"channels": [{"id": 1, "name": "c1"}]}
-        assert idle.may_watch(idle.channel) and not client.channels
+        assert idle.channel is old and idle.may_watch(old) and not client.channels
+        assert len(server.connections) == int(join_chat) and not server.closed.is_set()
         await web.manual_channels(web.ManualChannelRequest(game_id=1, channel_id=1))
-        assert not idle.may_watch(idle.channel)
+        assert not idle.may_watch(old) and not idle.may_act(old, "join_chat")
+        if join_chat:
+            await asyncio.wait_for(server.closed.wait(), 1)
         await asyncio.wait_for(client._run(), 2)
         assert await asyncio.wait_for(task, 2) is client.watching_channel.get_with_default(None)
         assert idle.channel is None and client.is_manual_mode()
+        assert len(server.connections) == int(join_chat)
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
