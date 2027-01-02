@@ -18,7 +18,7 @@ from src.config.settings import Settings
 from src.services.idle_events import IdleEvents
 from src.services.idle_ledger import IdleLedger
 from src.services.predictions import Prediction
-from tests.test_idle_raids import miner as miner
+from tests.test_idle_raids import unconfirmed as unconfirmed
 from tests.test_idle_watch import ban_reply
 from tests.test_imported_session import bundle_data, imported, login, transport
 from tests.test_prediction_settings import policy
@@ -72,8 +72,8 @@ async def subscribe(tw, *, error=""):
 
 
 @pytest_asyncio.fixture
-async def watch(miner, monkeypatch, tmp_path):
-    tw = miner
+async def watch(unconfirmed, monkeypatch, tmp_path):
+    tw = unconfirmed
     monkeypatch.setattr("src.config.settings.SETTINGS_PATH", tmp_path / "settings.json")
     monkeypatch.setattr("src.services.predictions.time", lambda: tw.now)
     monkeypatch.setattr("src.websocket.websocket.time", lambda: tw.now)
