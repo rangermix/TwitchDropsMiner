@@ -1,6 +1,7 @@
 """Rank eligible automatic streams without changing campaign or manual selection rules."""
 
 import asyncio
+import json
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -194,6 +195,61 @@ async def test_refresh_keeps_only_missing_metadata_for_same_broadcast_and_game()
 
 
 @pytest.mark.asyncio
+async def test_malformed_tag_lists_do_not_clear_same_broadcast_preferences():
+    twitch = make_twitch(streams={1: WANTED})
+    current = live(twitch, 1, language="IT", freeformTags=[{"name": "Italiano"}])
+    original = twitch.gql_request.side_effect
+    updates = {"language": "it", "freeformTags": [None, {"name": 123}, {"name": "   "}]}
+
+    async def refresh(request):
+        result = await original(request)
+        result["data"]["user"]["stream"].update(updates)
+        return result
+
+    twitch.gql_request.side_effect = refresh
+    assert await current.refresh_stream()
+    assert current._stream.tags == {"it", "italiano"} and not current._stream.tags_complete
+    updates["freeformTags"].append({"name": " Games "})
+    assert await current.refresh_stream()
+    assert current._stream.tags == {"it", "games"} and not current._stream.tags_complete
+    updates["id"] = "222"
+    updates["freeformTags"] = [{"name": " "}]
+    assert await current.refresh_stream()
+    assert current._stream.tags == {"it"} and not current._stream.tags_complete
+    updates["freeformTags"] = []
+    assert await current.refresh_stream()
+    assert current._stream.tags == {"it"} and current._stream.tags_complete
+
+
+@pytest.mark.asyncio
+async def test_late_tag_response_cannot_replace_a_fresher_observation_of_the_same_broadcast():
+    twitch = make_twitch(streams={1: WANTED})
+    twitch.settings.preferred_stream_tags = ["it"]
+    service = ChannelService(twitch)
+    channel = live(twitch, 1)
+    entered, release = asyncio.Event(), asyncio.Event()
+    original = twitch.gql_request.side_effect
+
+    async def lookup(request):
+        if request.get("query") == STREAM_TAGS_QUERY:
+            entered.set()
+            await release.wait()
+            stream = {"id": "10", "language": "it", "freeformTags": [{"name": "Games"}]}
+            return {"data": {"users": [{"id": "1", "stream": stream}]}}
+        result = await original(request)
+        result["data"]["user"]["stream"].update(language="de", freeformTags=[{"name": "Music"}])
+        return result
+
+    twitch.gql_request.side_effect = lookup
+    async with asyncio.TaskGroup() as group:
+        group.create_task(service.load_stream_tags([channel]))
+        await asyncio.wait_for(entered.wait(), 1)
+        assert await channel.refresh_stream()
+        release.set()
+    assert channel._stream.tags == {"de", "music"} and channel._stream.tags_complete
+
+
+@pytest.mark.asyncio
 async def test_tag_lookup_checks_channel_and_broadcast_and_uses_only_missing_metadata():
     twitch = make_twitch()
     service = ChannelService(twitch)
@@ -296,6 +352,40 @@ async def test_preferences_normalize_validate_and_persist_independent_revisions(
         manager.update_settings({"preferred_channels": []})
     assert settings.preferred_channels == loaded.preferred_channels
     assert settings.preferred_channels_revision == 1 and on_change.call_count == 2
+
+
+@pytest.mark.parametrize("revision", [-1, 2**53, 2**53 - 1])
+@pytest.mark.asyncio
+async def test_invalid_saved_revisions_keep_both_preferences_visible_and_editable(tmp_path, monkeypatch, revision):
+    path = tmp_path / "settings.json"
+    monkeypatch.setattr("src.config.settings.SETTINGS_PATH", path)
+    path.write_text(json.dumps({
+        "preferred_channels": ["user1"], "preferred_channels_revision": revision,
+        "preferred_stream_tags": ["it"], "preferred_stream_tags_revision": revision,
+    }), encoding="utf-8")
+    settings = Settings()
+    assert settings.preferred_channels_revision == settings.preferred_stream_tags_revision == 0
+    assert settings.preferred_channels == ["user1"] and settings.preferred_stream_tags == ["it"]
+    manager = SettingsManager(AsyncMock(), settings, MagicMock())
+    first = manager.get_settings()
+    saved = manager.update_settings({"preferred_channels": ["user2"], "preferred_stream_tags": ["de"]})
+    assert saved["preferred_channels_revision"] == saved["preferred_stream_tags_revision"] == 1
+    snapshots = [
+        {k: v for k, v in data.items() if k.startswith("preferred_")} for data in (first, saved)
+    ]
+    run_javascript(
+        ["updateSettingsUI", "toggleMiningHoursRange"], PRIORITY_SETUP
+        + "const snapshots = " + json.dumps(snapshots) + ";" + r"""
+const names = document.getElementById('preferred-channels');
+const tags = document.getElementById('preferred-stream-tags');
+names.disabled = tags.disabled = true;
+updateSettingsUI(snapshots[0], true);
+assert.ok(!names.disabled && !tags.disabled);
+assert.deepEqual([names.value,tags.value], ['user1','it']);
+updateSettingsUI(snapshots[1], true);
+assert.deepEqual([names.value,tags.value], ['user2','de']);
+""",
+    )
 
 
 def test_preference_editors_ignore_cross_field_snapshots_and_report_invalid_logins():

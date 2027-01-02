@@ -159,6 +159,11 @@ class MiningHoursSettings:
         return dict(value)
 
 
+def valid_settings_revision(value: object) -> bool:
+    """Leave headroom for edits within JavaScript's safe integer range."""
+    return type(value) is int and 0 <= value < 2**52
+
+
 class ChannelLoginSettings:
     """Validate a single batch of Twitch logins in priority order."""
 
@@ -305,6 +310,9 @@ class Settings:
             settings["preferred_channels"] = []
         settings["preferred_stream_tags"] = DropIgnorePolicy.normalize_keywords(settings.get("preferred_stream_tags"))
         merge_json(settings, default_settings)
+        for revision in ("preferred_channels_revision", "preferred_stream_tags_revision"):
+            if not valid_settings_revision(settings[revision]):
+                settings[revision] = 0
         # Generic merging removes unknown dictionary keys, including Twitch IDs.
         settings["auto_claim"] = auto_claim
         settings.pop("allow_helper_connection", None)

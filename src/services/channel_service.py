@@ -361,7 +361,7 @@ class ChannelService:
             async with asyncio.timeout(self.PREFERENCE_TIMEOUT):
                 with private_gql_discovery():
                     for batch in chunk(candidates, 100):
-                        by_id = {str(channel.id): channel for channel in batch}
+                        by_id = {str(channel.id): (channel, channel._stream) for channel in batch}
                         users = await self._users_by_login(STREAM_TAGS_QUERY, [channel.login for channel in batch])
                         if (generation != self._discovery_generation
                                 or tags != self._preferences("preferred_stream_tags")):
@@ -369,9 +369,14 @@ class ChannelService:
                         for user in users:
                             if not isinstance(user, dict) or not isinstance(user.get("stream"), dict):
                                 continue
-                            channel = by_id.get(user.get("id", ""))
+                            observed = by_id.get(user.get("id", ""))
+                            if observed is None:
+                                continue
+                            channel, stream = observed
                             data = user["stream"]
-                            if channel and (stream := channel._stream) and data.get("id") == str(stream.broadcast_id):
+                            # A newer observation of the same broadcast also wins.
+                            if (stream is not None and channel._stream is stream
+                                    and data.get("id") == str(stream.broadcast_id)):
                                 stream.read_tags(data)
         except ExitRequest:
             raise

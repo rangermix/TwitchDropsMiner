@@ -474,8 +474,10 @@ lang/                # Translation JSON files (20 languages)
   Fetch missing tags for at most MAX_CHANNELS candidates, matching both channel
   and broadcast IDs. Keep failed lookups on a five-minute cooldown. Skip malformed
   optional rows. Missing logins receive no name preference. Carry
-  missing language/tag fields only within the same broadcast and game. Fresh fields
-  take precedence. Never use preferences for eligibility or manual selection.
+  missing language/tag fields only within the same broadcast and game. Skip delayed
+  lookups after a newer stream observation. Only an explicit empty tag list clears all
+  tags. Recover unsafe stored revision numbers without losing the user's preferences.
+  Never use preferences for eligibility or manual selection.
   See `tests/test_channel_preferences.py`.
 - `prefer_followed_channels` defaults false and accepts only booleans,
   validated before any write; changes request a games update. When true,
