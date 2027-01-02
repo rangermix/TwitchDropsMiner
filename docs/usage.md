@@ -265,7 +265,7 @@ switch to it or send a chat message. Chat presence is a separate option.
 
 TDM stops listening when idle watching ends or you turn this off. Drops always
 get the available connection slots first. A raid can be missed if there is no
-free slot, the connection fails or Twitch declines the request.
+free slot, the connection changes or fails, or Twitch declines the request.
 
 The setting stays saved across sign-ins. Keep `data/idle-actions.sqlite3` with
 your other data. It records a fingerprint of each attempt for that account.

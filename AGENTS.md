@@ -419,6 +419,7 @@ lang/                # Translation JSON files (20 languages)
   optional events, and invalidate pending joins on raid end before the next send.
   Require a positive LISTEN acknowledgment for the current callback. Renew it
   after stream changes, rapid toggles, reconnection, rejection or timeout.
+  Moving a topic to another socket never reauthorizes a pending raid.
   Reserve the account and raid ID in `IdleLedger` before one guarded GraphQL
   attempt. Never retry on uncertainty, follow or watch the destination. Keep the
   ledger across cache resets and restarts. See `tests/test_idle_raids.py`.
