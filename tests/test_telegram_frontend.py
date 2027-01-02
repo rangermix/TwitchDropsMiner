@@ -31,6 +31,8 @@ def run_javascript(names: list[str], script: str) -> None:
         names.append('acceptListSetting')
     if 'updateSettingsUI' in names and 'acceptInventoryGrouping' not in names:
         names.append('acceptInventoryGrouping')
+    if 'updateSettingsUI' in names and 'acceptAdvancedSetting' not in names:
+        names.append('acceptAdvancedSetting')
     if ('acceptInventoryGrouping' in names or 'acceptListSetting' in names) and 'acceptsSettingsRevision' not in names:
         names.append('acceptsSettingsRevision')
     if 'updateSettingsUI' in names and 'renderWantedOrderInfo' not in names:

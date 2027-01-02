@@ -54,6 +54,8 @@ default_settings = {
     "games_to_watch": [],
     "idle_channels": [],
     "idle_channels_revision": 0,
+    "join_chat": False,
+    "join_chat_revision": 0,
     "language": DEFAULT_LANG,
     "last_notified_releases": {"telegram": "", "discord": ""},
     "preferred_channels": [],
@@ -189,6 +191,17 @@ class ChannelLoginSettings:
 IdleChannelSettings = ChannelLoginSettings
 
 
+class IdleActionSettings:
+    """Never run an opt-in that the dashboard cannot read or safely change."""
+
+    @staticmethod
+    def normalize_opt_in(settings: dict[str, Any], key: str) -> None:
+        revision = f"{key}_revision"
+        if not isinstance(settings.get(key), bool) or not Settings.valid_revision(settings.get(revision)):
+            settings[key] = False
+            settings[revision] = 0
+
+
 class NotificationEventSettings:
     """Validate which events send Discord and Telegram notifications."""
 
@@ -281,6 +294,8 @@ class Settings:
     games_to_watch: list[str]
     idle_channels: list[str]
     idle_channels_revision: int
+    join_chat: bool
+    join_chat_revision: int
     language: str
     last_notified_releases: dict[str, str]
     reward_priority: list[str]
@@ -363,6 +378,7 @@ class Settings:
         except ValueError:
             logger.warning("Invalid idle_channels in settings.json. Idle watching is off.")
             settings["idle_channels"] = []
+        IdleActionSettings.normalize_opt_in(settings, "join_chat")
         merge_json(settings, default_settings)
         # Invalid revisions would leave saved lists invisible and disabled in the dashboard.
         for revision in (

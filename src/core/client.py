@@ -245,6 +245,7 @@ class Twitch:
             yield
         finally:
             self._auth_state.clear()
+            self._watch_service.idle.reset()
             self.drop_claims.clear()
             self._channel_service.clear_bans()
             self.diagnostics.clear()
@@ -299,13 +300,12 @@ class Twitch:
         await self.session_controller.stop()
         await self._campaign_alerts.stop()
         self.stop_watching()
-        if self._watching_task is not None:
-            self._watching_task.cancel()
-            self._watching_task = None
+        await self._stop_mining_schedule()
+        await self._stop_watch_loop()
+        self._watch_service.idle.reset()
         if self._mnt_task is not None:
             self._mnt_task.cancel()
             self._mnt_task = None
-        await self._stop_mining_schedule()
         # stop websocket and close HTTP session
         await self.websocket.stop(clear_topics=True)
         await self._stop_channel_tasks()
@@ -446,6 +446,9 @@ class Twitch:
         elif paused:
             self.manual_channels.invalidate()
         self._pause_revision += 1
+        if paused:
+            # Resume can arrive before the schedule task ever observes the pause.
+            self._watch_service.idle.wake()
         if not paused:
             self.print(_.t["status"]["mining_resumed"])
         elif resume_at is None:
@@ -488,6 +491,13 @@ class Twitch:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
 
+    async def _stop_watch_loop(self) -> None:
+        """Drain the watcher's idle connection before restart or HTTP teardown."""
+        task, self._watching_task = self._watching_task, None
+        if task is not None:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
     async def _mining_schedule_loop(self) -> None:
         """Enforce both boundaries, and recompute immediately after policy edits."""
         was_open = self.is_mining_time()
@@ -503,10 +513,7 @@ class Twitch:
                     self.clear_manual_mode("Mining paused or outside mining hours")
                 self.stop_watching()
                 self.gui.progress.stop_timer()
-                task, self._watching_task = self._watching_task, None
-                if task is not None:
-                    task.cancel()
-                    await asyncio.gather(task, return_exceptions=True)
+                await self._stop_watch_loop()
                 self.gui.status.update(self._closed_status())
                 if was_open:
                     self.change_state(State.IDLE)
@@ -622,6 +629,7 @@ class Twitch:
             await asyncio.gather(release_task, health_task, return_exceptions=True)
             await self._campaign_alerts.stop()
             await self._stop_mining_schedule()
+            await self._stop_watch_loop()
             self._channel_service.clear_bans()
             self.diagnostics.stop_logs()
             await self.login_browser.stop()
@@ -642,8 +650,8 @@ class Twitch:
         auth_state = await self.get_auth()
         await self.websocket.start()
         # NOTE: watch task is explicitly restarted on each new run
-        if self._watching_task is not None:
-            self._watching_task.cancel()
+        await self._stop_mining_schedule()
+        await self._stop_watch_loop()
         self._watching_task = (
             asyncio.create_task(self._watch_service.watch_loop()) if self.is_mining_time() else None
         )
@@ -661,8 +669,6 @@ class Twitch:
                 ),
             ]
         )
-        # Replace and drain the previous account/run's schedule before starting.
-        await self._stop_mining_schedule()
         self._schedule_task = asyncio.create_task(self._mining_schedule_loop())
         full_cleanup: bool = False
         channels: Final[OrderedDict[int, Channel]] = self.channels
@@ -1130,6 +1136,8 @@ class Twitch:
         self._manual_target_channel = channel
         self._manual_target_game = game
         self._manual_excluded_game = excluded_game
+        # A preview is passive. An explicit pick ends idle actions before discovery resumes.
+        self._watch_service.idle.wake()
         logger.info(f"Entered manual mode for game: {game.name}, channel: {channel.name}")
 
         # Broadcast manual mode change to GUI

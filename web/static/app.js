@@ -53,7 +53,8 @@ function reportSettingsError(element, message) {
     if (element) element.textContent = message;
     const panel = element?.closest?.('.settings-panel');
     const tab = element?.closest?.('.tab-content');
-    if (message && (!element || panel?.hidden || tab?.classList?.contains('active') === false)) {
+    if (message && (!element || panel?.hidden || tab?.classList?.contains('active') === false
+        || element.closest?.('details')?.open === false)) {
         showToast(message, 'error');
     }
 }
@@ -249,10 +250,11 @@ socket.on('initial_state', (data) => {
         }
     }
 
+    // A restored backup may have lower settings revisions in the new miner process.
+    updatePauseUI(data.pause === undefined ? false : data.pause?.paused, data.pause?.revision, true, data.pause?.instance_id);
     if (data.settings) updateSettingsUI(data.settings, true);
     if (data.login) updateLoginStatus(data.login);
     if (data.manual_mode) updateManualModeUI(data.manual_mode);
-    updatePauseUI(data.pause === undefined ? false : data.pause?.paused, data.pause?.revision, true, data.pause?.instance_id);
     // Restore current drop progress if it exists
     if (data.current_drop) {
         updateDropProgress(data.current_drop);
@@ -1898,10 +1900,10 @@ function reconcileMiningOptIns(settings, authoritative, changedFields) {
 }
 
 // Only initial state, socket updates and a field's own POST can confirm its value.
-function acceptsSettingsRevision(settings, key, authoritative) {
+function acceptsSettingsRevision(settings, key, authoritative, restarted = false) {
     const revision = settings[key];
     return authoritative && (Number.isSafeInteger(revision)
-        ? revision >= (state.settings[key] ?? 0)
+        ? revision >= (restarted ? 0 : state.settings[key] ?? 0)
         : revision === undefined && state.settings[key] === undefined);
 }
 
@@ -1918,11 +1920,19 @@ function acceptInventoryGrouping(settings, authoritative) {
 function acceptListSetting(key, settings, authoritative) {
     const current = state.settings;
     const revisionKey = `${key}_revision`;
-    if (acceptsSettingsRevision(settings, revisionKey, authoritative) && Array.isArray(settings[key])) {
+    const instance = state.pauseInstance ?? null;
+    const restarted = (state[`${key}_instance`] ?? null) !== instance;
+    if ((settings.idle_instance_id ?? null) === instance && Array.isArray(settings[key])
+        && acceptsSettingsRevision(settings, revisionKey, authoritative, restarted)) {
+        if (restarted) {
+            // A restored miner may have lower revisions. Detach writes queued for the old miner.
+            state[`${key}_instance`] = instance;
+            state[`${key}_save`] = null;
+        }
         const box = document.getElementById(key.replaceAll('_', '-'));
         if (box && !state[`${key}_save`]) {
             // Focus alone is not an edit. Reconnects must replace a pristine list.
-            if (!current[key] || box.value === current[key].join('\n')) {
+            if (restarted || !current[key] || box.value === current[key].join('\n')) {
                 box.value = settings[key].join('\n');
             }
             box.disabled = false;
@@ -1930,6 +1940,27 @@ function acceptListSetting(key, settings, authoritative) {
         return {[key]: settings[key], [revisionKey]: settings[revisionKey]};
     }
     return {[key]: current[key], [revisionKey]: current[revisionKey]};
+}
+
+function acceptAdvancedSetting(key, settings, authoritative) {
+    const revision = `${key}_revision`;
+    const instance = state.pauseInstance ?? null;
+    const restarted = state[`${key}_instance`] !== instance;
+    if (restarted) {
+        state[`${key}_instance`] = instance;
+        state[`${key}_saving`] = false;
+    }
+    const accept = authoritative && (settings.idle_instance_id ?? null) === instance
+        && Number.isSafeInteger(settings[revision]) && settings[revision] >= 0
+        && typeof settings[key] === 'boolean'
+        && (restarted || settings[revision] >= (state.settings[revision] ?? 0));
+    const source = accept ? settings : restarted ? {} : state.settings;
+    const input = document.getElementById(key.replaceAll('_', '-'));
+    if (input && !state[`${key}_saving`]) {
+        input.disabled = typeof source[key] !== 'boolean';
+        input.checked = source[key] === true;
+    }
+    return {[key]: source[key], [revision]: source[revision]};
 }
 
 function updateSettingsUI(settings, authoritative = false, changedFields = []) {
@@ -1948,6 +1979,7 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
         settings = {...settings, mining_benefits: state.settings.mining_benefits};
     }
     settings = reconcileMiningOptIns(settings, authoritative, changedFields);
+    settings = {...settings, ...acceptAdvancedSetting('join_chat', settings, authoritative)};
     if (!acceptsSettingsRevision(settings, 'cross_game_rewards_revision', authoritative)
         || !Array.isArray(settings.cross_game_rewards)) {
         settings = {...settings, cross_game_rewards:state.settings.cross_game_rewards,
@@ -3282,13 +3314,17 @@ async function saveListSetting(key) {
     const box = document.getElementById(key.replaceAll('_', '-'));
     if (!Array.isArray(state.settings[key])) return;
     const draft = box.value;
+    const instance = state[`${key}_instance`] ?? null;
+    const isCurrent = () => (state.pauseInstance ?? null) === instance;
     const save = (state[`${key}_save`] || Promise.resolve()).then(async () => {
+        if (!isCurrent()) return;
         let invalid = false;
         try {
             const response = await fetch('/api/settings', {
                 method: 'POST', headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({[key]: parseDropNameBlacklist(draft)})
+                body: JSON.stringify({[key]: parseDropNameBlacklist(draft), idle_instance_id: instance ?? undefined})
             });
+            if (!isCurrent()) return;
             if (response.status === 422 && key === 'preferred_channels') {
                 reportSettingsError(null, state.translations.gui.settings.preferred_channels_invalid);
                 return;
@@ -3296,16 +3332,19 @@ async function saveListSetting(key) {
             invalid = response.status === 422;
             if (!response.ok) throw new Error('settings_save_failed');
             const data = await response.json();
-            if (data.success !== true || !Array.isArray(data.settings?.[key])) {
+            if (!isCurrent()) return;
+            if (data.success !== true || !Array.isArray(data.settings?.[key])
+                || (data.settings.idle_instance_id ?? null) !== instance) {
                 throw new Error('settings_save_failed');
             }
             Object.assign(state.settings, acceptListSetting(key, data.settings, true));
         } catch (error) {
+            if (!isCurrent()) return;
             console.error(`Failed to save ${key}:`, error);
             reportSettingsError(null, (invalid && state.translations?.gui?.settings?.[`${key}_save_error`])
                 || state.translations?.gui?.auth?.request_failed || 'Request failed. Try again.');
         } finally {
-            if (state[`${key}_save`] === save) {
+            if (isCurrent() && state[`${key}_save`] === save) {
                 state[`${key}_save`] = null;
                 // Show the normalized result or roll back. Never erase newer typing or a typo to correct.
                 if (box.value === draft && !invalid) box.value = state.settings[key].join('\n');
@@ -3374,10 +3413,11 @@ async function onPriorityModeChange() {
 }
 
 // Save one opt-in checkbox alone; a failure restores the confirmed value and shows `message`.
-async function saveBooleanSetting(key, inputId, errorId, message) {
+async function saveBooleanSetting(key, inputId, errorId, message, onSaved, idleInstance) {
     const input = document.getElementById(inputId);
     const error = document.getElementById(errorId);
     const requested = input.checked;
+    const current = () => idleInstance === undefined || (state.pauseInstance ?? null) === idleInstance;
     input.disabled = true;
     error.hidden = true;
     error.textContent = '';
@@ -3385,11 +3425,13 @@ async function saveBooleanSetting(key, inputId, errorId, message) {
         const response = await fetch('/api/settings', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ [key]: requested })
+            body: JSON.stringify({ [key]: requested, idle_instance_id: idleInstance ?? undefined })
         });
         if (!response.ok) throw new Error(message);
         const data = await response.json();
+        if (!current()) return;
         if (data.success !== true || data.settings?.[key] !== requested) throw new Error(message);
+        if (onSaved) return onSaved(data.settings);
         updateSettingsUI({
             ...state.settings,
             allow_unlinked_campaigns: data.settings.allow_unlinked_campaigns,
@@ -3398,11 +3440,32 @@ async function saveBooleanSetting(key, inputId, errorId, message) {
             mining_opt_ins_revision: data.settings.mining_opt_ins_revision,
         }, false, [key]);
     } catch (failure) {
+        if (!current()) return;
         reportSettingsError(error, message);
         error.hidden = false;
     } finally {
-        input.disabled = false;
-        input.checked = state.settings[key] === true;
+        if (current()) {
+            input.disabled = false;
+            input.checked = state.settings[key] === true;
+        }
+    }
+}
+
+async function saveAdvancedSetting(key) {
+    if (state[`${key}_saving`] || typeof state.settings[key] !== 'boolean') return;
+    const id = key.replaceAll('_', '-');
+    const instance = state.pauseInstance ?? null;
+    state[`${key}_saving`] = true;
+    try {
+        await saveBooleanSetting(key, id, `${id}-error`, state.translations.gui?.settings?.advanced_save_error ||
+            'Could not save this setting. Try again.', settings => {
+                const revision = settings[`${key}_revision`];
+                if ((settings.idle_instance_id ?? null) !== instance || !Number.isSafeInteger(revision)
+                    || revision < 0) throw new Error('invalid_revision');
+                Object.assign(state.settings, acceptAdvancedSetting(key, settings, true));
+            }, instance);
+    } finally {
+        if ((state.pauseInstance ?? null) === instance) state[`${key}_saving`] = false;
     }
 }
 
@@ -3632,6 +3695,14 @@ function applyTranslations(t) {
         if (idleChannelsHeader) idleChannelsHeader.textContent = t.gui.settings.idle_channels;
         const idleChannelsHelp = document.getElementById('settings-idle-channels-help');
         if (idleChannelsHelp) idleChannelsHelp.textContent = t.gui.settings.idle_channels_help;
+        const advanced = document.getElementById('settings-advanced-header');
+        if (advanced) advanced.textContent = t.gui.settings.advanced;
+        const joinChat = document.getElementById('join-chat-label');
+        if (joinChat) joinChat.textContent = t.gui.settings.join_chat;
+        const chatHelp = document.getElementById('join-chat-help');
+        if (chatHelp) chatHelp.textContent = t.gui.settings.join_chat_help;
+        const chatError = document.getElementById('join-chat-error');
+        if (chatError && !chatError.hidden) chatError.textContent = t.gui.settings.advanced_save_error;
 
         const gamesHeader = document.getElementById('settings-games-header');
         if (gamesHeader) gamesHeader.textContent = t.gui.settings.games_to_watch;
@@ -4191,6 +4262,7 @@ document.addEventListener('DOMContentLoaded', () => {
         saveAutoClaimSettings('global', null, event.target.checked));
     document.getElementById('allow-unlinked-campaigns').addEventListener('change', onUnlinkedMiningChange);
     document.getElementById('prefer-followed-channels').addEventListener('change', onPreferFollowedChange);
+    document.getElementById('join-chat').addEventListener('change', () => saveAdvancedSetting('join_chat'));
     document.getElementById('prefer-small-streamers').addEventListener('change', onPreferSmallChange);
     document.querySelectorAll('.notification-event')
         .forEach(input => input.addEventListener('change', onNotificationEventChange));

@@ -60,6 +60,8 @@ class SettingsManager:
         on_change: Callable[[], None] | None = None,
         on_games_change: Callable[[], None] | None = None,
         on_policy_refresh: Callable[[set[str] | None, bool], None] | None = None,
+        on_idle_change: Callable[[], None] | None = None,
+        instance_id: str | None = None,
     ):
         self._broadcaster = broadcaster
         self._settings = settings
@@ -67,6 +69,8 @@ class SettingsManager:
         self._on_change = on_change
         self._on_games_change = on_games_change
         self._on_policy_refresh = on_policy_refresh
+        self._on_idle_change = on_idle_change
+        self._instance_id = instance_id
         self._available_games: list[str] = []
         # Console lines and side effects of applied fields, run only after a successful save.
         self._pending_effects: list[Callable[[], None]] = []
@@ -84,6 +88,8 @@ class SettingsManager:
             Dictionary containing all user-configurable settings
         """
         settings = vars(self._settings).copy()
+        if isinstance(self._instance_id, str):
+            settings["idle_instance_id"] = self._instance_id
         settings.pop("last_notified_releases", None)
         settings["games_available"] = self._available_games
         configured_webhook = bool(settings.get("discord_webhook_url"))
@@ -219,6 +225,10 @@ class SettingsManager:
         idle_channels = settings_data.get("idle_channels")
         if idle_channels is not None:
             idle_channels = ChannelLoginSettings.normalize(idle_channels)
+        if "idle_instance_id" in settings_data and settings_data["idle_instance_id"] != self._instance_id:
+            raise ValueError("stale_idle_settings")
+        if "join_chat" in settings_data and not isinstance(settings_data["join_chat"], bool):
+            raise ValueError("invalid_join_chat")
 
         snapshot = {
             key: copy.deepcopy(value)
@@ -227,6 +237,7 @@ class SettingsManager:
         }
         self._pending_effects = []
         should_trigger_update = False
+        idle_changed = False
         previous_allow_unlinked = getattr(self._settings, "allow_unlinked_campaigns", False)
         requested_allow_unlinked = settings_data.get("allow_unlinked_campaigns")
         override_changed = (
@@ -253,7 +264,11 @@ class SettingsManager:
             log_formatter=lambda logins: f"{len(logins)} listed",  # Names stay out of the log.
         ):
             self._settings.idle_channels_revision += 1
+            idle_changed = True
             should_trigger_update = True
+        if self.check_and_update_setting("join_chat", settings_data.get("join_chat"), True):
+            self._settings.join_chat_revision += 1
+            idle_changed = True
         ignored_changed = self.check_and_update_setting(
             "ignored_campaigns", ignored_campaigns, True, log_formatter=lambda ids: str(len(ids))
         )
@@ -276,13 +291,15 @@ class SettingsManager:
             "connection_quality", settings_data.get("connection_quality")
         )
         if new_proxy is not None:
-            should_trigger_update |= self.check_and_update_setting(
+            proxy_changed = self.check_and_update_setting(
                 "proxy",
                 new_proxy,
                 True,
                 lambda proxy: self._log_change("Proxy cleared") if proxy == "" else None,
                 mask_url_password,
             )
+            idle_changed |= proxy_changed
+            should_trigger_update |= proxy_changed
         should_trigger_update |= self.check_and_update_setting(
             "minimum_refresh_interval_minutes",
             settings_data.get("minimum_refresh_interval_minutes"),
@@ -369,6 +386,8 @@ class SettingsManager:
 
         if should_trigger_update and self._on_change:
             self._on_change()
+        if idle_changed and self._on_idle_change:
+            self._on_idle_change()
         if should_trigger_update and self._on_policy_refresh:
             changed_ids = (set(snapshot["ignored_campaigns"]) ^ set(self._settings.ignored_campaigns)
                            if ignored_changed else None)

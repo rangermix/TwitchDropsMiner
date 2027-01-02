@@ -96,7 +96,7 @@ def run_inventory(body, with_settings=False):
     if with_settings:
         names += (
             'reconcileNotificationEvents', 'renderNotificationEvents', 'reconcileMiningOptIns',
-            'acceptListSetting', 'updateSettingsUI', 'toggleMiningHoursRange')
+            'acceptListSetting', 'acceptAdvancedSetting', 'updateSettingsUI', 'toggleMiningHoursRange')
     functions = '\n'.join(extract_javascript_function(source, name) for name in names)
     functions += '\nasync ' + extract_javascript_function(source, 'toggleCampaignIgnored')
     functions += '\nasync ' + extract_javascript_function(source, 'addInventoryGame')
