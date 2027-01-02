@@ -421,3 +421,17 @@ async def test_replayed_creation_or_old_tally_cannot_overwrite_newer_votes(watch
     await tw.socket.topics[CHANNEL](event())
     [bet] = tw.bets
     assert bet["outcomeID"] == "right"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("raw", ["{", "{}", '["unexpected"]', '{"type":"prediction-made","data":null}'])
+async def test_interrupted_participation_tracking_cancels_pending_event(watch, raw):
+    ws = watch.socket
+    pending = event(opened=NOW - 2)
+    ws._handle_message({"data": {"topic": CHANNEL, "message": json.dumps(pending)}})
+    await asyncio.sleep(0)
+    assert watch.events.predictions._pending is not None
+    ws._handle_message({"data": {"topic": ACCOUNT, "message": raw}})
+    await asyncio.wait_for(asyncio.gather(*ws._callback_tasks, return_exceptions=True), timeout=5)
+    assert watch.events.predictions._pending is None
+    watch.gql_request.assert_not_called()

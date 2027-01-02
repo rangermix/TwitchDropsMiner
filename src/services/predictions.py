@@ -104,8 +104,10 @@ class Predictions:
         )
 
     async def process_account(self, user_id: int, message: JsonType) -> None:
-        if (user_id != self._events.user_id or not isinstance(message, dict)
-                or message.get("type") not in ("prediction-made", "prediction-result")):
+        if user_id != self._events.user_id:
+            return
+        if not isinstance(message, dict) or message.get("type") not in ("prediction-made", "prediction-result"):
+            self.cancel()
             return
         # If the account event arrives before event-created, reject that late creation too.
         self._since = time()
@@ -119,8 +121,10 @@ class Predictions:
     async def process_event(self, channel_id: int, message: JsonType) -> None:
         """The creation callback owns the timer. IdleEvents cancels and drains it."""
         channel, user_id = self._events.channel, self._events.user_id
-        if (channel is None or channel.id != channel_id or user_id is None
-                or not isinstance(message, dict) or message.get("type") not in ("event-created", "event-updated")):
+        if channel is None or channel.id != channel_id or user_id is None:
+            return
+        if not isinstance(message, dict) or message.get("type") not in ("event-created", "event-updated"):
+            self.cancel()
             return
         policy = self.policy(user_id)
         data = message.get("data")
