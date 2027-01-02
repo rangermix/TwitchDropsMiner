@@ -17,7 +17,7 @@ simultaneous viewing can disrupt progress.
 | Main | Login status, the current campaign and drop, wanted rewards, console output, and channels |
 | Inventory | Campaigns and rewards, with status, benefit, and game filters |
 | History | Locally recorded claims, statistics, and CSV export |
-| Settings | Grouped into sub-tabs: **General** (theme, connection, proxy), **Mining** (reward types, mining hours, auto-claim, account-link override, ignored names), **Games** (priorities and reload), **Notifications** (Discord, Telegram), and **Account & Maintenance** (dashboard password, cache, diagnostics, Twitch logout) |
+| Settings | **General** (theme, connection, proxy), **Mining** (reward types, mining hours, auto-claim, account-link override, ignored names, idle watching), **Games** (priorities and reload), **Notifications** (Discord, Telegram), and **Account & Maintenance** (dashboard password, cache, diagnostics, Twitch logout) |
 | Help | A quick explanation of mining and Telegram setup |
 
 Use Left/Right arrows, Home or End to switch Settings sub-tabs from the tab bar.
@@ -180,9 +180,9 @@ Viewer counts alone do not interrupt the current stream.
 
 ### Watch your own channels while idle
 
-Under **Settings → Mining → Idle watching** you can list up to 20 Twitch channel names,
-one per line, highest priority first. The list is empty by default, which turns idle
-watching off. Changes save when you leave the box.
+In builds from the latest source, **Settings → Mining → Idle watching** lets you list
+up to 20 Twitch channel names, one per line, highest priority first. An empty list
+turns idle watching off by default. Changes save when you leave the box.
 
 TDM tries one listed channel at a time when no wanted campaign is active or none of
 its channels is available. It checks the list every two minutes and tries the first

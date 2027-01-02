@@ -42,7 +42,7 @@ with Python, third-party hosting, and services operated for other users are not 
 - Optionally [prefer channels you follow](docs/usage.md#prefer-channels-you-follow)
   when otherwise equally ranked channels offer the same drops, or
   [prefer smaller streams](docs/usage.md#prefer-small-streamers) when ranking eligible channels.
-- Optionally [watch channels you list](docs/usage.md#watch-your-own-channels-while-idle)
+- In source builds, [watch channels you list](docs/usage.md#watch-your-own-channels-while-idle)
   while no drop can be mined. This is off by default. Twitch may still credit drops
   for excluded games, and your automatic claiming settings apply.
 - Sign in inside the dashboard; TDM saves and renews your session automatically.

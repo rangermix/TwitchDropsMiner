@@ -127,6 +127,8 @@ class Stream:
         playback_token_response: JsonType = await self.channel._twitch.gql_request(
             GQL_OPERATIONS["PlaybackAccessToken"].with_variables({"login": self.channel._login})
         )
+        if not isinstance(playback_token_response, dict) or playback_token_response.get("errors"):
+            return None
         data = playback_token_response.get("data")
         token_data = data.get("streamPlaybackAccessToken") if isinstance(data, dict) else None
         if not isinstance(token_data, dict) or not all(

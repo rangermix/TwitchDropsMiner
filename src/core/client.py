@@ -243,7 +243,7 @@ class Twitch:
         finally:
             self._auth_state.clear()
             self.drop_claims.clear()
-            self._clear_channel_bans()
+            self._channel_service.clear_bans()
             self.diagnostics.clear()
             self._inventory_service.clear_cached_state()
             self._inventory_loaded = False
@@ -251,10 +251,6 @@ class Twitch:
                 self._state = State.IDLE
             self._changing_auth = False
             self._resume_mining.set()
-
-    def _clear_channel_bans(self) -> None:
-        self._channel_service.clear_bans()
-        self._watch_service.idle.clear_bans()
 
     async def _stop_channel_tasks(self) -> None:
         """Drain online checks before discarding account-owned state."""
@@ -293,7 +289,7 @@ class Twitch:
 
     async def shutdown(self) -> None:
         start_time = time()
-        self._clear_channel_bans()
+        self._channel_service.clear_bans()
         self.diagnostics.stop_logs()
         await self.helper.stop()
         await self.login_browser.stop()
@@ -603,7 +599,7 @@ class Twitch:
             await asyncio.gather(release_task, health_task, return_exceptions=True)
             await self._campaign_alerts.stop()
             await self._stop_mining_schedule()
-            self._clear_channel_bans()
+            self._channel_service.clear_bans()
             self.diagnostics.stop_logs()
             await self.login_browser.stop()
             await self.helper.stop()

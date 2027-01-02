@@ -13,6 +13,8 @@ from src.api.gql_client import _private_discovery
 from src.config import State
 from src.config.settings import IdleChannelSettings, Settings, default_settings
 from src.exceptions import GQLException
+from src.models.channel import Channel
+from src.services.channel_service import ChannelService
 from src.services.idle_watch import IdleChannel, IdleWatch
 from src.services.watch_service import WatchService
 from src.utils import AwaitableValue
@@ -45,7 +47,7 @@ class Miner:
         self.mining_time = self._inventory_loaded = True
         self._state_change = asyncio.Event()
         self._watching_restart = asyncio.Event()
-        self._channel_service = SimpleNamespace(banned_channels=[])
+        self._channel_service = ChannelService(self)
         self.gui = MagicMock()
         self.gui.status.get = lambda: self.status[-1]
         self.gui.status.update = self.status.append
@@ -302,6 +304,9 @@ async def test_failures_before_an_outage_do_not_count_against_the_channel(start,
 @pytest.mark.asyncio
 @pytest.mark.parametrize("bad", [None, {"data": None}, {"data": {"user": {
     "id": "1", "displayName": "Name1", "stream": {"id": "10", "viewersCount": 5}, "broadcastSettings": None,
+}}}, {"data": {"user": {
+    "id": "1", "displayName": "Name1", "stream": {"id": float("inf"), "viewersCount": 5},
+    "broadcastSettings": {"game": None, "title": "title"},
 }}}])
 async def test_one_malformed_row_does_not_block_the_other_channels(start, bad):
     miner = start("one", "two")
@@ -438,8 +443,8 @@ async def test_a_channel_removed_during_an_outage_makes_room_for_the_next(start)
 async def test_a_known_ban_is_respected(start):
     miner = start()
     banned = IdleChannel(miner, id=1, login="one")
-    banned.update_ban_status({"data": {"user": {"id": "1", "self": {"banStatus": {"isPermanent": True}}}}})
-    miner._channel_service.banned_channels = [banned]
+    miner.bans.add("1")
+    assert not await miner._channel_service.filter_banned_channels([banned])
     miner.settings.idle_channels = ["one", "two"]
     miner.gql_request.side_effect = lambda ops: [user(1), user(2)] if "query" not in ops[0] else [{}, {}]
     miner.idle.wake()
@@ -454,8 +459,83 @@ async def test_a_channel_that_banned_the_account_is_skipped_outside_the_drops_ba
     assert miner._channel_service.banned_channels == []
 
 
-def ban_reply(status):
-    return {"data": {"user": {"id": "1", "self": {"banStatus": status}}}}
+def ban_reply(status, channel_id="1"):
+    return {"data": {"user": {"id": channel_id, "self": {"banStatus": status}}}}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("rows", [
+    [ban_reply({"isPermanent": True}, "2")],
+    [ban_reply({"isPermanent": True}, "2"), ban_reply(None)],
+    [None, {"data": {"user": {"id": []}}}, ban_reply({"isPermanent": True}, "2")],
+    [ban_reply(None, "2"), ban_reply({"isPermanent": True}, "2")],
+    [ban_reply({"isPermanent": True}, "2"), ban_reply(None, "2")],
+])
+async def test_partial_and_reordered_ban_replies_match_by_id(monkeypatch, rows):
+    miner = Miner(monkeypatch, ["one", "two"])
+    miner.gql_request.side_effect = [[user(1), user(2)], rows]
+    live = await miner.idle._live_channels(["one", "two"], [])
+    assert [ch.id for ch in live] == [1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("first", ["idle", "drops"])
+async def test_ban_and_lift_cross_only_matching_idle_and_drop_channels(monkeypatch, first):
+    miner = Miner(monkeypatch, ["one", "two"])
+    service = miner._channel_service
+    confirmed = {"isPermanent": True}
+
+    async def idle(answer):
+        miner.gql_request.side_effect = [[user(1), user(2)], answer]
+        return [ch.id for ch in await miner.idle._live_channels(["one", "two"], [])]
+
+    async def drops(answer):
+        miner.gql_request.side_effect = [answer]
+        channels = [Channel(miner, id=1, login="one"), Channel(miner, id=3, login="three")]
+        result = await service.filter_banned_channels(channels)
+        looked_up = {op["variables"]["channelID"] for op in miner.gql_request.await_args.args[0]}
+        assert looked_up == {"1", "3"}  # idle-only ID 2 never enters drop discovery
+        return [ch.id for ch in result]
+
+    if first == "idle":
+        assert await idle([ban_reply(confirmed), ban_reply(confirmed, "2")]) == []
+        assert not service.banned_channels
+        assert await drops(TimeoutError()) == [3]
+        assert await drops([ban_reply(None)]) == [1, 3]
+        assert await idle(TimeoutError()) == [1]
+    else:
+        assert await drops([ban_reply(confirmed), ban_reply(confirmed, "3")]) == []
+        assert await idle(TimeoutError()) == [2]
+        assert await idle([ban_reply(None)]) == [1, 2]
+        assert [ch.id for ch in service.banned_channels] == [3]
+        assert await drops(TimeoutError()) == [1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("token_reply", [
+    [], None, {"data": []}, {"data": {"streamPlaybackAccessToken": []}},
+    {"data": {"streamPlaybackAccessToken": {"signature": "sig", "value": []}}},
+    {"errors": [{"message": "error"}], "data": {"streamPlaybackAccessToken": {"signature": "s", "value": "v"}}},
+])
+async def test_bad_playback_response_does_not_stop_idle_or_block_the_next_channel(start, monkeypatch, token_reply):
+    miner = start("one", "two")
+    fallback = IdleChannel.send_watch
+    miner.request = MagicMock(side_effect=AssertionError("No HTTP request without valid playback data"))
+
+    async def poll(channel):
+        if channel.login == "one":
+            return await Channel.send_watch(channel)
+        return await fallback(channel)
+
+    async def answer(ops):
+        return await miner.answer(ops) if isinstance(ops, list) else token_reply
+
+    monkeypatch.setattr(IdleChannel, "send_watch", poll)
+    miner.gql_request.side_effect = answer
+    await spin(150)
+    assert miner.sent and set(miner.sent) == {"two"}
+    assert miner.lines == ["Idle watching: Name2"]
+    miner.request.assert_not_called()
 
 
 @pytest.mark.asyncio

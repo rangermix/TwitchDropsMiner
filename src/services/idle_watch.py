@@ -48,12 +48,7 @@ class IdleWatch:
         self.channel: IdleChannel | None = None
         self._announced: int | None = None
         self._status: str | None = None
-        self._bans: dict[int, IdleChannel] = {}
         self._wake = asyncio.Event()
-
-    def clear_bans(self) -> None:
-        """Release confirmed idle-only bans on sign-out or shutdown."""
-        self._bans.clear()
 
     def wake(self) -> None:
         """Apply a changed list now instead of at the next check."""
@@ -209,15 +204,11 @@ class IdleWatch:
                             twitch, id=user["id"], login=login, display_name=user["displayName"]
                         )
                     channel.external_update(user, [])
-                except (AttributeError, KeyError, TypeError, ValueError):
+                except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
                     # Unknown, not offline: keep what the last read said about this channel.
                     if login not in previous:
                         continue
                     channel = previous[login]
-                if channel.id in self._bans:
-                    channel.inherit_ban(self._bans[channel.id])
-                for banned in twitch._channel_service.banned_channels:
-                    channel.inherit_ban(banned)
                 live.append(channel)
         except ExitRequest:
             raise
@@ -236,17 +227,10 @@ class IdleWatch:
             bans = await asyncio.wait_for(
                 self._twitch.gql_request([channel.ban_gql for channel in live]), timeout=10
             )
-            # A short or malformed answer must not erase an earlier confirmation.
-            for channel, row in zip(live, bans, strict=False):
-                if isinstance(row, dict):
-                    channel.update_ban_status(row)
         except ExitRequest:
             raise
         except (MinerException, aiohttp.ClientError, TimeoutError,
                 AttributeError, KeyError, TypeError, ValueError) as exc:
             logger.warning("Idle ban check failed: %s", type(exc).__name__)
-        for channel in live:
-            if channel.banned:
-                self._bans[channel.id] = channel
-            else:
-                self._bans.pop(channel.id, None)
+            bans = []
+        self._twitch._channel_service.update_idle_bans(live, bans)

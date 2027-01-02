@@ -379,9 +379,11 @@ lang/                # Translation JSON files (20 languages)
   one typo does not erase the other names. Network/server errors use the general retry
   message. Report idle watching only after a successful watch poll and preserve newer
   status messages on exit. Twitch may credit drops for excluded games. Normal claim
-  rules still apply. Idle watch checks bans separately to avoid replacing the discovery
-  ban list. Keep confirmed bans by channel ID across incomplete replies until explicit
-  unban, expiry, account change or shutdown.
+  rules still apply. `ChannelService` keeps idle-only bans out of discovery and shares
+  confirmed bans and lifts between matching IDs in either direction. Match replies by
+  ID, never by position. Incomplete or duplicate replies must not lift a known ban.
+  Clear bans on explicit unban, expiry, account change or shutdown. Treat a malformed
+  playback reply as an unsuccessful poll so other channels can still be tried.
   Coverage: `tests/test_idle_watch.py`.
 - Successful unclaimed-to-claimed transitions request a queued games update so
   claiming the last wanted reward also releases campaigns with unwanted rewards
