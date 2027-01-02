@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 from src.config.reward_priority import CrossGameRewards, RewardPriority
 from src.config.settings import (
     AutoClaimPolicy,
-    IdleChannelSettings,
+    ChannelLoginSettings,
     IgnoredCampaigns,
     InventoryFilterSettings,
     MiningHoursSettings,
@@ -207,12 +207,18 @@ class SettingsManager:
             drop_name_blacklist = DropIgnorePolicy.normalize_keywords(
                 drop_name_blacklist
             )
+        channels = settings_data.get("preferred_channels")
+        if channels is not None:
+            channels = ChannelLoginSettings.normalize(channels)
+        stream_tags = settings_data.get("preferred_stream_tags")
+        if stream_tags is not None:
+            stream_tags = DropIgnorePolicy.normalize_keywords(stream_tags)
         excluded_games = settings_data.get("excluded_games")
         if excluded_games is not None:
             excluded_games = DropIgnorePolicy.normalize_keywords(excluded_games)
         idle_channels = settings_data.get("idle_channels")
         if idle_channels is not None:
-            idle_channels = IdleChannelSettings.normalize(idle_channels)
+            idle_channels = ChannelLoginSettings.normalize(idle_channels)
 
         snapshot = {
             key: copy.deepcopy(value)
@@ -234,6 +240,11 @@ class SettingsManager:
         should_trigger_update |= self.check_and_update_setting(
             "drop_name_blacklist", drop_name_blacklist, True
         )
+        for key, values in (("preferred_channels", channels), ("preferred_stream_tags", stream_tags)):
+            if self.check_and_update_setting(key, values, True, log_formatter=lambda items: str(len(items))):
+                revision = f"{key}_revision"
+                setattr(self._settings, revision, getattr(self._settings, revision, 0) + 1)
+                should_trigger_update = True
         if self.check_and_update_setting("excluded_games", excluded_games, True):
             self._settings.excluded_games_revision += 1
             should_trigger_update = True

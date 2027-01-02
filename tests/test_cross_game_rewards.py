@@ -253,6 +253,21 @@ def test_explicit_special_event_precedes_cross_game_badge_even_on_same_stream(or
     assert InventoryService(twitch).get_active_campaign(shared) is selected
 
 
+@pytest.mark.parametrize("invalid", [-1, 2**53])
+def test_saved_mining_exceptions_remain_editable_after_a_bad_revision(invalid):
+    stored = copy.deepcopy(default_settings)
+    stored.update(
+        cross_game_rewards=["BADGE"], cross_game_rewards_revision=invalid,
+        excluded_games=["Keep excluded"], excluded_games_revision=invalid,
+        preferred_channels=["one"], preferred_channels_revision=7,
+    )
+    with patch("src.config.settings.json_load", return_value=stored):
+        settings = Settings()
+    assert (settings.cross_game_rewards, settings.cross_game_rewards_revision) == (["BADGE"], 0)
+    assert (settings.excluded_games, settings.excluded_games_revision) == (["Keep excluded"], 0)
+    assert (settings.preferred_channels, settings.preferred_channels_revision) == (["one"], 7)
+
+
 def test_cross_game_settings_default_round_trip_and_validation():
     stored = copy.deepcopy(default_settings)
     stored.pop("cross_game_rewards", None)

@@ -485,6 +485,19 @@ lang/                # Translation JSON files (20 languages)
   together. The dashboard
   accepts complete non-stale snapshots so late POST or socket updates cannot revert
   another tab's setting. Regressions live in `test_followed_channels*.py`.
+- `preferred_channels` (up to 20 normalized Twitch logins) and `preferred_stream_tags`
+  (case-insensitive exact language code or freeform tag) default to empty lists.
+  Save each separately with its own revision and preserve in-progress edits. Keep
+  optional discovery private, bounded and off by default. Resolve missing logins
+  via `users(logins: ...)`, then reuse the followed-channel stream and Drops checks.
+  Fetch missing tags for at most MAX_CHANNELS candidates, matching both channel
+  and broadcast IDs. Keep failed lookups on a five-minute cooldown. Skip malformed
+  optional rows. Missing logins receive no name preference. Carry
+  missing language/tag fields only within the same broadcast and game. Skip delayed
+  lookups after a newer stream observation. Only an explicit empty tag list clears all
+  tags. Recover unsafe stored revision numbers without losing the user's preferences.
+  Never use preferences for eligibility or manual selection.
+  See `tests/test_channel_preferences.py`.
 - `prefer_followed_channels` defaults false and accepts only booleans,
   validated before any write; changes request a games update. When true,
   `ChannelService.get_followed_live_channels(known_ids)` runs during CHANNELS_FETCH
@@ -1184,8 +1197,10 @@ Keep optional reward discovery separate. See `tests/test_gql_resilience.py`.
 3. Game priority order (from settings)
 4. More wanted campaigns progressable on the channel, at equal priority and ACL status
    (`ChannelService.get_selection_priority()`, also used by `should_switch()`)
-5. Viewer count (descending; ascending with `prefer_small_streamers`)
-6. Maximum 199 channels tracked simultaneously
+5. For equal earnable drops in automatic mode, ranked logins, then any matching
+   language or tag, then followed channels
+6. Viewer count (descending, ascending with `prefer_small_streamers`)
+7. Maximum 199 channels tracked simultaneously
 
 `prefer_small_streamers` (default false, StrictBool) flips only the viewer tie-break,
 using current counts at discovery and automatic replacement. Keep offline channels
