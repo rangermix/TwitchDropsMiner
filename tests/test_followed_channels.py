@@ -90,7 +90,7 @@ def test_disabled_keeps_existing_priority_and_skips_lookup():
 def award(twitch, cid, game, eligible):
     drop = MagicMock(id=f"drop-{cid}")
     drop.can_earn.side_effect = lambda channel=None: channel in eligible
-    campaign = MagicMock(id=f"campaign-{cid}", game=game, mineable_watch_drops=(drop,))
+    campaign = MagicMock(id=f"campaign-{cid}", game=game, mining_targets=(drop,))
     campaign.can_earn.side_effect = lambda channel=None: channel in eligible
     twitch.inventory.append(campaign)
 
@@ -104,7 +104,7 @@ def test_followed_wins_only_between_channels_of_equal_game_priority():
     award(twitch, 1, WANTED, {followed_wanted, plain_wanted})
     award(twitch, 2, OTHER, {followed_other})
     order = [plain_wanted, followed_wanted, followed_other]
-    service.prioritize_followed(order)
+    service.prioritize_channels(order)
     assert order == [followed_wanted, plain_wanted, followed_other]
     twitch.watching_channel.get_with_default.return_value = plain_wanted
     assert WatchService(twitch).should_switch(followed_wanted)
@@ -135,7 +135,7 @@ def test_acl_channels_keep_precedence_over_followed_ones():
     acl.acl_based = True
     award(twitch, 1, WANTED, {followed, acl, plain})
     order = [acl, plain, followed]
-    service.prioritize_followed(order)
+    service.prioritize_channels(order)
     assert order == [acl, followed, plain]
     twitch.watching_channel.get_with_default.return_value = acl
     assert not WatchService(twitch).should_switch(followed)
@@ -156,7 +156,7 @@ def test_followed_cannot_displace_a_stream_with_different_rewards(shared):
     award(twitch, 1, WANTED, eligible)
     award(twitch, 2, WANTED, {with_badge})
     order = [same_as_followed, with_badge, followed]
-    service.prioritize_followed(order)
+    service.prioritize_channels(order)
     assert order == [followed, with_badge, same_as_followed]
     twitch.watching_channel.get_with_default.return_value = with_badge
     assert not WatchService(twitch).should_switch(followed)
@@ -173,12 +173,12 @@ def test_a_same_game_click_is_not_undone_by_the_tie_break():
     service.picked_channel_id = 2
     twitch.watching_channel.get_with_default.return_value = picked
     order = [picked, followed]
-    service.prioritize_followed(order)
+    service.prioritize_channels(order)
     assert order == [picked, followed]
     assert not WatchService(twitch).should_switch(followed)
     WatchService(twitch).stop_watching()
     assert service.picked_channel_id is None
-    service.prioritize_followed(order)
+    service.prioritize_channels(order)
     assert order == [followed, picked]
 
 
@@ -212,7 +212,7 @@ def test_manual_mode_is_never_overridden_by_the_tie_break():
     award(twitch, 1, WANTED, {followed, picked})
     twitch._manual_target_channel = picked
     twitch.watching_channel.get_with_default.return_value = picked
-    assert not service.prefer_followed_switch(followed, picked)
+    assert not service.prefer_channel_switch(followed, picked)
 
 
 @pytest.mark.parametrize("malformed", ["", {}, False])

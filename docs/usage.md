@@ -97,7 +97,8 @@ game that is not yet selected, keeping your existing order.
 
 Version 2.3.0 adds **Priority list only**, enabled by default; it now sits in
 **Settings → Games** above the game list.
-Leave it enabled to mine only games in **Mining list**. Disable it to prefer
+Leave it enabled to mine games in **Mining list** and any
+[reward types you explicitly allow outside the list](#reward-types). Disable it to prefer
 those games, then mine other eligible games whenever no selected game can currently
 be progressed. Other games stay out of your saved list, so you can keep a short list
 of favorites. With an empty list, disabling this option allows all eligible games.
@@ -110,14 +111,26 @@ games under **Settings → Games → Excluded games**, one full name per line. M
 ignores case, and the list is empty by default. Changes save when you leave the box.
 If saving fails, TDM restores the last saved list unless you have started another edit.
 
-Games in your Mining list still take priority, even if you also exclude them. For
-other excluded games, TDM skips automatic channel discovery and ends Manual Mode
-if you exclude the game you are watching.
+Games in your Mining list still take priority, even if you also exclude them.
+Other excluded games stay out of automatic selection. You can
+[watch an excluded game once](#channels-and-manual-selection) in a source build.
 
 ## Reward types
 
 **Settings → Mining → Reward types** lists the four reward types. Untick a type to stop mining
 it. These mining choices are separate from the Inventory tab's display filters.
+
+With **Priority list only** on, use **Rewards outside the Mining list** to include
+chat badges, chat emotes or other rewards from unlisted games. Each option starts
+off. Enable the corresponding type above it first. Listed games come first, even
+if you rank badges highest. **Excluded games** and normal account-link rules still
+apply. Turning **Priority list only** off restores ordinary fallback for all enabled
+types and keeps your choices for the next time you turn it on.
+
+For example, select **Chat badge** to earn badges without adding every game to
+your list. TDM will watch a prerequisite needed for a badge and stop targeting that
+game when no selected reward remains. Twitch may also credit a game item during
+the same watch or include one in the same drop. Your claim settings still apply.
 
 Ordering is optional and disabled by default. Enable **Prefer reward types in this
 order**, then drag the rows or enter a position number, as in the Mining list. Changes
@@ -154,6 +167,34 @@ while already watching enters **Manual Mode**, which keeps that game as the targ
 If the channel becomes unavailable, TDM tries another eligible channel for that game.
 Use **Return to Auto Mode** to resume normal game priorities. Manual mode also ends
 when its game has no remaining eligible drops or no suitable channel is available.
+
+In source builds, with **Priority list only** off, **Main → Channels → Watch an
+excluded game once** lists excluded games with an eligible reward available now.
+Choose a game to look up channels, then choose a channel and select **Watch**.
+This also works when the automatic queue is empty. Neither saved list changes.
+If you exclude a game while watching a channel you picked, that pick continues.
+Only that channel is allowed for this game. Returning to Auto Mode, pausing,
+reaching the end of mining hours or losing eligibility ends the exception.
+TDM won't switch to another channel for the excluded game.
+
+### Channel preferences
+
+In **Settings → Mining**, leave both lists empty to keep the default selection.
+Each list saves separately when you leave the field.
+
+- **Preferred channels** accepts up to 20 Twitch login names, one per line. Enter
+  the name from the channel URL without the URL or an @ sign. Put your first choice
+  at the top. TDM also checks listed channels outside the top directory results
+  for a live stream with Drops enabled in a wanted game.
+- **Preferred languages or tags** accepts one language code or custom Twitch tag
+  per line. For example, enter `it`, `Italiano` and `MMORPG` on separate lines.
+  A single exact match is enough. Case and line order do not matter here.
+
+These choices apply only to automatic selection among channels with the same
+mining priority, campaign access and earnable drops. TDM tries ranked channels
+first, then language or tag matches, then your followed-channel and viewer
+preferences. A missing match or unavailable stream metadata never excludes a
+channel. Your manual channel selection takes precedence.
 
 ### Prefer channels you follow
 

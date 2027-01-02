@@ -13,6 +13,7 @@ from fastapi import HTTPException
 from src.config import State, WebsocketTopic
 from src.core.client import Twitch
 from src.services.inventory_service import InventoryService
+from src.services.manual_channels import ManualChannels
 from src.services.watch_service import WatchService
 from src.utils import AwaitableValue
 from src.web import app as web_app_module
@@ -44,6 +45,9 @@ def _make_cache_test_client() -> tuple[Any, dict[str, object], MagicMock, MagicM
     twitch._watching_restart = asyncio.Event()
     twitch._manual_target_channel = channel
     twitch._manual_target_game = game
+    twitch.manual_channels = ManualChannels(twitch)
+    twitch.manual_channels.games = {123: game}
+    twitch._manual_excluded_game = game
     twitch._channel_service = SimpleNamespace(picked_channel_id=channel.id)
 
     twitch.websocket = MagicMock(name="websocket")
@@ -87,6 +91,8 @@ def test_clear_cached_state_discards_only_derived_runtime_state():
     assert twitch._watching_restart.is_set()
     assert twitch._manual_target_channel is None
     assert twitch._manual_target_game is None
+    assert twitch._manual_excluded_game is None
+    assert not twitch.manual_channels.games
     assert twitch._channel_service.picked_channel_id is None
     assert twitch._mnt_task is None
 

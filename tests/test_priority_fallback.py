@@ -459,14 +459,14 @@ def test_excluded_games_do_not_change_strict_mode():
 @pytest.mark.parametrize(
     ("others", "excluded", "listed", "queued", "stays"),
     [
-        (False, True, False, True, False),  # nothing else to mine
-        (True, True, False, True, False),
+        (False, True, False, True, True),  # nothing else to mine
+        (True, True, False, True, True),
         (False, False, False, True, True),  # not on the Mining list, still allowed
         (False, False, False, False, True),  # allowed, only out of the queue for now
         (False, True, True, False, True),  # mined although excluded, only out of the queue for now
     ],
 )
-async def test_excluding_the_manual_game_ends_manual_mode(
+async def test_excluding_the_manual_game_preserves_only_the_explicit_pick(
     tmp_path, monkeypatch, others, excluded, listed, queued, stays
 ):
     # Imported here: test_reward_campaigns imports this module.
@@ -497,3 +497,7 @@ async def test_excluding_the_manual_game_ends_manual_mode(
     wanted = client._stream_selector.get_wanted_games(client.settings, client.inventory)
     assert (manual_game in wanted) is (queued and not excluded)
     assert client.is_manual_mode() is stays
+    if excluded and not listed:
+        assert manual_game not in client.wanted_games
+        assert client.watching_channel.get_with_default(None) is watched
+        assert client.can_watch(watched)

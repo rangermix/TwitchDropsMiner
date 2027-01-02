@@ -548,6 +548,9 @@ function renderChannels() {
     // Get the games to watch list from settings
     const gamesToWatch = state.settings.games_to_watch || [];
     const gamesToWatchSet = new Set(gamesToWatch.map(g => g.toLowerCase()));
+    if (state.settings.cross_game_rewards?.length) {
+        for (const game of lastWantedTree) gamesToWatchSet.add(game.game_name.toLowerCase());
+    }
 
     // Only an explicit opt-in exposes fallback games. Keep the watched channel
     // visible while a settings update changes the selected-game filter.
@@ -1917,7 +1920,7 @@ function acceptListSetting(key, settings, authoritative) {
     const current = state.settings;
     const revisionKey = `${key}_revision`;
     if (acceptsSettingsRevision(settings, revisionKey, authoritative) && Array.isArray(settings[key])) {
-        const box = document.getElementById(key.replace('_', '-'));
+        const box = document.getElementById(key.replaceAll('_', '-'));
         if (box && !state[`${key}_save`]) {
             // Focus alone is not an edit. Reconnects must replace a pristine list.
             if (!current[key] || box.value === current[key].join('\n')) {
@@ -1960,8 +1963,15 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
     }
     settings = reconcileMiningOptIns(settings, authoritative, changedFields);
     settings = {...settings, ...acceptAdvancedSetting('join_chat', settings, authoritative)};
-    settings = {...settings, ...acceptListSetting('excluded_games', settings, authoritative),
-        ...acceptListSetting('idle_channels', settings, authoritative), ...acceptInventoryGrouping(settings, authoritative)};
+    if (!acceptsSettingsRevision(settings, 'cross_game_rewards_revision', authoritative)
+        || !Array.isArray(settings.cross_game_rewards)) {
+        settings = {...settings, cross_game_rewards:state.settings.cross_game_rewards,
+            cross_game_rewards_revision:state.settings.cross_game_rewards_revision};
+    }
+    settings = {...settings, ...acceptInventoryGrouping(settings, authoritative)};
+    for (const key of ['excluded_games', 'idle_channels', 'preferred_channels', 'preferred_stream_tags']) {
+        Object.assign(settings, acceptListSetting(key, settings, authoritative));
+    }
     if (settings.auto_claim || state.settings.auto_claim) {
         settings = {...settings, ...acceptAutoClaimSettings(settings)};
     }
@@ -2080,7 +2090,67 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
     renderWantedOrderInfo();
 }
 
+function showManualGames(games) {
+    const picker = document.getElementById('manual-picker');
+    const game = document.getElementById('manual-game');
+    const t = state.translations.gui?.channels || {};
+    state.manualGames = [...games];
+    picker.hidden = !games.length || state.paused === true;
+    document.getElementById('manual-label').textContent = t.manual_excluded || 'Watch an excluded game once';
+    game.replaceChildren(new Option(state.translations.gui?.history?.game || 'Game', ''),
+        ...games.map(item => new Option(item.name, item.id)));
+    game.disabled = false;
+    document.getElementById('manual-choice').hidden = true;
+    document.getElementById('manual-channel').setAttribute('aria-label', t.name || 'Channels');
+    document.getElementById('manual-watch').textContent = t.manual_watch || 'Watch';
+    document.getElementById('manual-result').textContent = '';
+}
+
+async function requestManualChannels(pick) {
+    const game = document.getElementById('manual-game');
+    const channel = document.getElementById('manual-channel');
+    const choice = document.getElementById('manual-choice');
+    const message = document.getElementById('manual-result');
+    const t = state.translations.gui?.channels || {};
+    const games = state.manualGames;
+    if (game.disabled) return;
+    const body = {game_id: Number(game.value)};
+    if (pick) body.channel_id = Number(channel.value);
+    choice.hidden = true;
+    message.textContent = '';
+    if (!game.value) return;
+    game.disabled = true;
+    message.textContent = '…';
+    try {
+        const response = await fetch('/api/channels/manual', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(body)
+        });
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (games !== state.manualGames) return;
+        message.textContent = '';
+        if (pick) {
+            game.value = '';
+        } else if (data.channels.length) {
+            channel.replaceChildren(...data.channels.map(item => new Option(item.name, item.id)));
+            choice.hidden = false;
+        } else {
+            game.value = '';
+            message.textContent = t.no_channels_for_games || 'No channels found for selected games...';
+        }
+    } catch {
+        if (games !== state.manualGames) return;
+        game.value = '';
+        message.textContent = t.manual_unavailable || 'Channel unavailable. Check mining hours and pause, then retry.';
+    } finally {
+        if (games === state.manualGames) game.disabled = false;
+    }
+}
+
 function updateManualModeUI(manualModeInfo) {
+    showManualGames(manualModeInfo.excluded_games || []);
     const manualBadge = document.getElementById('manual-mode-badge');
     const autoBadge = document.getElementById('auto-mode-badge');
     const manualGameName = document.getElementById('manual-game-name');
@@ -2607,6 +2677,7 @@ function updatePauseUI(paused, revision, initial = false, instance) {
     }
     state.pauseRevision = (state.pauseRevision || 0) + 1;
     state.paused = paused;
+    if (state.manualGames?.length) showManualGames(state.manualGames);
     const button = document.getElementById('pause-btn');
     const t = state.translations.gui?.status || {};
     button.textContent = paused ? (t.resume || 'Resume') : `${t.pause || 'Pause'} ▾`;
@@ -2968,6 +3039,58 @@ function parseDropNameBlacklist(value) {
 const rewardTypes = ['BADGE', 'EMOTE', 'DIRECT_ENTITLEMENT', 'UNKNOWN'];
 const rewardLabelKeys = {BADGE: 'badge', EMOTE: 'emote', DIRECT_ENTITLEMENT: 'item', UNKNOWN: 'other'};
 let rewardPrioritySaving = false;
+function renderCrossGameRewards() {
+    const group = document.getElementById('cross-game-rewards');
+    const settings = state.settings;
+    const t = state.translations.gui?.settings || {};
+    const labels = state.translations.gui?.inventory?.filters || {};
+    document.getElementById('cross-game-rewards-title').textContent = t.cross_game_rewards_title || '';
+    document.getElementById('cross-game-rewards-help').textContent = t.cross_game_rewards_help || '';
+    const error = document.getElementById('cross-game-rewards-error');
+    if (!error.hidden && t.cross_game_rewards_error) error.textContent = t.cross_game_rewards_error;
+    group.disabled = !Array.isArray(settings.cross_game_rewards) || settings.priority_list_only === false;
+    group.setAttribute('aria-busy', String(state.crossGameSaving === true));
+    for (const box of group.querySelectorAll('input')) {
+        box.nextElementSibling.textContent = labels[rewardLabelKeys[box.value]] || box.value;
+        box.disabled = settings.mining_benefits?.[box.value] !== true;
+        if (!state.crossGameSaving) box.checked = settings.cross_game_rewards?.includes(box.value) === true;
+    }
+}
+
+async function onCrossGameRewardsChange() {
+    const group = document.getElementById('cross-game-rewards');
+    if (group.disabled || state.crossGameSaving) return;
+    const requested = [...group.querySelectorAll('input')].filter(box => box.checked).map(box => box.value);
+    const error = document.getElementById('cross-game-rewards-error');
+    error.hidden = true;
+    state.crossGameSaving = true;
+    group.setAttribute('aria-busy', 'true');
+    try {
+        const response = await fetch('/api/settings', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({cross_game_rewards: requested}),
+        });
+        if (!response.ok) throw new Error();
+        const {success, settings} = await response.json();
+        if (success !== true || JSON.stringify(settings?.cross_game_rewards) !== JSON.stringify(requested)) {
+            throw new Error();
+        }
+        if (acceptsSettingsRevision(settings, 'cross_game_rewards_revision', true)) {
+            state.settings.cross_game_rewards = settings.cross_game_rewards;
+            state.settings.cross_game_rewards_revision = settings.cross_game_rewards_revision;
+            renderChannels();
+            renderWantedOrderInfo();
+        }
+    } catch {
+        reportSettingsError(error, state.translations.gui?.settings?.cross_game_rewards_error ||
+            'Could not save rewards outside the Mining list. Try again.');
+        error.hidden = false;
+    } finally {
+        state.crossGameSaving = false;
+        renderCrossGameRewards();
+    }
+}
+
 function displayedRewardOrder() {
     const order = state.settings.reward_priority || [];
     return order.length ? [...order] : [...rewardTypes];
@@ -2977,6 +3100,7 @@ function renderRewardPriority(order = state.settings.reward_priority || []) {
     const labels = state.translations.gui?.inventory?.filters || {};
     const enabled = document.getElementById('reward-priority-enabled');
     if (!enabled) return;
+    if (typeof renderCrossGameRewards === 'function') renderCrossGameRewards();
     enabled.checked = order.length > 0;
     enabled.disabled = rewardPrioritySaving;
     for (const [id, key] of Object.entries({'reward-priority-title': 'reward_priority_title',
@@ -3015,6 +3139,7 @@ function renderRewardPriority(order = state.settings.reward_priority || []) {
         checkbox.addEventListener('change', () => {
             // Keep re-renders consistent while the generic settings save is queued.
             state.settings.mining_benefits = { ...state.settings.mining_benefits, [type]: checkbox.checked };
+            if (typeof renderCrossGameRewards === 'function') renderCrossGameRewards();
             status.textContent = checkbox.checked ? '' : (t.reward_priority_not_mined || 'Not mined');
             row.classList.toggle('excluded', !checkbox.checked);
             saveSettings();
@@ -3169,7 +3294,7 @@ async function saveSettings() {
 
 // Serialize just this field. The Mining list may have changed on another dashboard.
 async function saveListSetting(key) {
-    const box = document.getElementById(key.replace('_', '-'));
+    const box = document.getElementById(key.replaceAll('_', '-'));
     if (!Array.isArray(state.settings[key])) return;
     const draft = box.value;
     const save = (state[`${key}_save`] || Promise.resolve()).then(async () => {
@@ -3179,6 +3304,10 @@ async function saveListSetting(key) {
                 method: 'POST', headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({[key]: parseDropNameBlacklist(draft)})
             });
+            if (response.status === 422 && key === 'preferred_channels') {
+                reportSettingsError(null, state.translations.gui.settings.preferred_channels_invalid);
+                return;
+            }
             invalid = response.status === 422;
             if (!response.ok) throw new Error('settings_save_failed');
             const data = await response.json();
@@ -3462,6 +3591,7 @@ function applyTranslations(t) {
         // ID: channels-header
         const channelsHeader = document.getElementById('channels-header');
         if (channelsHeader) channelsHeader.textContent = t.gui.channels.name;
+        if (state.manualGames) showManualGames(state.manualGames);
         // Channel list will re-render with translated empty messages
         renderChannels();
     }
@@ -3495,6 +3625,13 @@ function applyTranslations(t) {
         if (allowUnlinkedWarning) allowUnlinkedWarning.textContent = t.gui.settings.allow_unlinked_campaigns_warning;
         const allowUnlinkedError = document.getElementById('allow-unlinked-error');
         if (allowUnlinkedError && !allowUnlinkedError.hidden) allowUnlinkedError.textContent = t.gui.settings.allow_unlinked_campaigns_save_error;
+        for (const key of ['preferred_channels', 'preferred_stream_tags']) {
+            const id = key.replaceAll('_', '-');
+            const label = document.getElementById(id + '-label');
+            const help = document.getElementById(id + '-help');
+            if (label) label.textContent = t.gui.settings[key];
+            if (help) help.textContent = t.gui.settings[key + '_help'];
+        }
         const preferFollowedLabel = document.getElementById('prefer-followed-label');
         if (preferFollowedLabel) preferFollowedLabel.textContent = t.gui.settings.prefer_followed_channels;
         const preferFollowedHelp = document.getElementById('prefer-followed-help');
@@ -4074,6 +4211,12 @@ document.addEventListener('DOMContentLoaded', () => {
         setInventoryGroupMode(!inventoryGroupingEnabled()));
     document.getElementById('reward-priority-enabled').addEventListener('change', event =>
         saveRewardPriority(event.target.checked ? displayedRewardOrder() : []));
+    const crossGameRewards = document.getElementById('cross-game-rewards');
+    // Prevent a second toggle during the write without disabling the focused control.
+    crossGameRewards.addEventListener('click', event => {
+        if (state.crossGameSaving) event.preventDefault();
+    });
+    crossGameRewards.addEventListener('change', onCrossGameRewardsChange);
     document.getElementById('priority-list-only').addEventListener('change', onPriorityModeChange);
     document.getElementById('language').addEventListener('change', saveSettings);
     document.getElementById('connection-quality').addEventListener('change', saveSettings);
@@ -4081,8 +4224,8 @@ document.addEventListener('DOMContentLoaded', () => {
     ['mining-hours-always', 'mining-hours-range', 'mining-hours-start', 'mining-hours-end']
         .forEach(id => document.getElementById(id).addEventListener('change', onMiningHoursChange));
     document.getElementById('drop-name-blacklist').addEventListener('change', saveSettings);
-    for (const key of ['excluded_games', 'idle_channels']) {
-        document.getElementById(key.replace('_', '-')).addEventListener('change', () => saveListSetting(key));
+    for (const key of ['excluded_games', 'idle_channels', 'preferred_channels', 'preferred_stream_tags']) {
+        document.getElementById(key.replaceAll('_', '-')).addEventListener('change', () => saveListSetting(key));
     }
     document.getElementById('auto-claim-global')?.addEventListener('change', event =>
         saveAutoClaimSettings('global', null, event.target.checked));
@@ -4172,6 +4315,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Manual mode controls
+    document.getElementById('manual-game').addEventListener('change', () => requestManualChannels(false));
+    document.getElementById('manual-watch').addEventListener('click', () => requestManualChannels(true));
     const exitManualBtn = document.getElementById('exit-manual-btn');
     if (exitManualBtn) {
         exitManualBtn.addEventListener('click', exitManualMode);
@@ -4247,7 +4392,7 @@ function renderWantedOrderInfo() {
     lines.push(Array.isArray(settings.reward_priority) && settings.reward_priority.length
         ? wantedText('order_reward_types', 'Games in your Mining list are sorted by reward type, then by the earliest deadline for that type, then by saved list order. Change this in Settings → Mining → Reward types.')
         : wantedText('order_mining_list', 'Games in your Mining list follow its saved order.'));
-    if (settings.priority_list_only === false) {
+    if (settings.priority_list_only === false || settings.cross_game_rewards?.length) {
         lines.push(wantedText('order_fallback', 'Other eligible games are placed after Mining list games in the default order.'));
     }
     panel.replaceChildren(...lines.map(text => makeElement('p', {}, text)));
@@ -4449,6 +4594,7 @@ function renderWantedItems(tree) {
         return;
     }
     lastWantedTree = Array.isArray(tree) ? tree : [];
+    if (state.settings?.cross_game_rewards?.length) renderChannels();
 
     container.innerHTML = '';
 
