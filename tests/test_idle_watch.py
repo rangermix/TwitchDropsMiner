@@ -719,6 +719,28 @@ def test_saved_list_loads_and_a_bad_one_turns_idle_watching_off(tmp_path, monkey
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("saved", "expected"), [
+    (-1, 0), (2**52, 0), (2**53, 0), (True, 0), ("1", 0), (2**52 - 1, 2**52 - 1), (8, 8),
+])
+async def test_loaded_list_remains_visible_and_editable_after_a_bad_revision(
+    tmp_path, monkeypatch, saved, expected,
+):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"idle_channels": ["One"], "idle_channels_revision": saved}), encoding="utf-8")
+    monkeypatch.setattr("src.config.settings.SETTINGS_PATH", path)
+    settings = Settings()
+    manager = SettingsManager(AsyncMock(), settings, MagicMock(), on_change=MagicMock())
+    monkeypatch.setattr(web_app, "gui_manager", SimpleNamespace(settings=manager))
+    snapshot = manager.get_settings()
+    assert snapshot["idle_channels"] == ["one"]
+    assert type(snapshot["idle_channels_revision"]) is int
+    assert snapshot["idle_channels_revision"] == expected
+    reply = await web_app.update_settings(SettingsUpdate(idle_channels=[]))
+    assert reply["settings"]["idle_channels_revision"] == expected + 1
+    assert Settings().idle_channels == []
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("logins", [[], ["one"]])
 async def test_the_real_miner_tracks_nothing_extra_and_hands_back_to_drops(tmp_path, monkeypatch, logins):
     client = real_miner(tmp_path, monkeypatch)

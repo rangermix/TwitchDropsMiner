@@ -60,6 +60,7 @@ default_settings = {
     "last_notified_releases": {"telegram": "", "discord": ""},
     "prefer_followed_channels": False,
     "prefer_small_streamers": False,
+    "ignored_campaigns": [],
     "priority_list_only": True,
     "reward_priority": [],
     "inventory_filters": {
@@ -182,14 +183,9 @@ class IdleActionSettings:
     """Never run an opt-in that the dashboard cannot read or safely change."""
 
     @staticmethod
-    def valid_revision(value: object) -> bool:
-        # Leave headroom for live edits below JavaScript's safe integer limit.
-        return type(value) is int and 0 <= value < 2**52
-
-    @classmethod
-    def normalize_opt_in(cls, settings: dict[str, Any], key: str) -> None:
+    def normalize_opt_in(settings: dict[str, Any], key: str) -> None:
         revision = f"{key}_revision"
-        if not isinstance(settings.get(key), bool) or not cls.valid_revision(settings.get(revision)):
+        if not isinstance(settings.get(key), bool) or not Settings.valid_revision(settings.get(revision)):
             settings[key] = False
             settings[revision] = 0
 
@@ -207,6 +203,37 @@ class NotificationEventSettings:
         ):
             raise ValueError("Invalid notification events")
         return {**template, **(current or {}), **value}
+
+
+class IgnoredCampaigns:
+    """Validate the IDs of campaigns the user chose not to mine."""
+
+    MAX_ENTRIES = 500
+    ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,100}")
+
+    @classmethod
+    def valid_id(cls, value: Any) -> bool:
+        return isinstance(value, str) and cls.ID_PATTERN.fullmatch(value) is not None
+
+    @classmethod
+    def from_saved(cls, value: list[Any]) -> list[str]:
+        """Recover the most recent valid choices, even from an oversized settings file."""
+        latest: dict[str, None] = {}
+        for entry in reversed(value):
+            if cls.valid_id(entry):
+                latest[entry] = None
+                if len(latest) == cls.MAX_ENTRIES:
+                    break
+        return list(reversed(latest))
+
+    @classmethod
+    def normalize(cls, value: Any) -> list[str]:
+        """Reject invalid updates before changing the saved choices."""
+        if not isinstance(value, list) or len(value) > cls.MAX_ENTRIES or not all(
+            cls.valid_id(entry) for entry in value
+        ):
+            raise ValueError("Invalid ignored campaigns")
+        return cls.from_saved(value)
 
 
 class InventoryFilterSettings:
@@ -262,6 +289,7 @@ class Settings:
     reward_priority: list[str]
     prefer_followed_channels: bool
     prefer_small_streamers: bool
+    ignored_campaigns: list[str]
     priority_list_only: bool
     inventory_filters: InventoryFilters
     inventory_list_view: bool
@@ -279,6 +307,11 @@ class Settings:
 
     def __init__(self):
         self.load()
+
+    @staticmethod
+    def valid_revision(value: object) -> bool:
+        """Keep loaded counters within JavaScript's safe range, with room for new writes."""
+        return type(value) is int and 0 <= value < 2**52
 
     def load(self):
         # Migrate filters before the generic merge discards their previous key.
@@ -320,10 +353,16 @@ class Settings:
         except ValueError:
             logger.warning("Invalid idle_channels in settings.json. Idle watching is off.")
             settings["idle_channels"] = []
+        if not self.valid_revision(settings.get("idle_channels_revision")):
+            # A rejected revision leaves the idle list invisible and disabled in the dashboard.
+            settings["idle_channels_revision"] = 0
         IdleActionSettings.normalize_opt_in(settings, "join_chat")
         merge_json(settings, default_settings)
         # Generic merging removes unknown dictionary keys, including Twitch IDs.
         settings["auto_claim"] = auto_claim
+        settings["ignored_campaigns"] = IgnoredCampaigns.from_saved(
+            cast(list[Any], settings["ignored_campaigns"])
+        )
         settings.pop("allow_helper_connection", None)
         for key, value in settings.items():
             if value is URL:
