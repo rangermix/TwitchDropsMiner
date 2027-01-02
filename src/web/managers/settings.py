@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 from src.config.reward_priority import RewardPriority
 from src.config.settings import (
     AutoClaimPolicy,
+    IdleChannelSettings,
     IgnoredCampaigns,
     InventoryFilterSettings,
     MiningHoursSettings,
@@ -208,6 +209,9 @@ class SettingsManager:
         excluded_games = settings_data.get("excluded_games")
         if excluded_games is not None:
             excluded_games = DropIgnorePolicy.normalize_keywords(excluded_games)
+        idle_channels = settings_data.get("idle_channels")
+        if idle_channels is not None:
+            idle_channels = IdleChannelSettings.normalize(idle_channels)
 
         snapshot = {
             key: copy.deepcopy(value)
@@ -231,6 +235,12 @@ class SettingsManager:
         )
         if self.check_and_update_setting("excluded_games", excluded_games, True):
             self._settings.excluded_games_revision += 1
+            should_trigger_update = True
+        if self.check_and_update_setting(
+            "idle_channels", idle_channels, True,
+            log_formatter=lambda logins: f"{len(logins)} listed",  # Names stay out of the log.
+        ):
+            self._settings.idle_channels_revision += 1
             should_trigger_update = True
         ignored_changed = self.check_and_update_setting(
             "ignored_campaigns", ignored_campaigns, True, log_formatter=lambda ids: str(len(ids))

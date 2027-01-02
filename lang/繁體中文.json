@@ -4,6 +4,7 @@
     "status": {
         "terminated": "\n應用程式已終止，請關閉視窗以離開應用程式。",
         "watching": "正在觀看：{channel}",
+        "idle_watching": "閒置時觀看：{channel}",
         "mining_resumed": "已恢復挖礦",
         "goes_online": "{channel} 頻道已開始實況，正在跳轉…",
         "goes_offline": "{channel} 頻道已結束實況，正在跳轉…",
@@ -211,6 +212,9 @@
             "priority_list_only": "僅優先清單（僅挖掘所選遊戲）",
             "excluded_games": "排除的遊戲",
             "excluded_games_help": "每行輸入一個完整的遊戲名稱。關閉「僅優先清單」時，不會自動挖掘這些遊戲。挖掘清單中的遊戲仍會被挖掘。",
+            "idle_channels": "閒置時觀看",
+            "idle_channels_help": "依優先順序輸入最多 20 個 Twitch 頻道名稱，每行一個。留空即可關閉。沒有可挖掘的掉寶時，TDM 會嘗試觀看清單中第一個正在直播的頻道。Twitch 可能將您計為觀眾，也可能為已排除的遊戲累計掉寶進度。自動領取設定仍然有效。",
+            "idle_channels_save_error": "無法儲存頻道。最多輸入 20 個 Twitch 頻道名稱，只能使用字母、數字和底線。",
             "priority_list_only_save_error": "無法儲存遊戲優先順序選項，請重試。",
             "search_games": "搜尋遊戲...",
             "select_linked": "選擇已連結",

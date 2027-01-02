@@ -370,6 +370,25 @@ lang/                # Translation JSON files (20 languages)
   Save exclusions separately without sending the Mining list. Use the persisted
   `excluded_games_revision` to reject stale responses. Preserve newer typing and
   restore the last confirmed list on failure. Focus alone must not block a reconnect.
+- `idle_channels` (empty by default, at most 20 logins) is opt-in idle watching.
+  Keep valid saved logins visible and editable. Reset an invalid list revision
+  to zero on load so the dashboard can accept the next save.
+  `IdleWatch` (`src/services/idle_watch.py`) runs only inside the watch loop's wait for a
+  channel to mine, so selecting one, a pause, closing hours and sign-out cancel it. An
+  `IdleChannel` never becomes `watching_channel`, a tracked channel or a websocket topic:
+  selection, status, alerts and the channel cap must not see it. Without listed channels
+  it sends no request and sets no timer. A list that the API rejects stays in the box, so
+  one typo does not erase the other names. Network/server errors use the general retry
+  message. Report idle watching only after a successful watch poll and preserve newer
+  status messages on exit. Twitch may credit drops for excluded games. Normal claim
+  rules still apply. `ChannelService` keeps idle-only bans out of discovery and shares
+  confirmed bans and lifts between matching IDs in either direction. Match replies by
+  ID, never by position. Include matching tracked, manual and watched objects before
+  live callbacks can select them. Incomplete, duplicate or superseded replies must
+  not lift a known ban. Order overlapping checks separately per channel ID.
+  Clear bans on explicit unban, expiry, account change or shutdown. Treat a malformed
+  playback reply as an unsuccessful poll so other channels can still be tried.
+  Coverage: `tests/test_idle_watch.py`.
 - Successful unclaimed-to-claimed transitions request a queued games update so
   claiming the last wanted reward also releases campaigns with unwanted rewards
   remaining. Failed or repeated claims must not enqueue duplicate updates.
