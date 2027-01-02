@@ -58,7 +58,8 @@ async def subscribe(tw, *, error=""):
     tw.socket = ws
     ws._ws.set(SimpleNamespace(closed=False, send_json=AsyncMock(), close=AsyncMock()))
     assert set(ws.topics) == {ACCOUNT, CHANNEL}
-    await ws.send({"type": "LISTEN", "data": {"topics": list(ws.topics)}})
+    tw.get_auth = AsyncMock(return_value=SimpleNamespace(access_token="synthetic"))
+    await ws._handle_topics()
     nonce = ws._ws.get_with_default(None).send_json.await_args.args[0]["nonce"]
     assert ws.listening_since(ACCOUNT) is None
 
@@ -435,3 +436,32 @@ async def test_interrupted_participation_tracking_cancels_pending_event(watch, r
     await asyncio.wait_for(asyncio.gather(*ws._callback_tasks, return_exceptions=True), timeout=5)
     assert watch.events.predictions._pending is None
     watch.gql_request.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_same_channel_reenable_needs_new_listener_confirmation(watch):
+    tw = watch
+    ws = tw.socket
+    tw.websocket.add_topics([WebsocketTopic("User", "Drops", 42, AsyncMock())])
+    old = ws.topics[ACCOUNT]
+    transport = ws._ws.get_with_default(None)
+    first = transport.send_json.await_args.args[0]["nonce"]
+    # Re-enable before the next subscription tick. The topic names are unchanged
+    # and an unrelated Drops listener keeps the same socket alive.
+    await tw.events.follow(None)
+    await tw.events.follow(tw.current)
+    assert ws.topics[ACCOUNT] is not old
+    await ws._handle_topics()
+    assert ws.listening_since(ACCOUNT) is None
+    assert ws.listening_since(CHANNEL) is None
+    requests = [call.args[0] for call in transport.send_json.await_args_list]
+    latest = next(
+        item for item in reversed(requests)
+        if item["type"] == "LISTEN" and ACCOUNT in item["data"]["topics"]
+    )
+    assert latest["nonce"] != first
+    assert set(latest["data"]["topics"]) == {ACCOUNT, CHANNEL}
+    tw.now += 60
+    await ws._handle_recv()  # delayed confirmation of the old subscription
+    await ws.topics[CHANNEL](event(opened=tw.now - 54))
+    tw.gql_request.assert_not_called()
