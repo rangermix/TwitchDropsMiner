@@ -388,7 +388,9 @@ lang/                # Translation JSON files (20 languages)
   playback reply as an unsuccessful poll so other channels can still be tried.
   Coverage: `tests/test_idle_watch.py`.
 - Keep **Settings → Mining → Advanced** collapsed by default. Each idle action
-  requires explicit consent and a successful watch. Recheck `IdleWatch.may_act()`
+  requires explicit consent and a successful watch. Validate saved consent with
+  its revision before merging defaults. Disable malformed pairs and reset their
+  revision so the dashboard can show and change them. Recheck `IdleWatch.may_act()`
   at dispatch and drain the old action before switching channels or accounts.
   `join_chat` uses one separate IRC connection through the configured proxy.
   Only PASS, NICK, JOIN and a fixed PONG are allowed. Do not post, log or persist
