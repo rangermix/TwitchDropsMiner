@@ -404,6 +404,8 @@ lang/                # Translation JSON files (20 languages)
   topics before a normal discovery would lose a slot. Preserve all 199 channels.
   Send optional and required subscriptions in separate batches. Isolate malformed
   optional events, and invalidate pending joins on raid end before the next send.
+  Require a positive LISTEN acknowledgment for the current callback. Renew it
+  after stream changes, rapid toggles, reconnection, rejection or timeout.
   Reserve the account and raid ID in `IdleLedger` before one guarded GraphQL
   attempt. Never retry on uncertainty, follow or watch the destination. Keep the
   ledger across cache resets and restarts. See `tests/test_idle_raids.py`.
