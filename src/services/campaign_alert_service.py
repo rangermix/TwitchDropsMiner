@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from dateutil.parser import isoparse
 
 from src.config.constants import MINING_LOOKAHEAD
+from src.config.reward_priority import CrossGameRewards
 from src.services.notification_targets import NotificationTargets
 from src.services.stream_selector import StreamSelector
 from src.utils import json_save
@@ -117,7 +118,10 @@ class CampaignEndingAlerts:
                 or not campaign.can_earn_within(now + MINING_LOOKAHEAD)
             ):
                 continue
-            count = sum(1 for _ in StreamSelector.iter_wanted_drop_benefits(campaign, benefits, now))
+            restricted = CrossGameRewards.restriction(self._twitch.settings, campaign.game.name)
+            allowed = benefits if restricted is None else restricted
+            targets = campaign.drops if restricted is None else campaign.mining_targets
+            count = sum(1 for _ in StreamSelector.iter_wanted_drop_benefits(targets, allowed, now))
             if count:
                 due.append((campaign, count))
         return due

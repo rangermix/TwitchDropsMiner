@@ -154,6 +154,7 @@ class BrowserLoginPanel {
             this.render();
             return false;
         }
+        if (!data.logged_in) globalThis.resetDiscordDraft?.();
         this.data = {
             logged_in: data.logged_in, session: data.session, browser: data.browser, helper: data.helper,
             renewal_error: data.renewal_error, renewal_available: data.renewal_available,

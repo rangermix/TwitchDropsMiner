@@ -1,8 +1,8 @@
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 
 from src.config.constants import MINING_LOOKAHEAD
-from src.config.reward_priority import RewardPriority
+from src.config.reward_priority import CrossGameRewards, RewardPriority
 from src.config.settings import Settings
 from src.models.campaign import DropsCampaign
 from src.models.drop import TimedDrop
@@ -13,10 +13,10 @@ from src.services.game_order import TemporaryGameOrder
 class StreamSelector:
     @staticmethod
     def iter_wanted_drop_benefits(
-        campaign: DropsCampaign, mining_benefits: dict[str, bool], now: datetime,
+        drops: Iterable[TimedDrop], mining_benefits: dict[str, bool], now: datetime,
     ) -> Iterator[tuple[TimedDrop, list[str]]]:
         """Yield queue-eligible drops and wanted benefits, including sequential rewards."""
-        for drop in campaign.drops:
+        for drop in drops:
             if (
                 not drop.is_watch_drop
                 or drop.is_claimed
@@ -38,7 +38,9 @@ class StreamSelector:
         self, campaign: DropsCampaign, mining_benefits: dict[str, bool], now: datetime,
         policy: RewardPriority | None = None,
     ) -> list[dict]:
-        drops = list(self.iter_wanted_drop_benefits(campaign, mining_benefits, now))
+        restricted = policy is not None and CrossGameRewards.active(policy.settings)
+        targets = campaign.mining_targets if restricted else campaign.drops
+        drops = list(self.iter_wanted_drop_benefits(targets, mining_benefits, now))
         if policy is not None and policy.enabled:
             drops.sort(key=lambda entry: policy.eligible_drop_key(entry[0]))
         return [
@@ -64,7 +66,8 @@ class StreamSelector:
         now: datetime,
         stamp: datetime,
     ) -> None:
-        if getattr(settings, "priority_list_only", True) is not False:
+        benefits = CrossGameRewards.unlisted(settings)
+        if not benefits:
             return
 
         # The Mining list wins: its games are queued before this fallback runs.
@@ -87,7 +90,7 @@ class StreamSelector:
                 continue
             if not campaign.can_earn_within(stamp):
                 continue
-            if not self._get_wanted_drops(campaign, settings.mining_benefits, now, RewardPriority(settings)):
+            if not self._get_wanted_drops(campaign, benefits, now, RewardPriority(settings)):
                 continue
             if campaign_game.id not in unlisted_campaigns:
                 unlisted_campaigns[campaign_game.id] = {
@@ -112,7 +115,7 @@ class StreamSelector:
                     "id": campaign.id,
                     "name": campaign.name,
                     "url": campaign.campaign_url,
-                    "drops": self._get_wanted_drops(campaign, settings.mining_benefits, now, RewardPriority(settings)),
+                    "drops": self._get_wanted_drops(campaign, benefits, now, RewardPriority(settings)),
                 }
                 for campaign in sorted(fallback_game["campaigns"], key=lambda campaign: campaign.ends_at)
             ]

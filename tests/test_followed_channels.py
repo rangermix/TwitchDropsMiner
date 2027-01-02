@@ -90,7 +90,7 @@ def test_disabled_keeps_existing_priority_and_skips_lookup():
 def award(twitch, cid, game, eligible):
     drop = MagicMock(id=f"drop-{cid}")
     drop.can_earn.side_effect = lambda channel=None: channel in eligible
-    campaign = MagicMock(id=f"campaign-{cid}", game=game, mineable_watch_drops=(drop,))
+    campaign = MagicMock(id=f"campaign-{cid}", game=game, mining_targets=(drop,))
     campaign.can_earn.side_effect = lambda channel=None: channel in eligible
     twitch.inventory.append(campaign)
 

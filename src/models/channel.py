@@ -59,7 +59,9 @@ class Stream:
         self.title: str = title
         self._language: str | None = None
         self._freeform_tags: frozenset[str] | None = None
-        self._language_reported = self._tags_reported = False
+        self._language_reported = False
+        # None means no usable list was reported. False means only some entries were valid.
+        self._reported_tags_complete: bool | None = None
         self._stream_url: URLType | None = None
 
     @property
@@ -95,21 +97,25 @@ class Stream:
 
     @property
     def tags_complete(self) -> bool:
-        return self._language_reported and self._tags_reported
+        return self._language_reported and self._reported_tags_complete is True
 
     def read_tags(self, data: JsonType) -> None:
         """A missing field is unknown. An explicit empty list clears the old tags."""
         language = data.get("language")
         if isinstance(language, str) and language.strip():
-            self._language = language.casefold()
+            self._language = language.strip().casefold()
             self._language_reported = True
         tags = data.get("freeformTags")
         if isinstance(tags, list):
-            self._freeform_tags = frozenset(
-                tag["name"].casefold() for tag in tags
-                if isinstance(tag, dict) and isinstance(tag.get("name"), str)
-            )
-            self._tags_reported = True
+            names = [
+                tag["name"].strip().casefold() for tag in tags
+                if isinstance(tag, dict) and isinstance(tag.get("name"), str) and tag["name"].strip()
+            ]
+            if names or not tags:
+                self._freeform_tags = frozenset(names)
+                self._reported_tags_complete = len(names) == len(tags)
+            else:
+                self._reported_tags_complete = None
 
     def inherit_tags(self, prior: Stream | None) -> None:
         """Fill missing fields for this broadcast only. A directory result can replace a cached value."""
@@ -117,7 +123,7 @@ class Stream:
             return
         if not self._language_reported and prior._language is not None:
             self._language = prior._language
-        if not self._tags_reported and prior._freeform_tags is not None:
+        if self._reported_tags_complete is None and prior._freeform_tags is not None:
             self._freeform_tags = prior._freeform_tags
 
     @staticmethod
@@ -203,6 +209,8 @@ class Stream:
         playback_token_response: JsonType = await self.channel._twitch.gql_request(
             GQL_OPERATIONS["PlaybackAccessToken"].with_variables({"login": self.channel._login})
         )
+        if not isinstance(playback_token_response, dict) or playback_token_response.get("errors"):
+            return None
         data = playback_token_response.get("data")
         token_data = data.get("streamPlaybackAccessToken") if isinstance(data, dict) else None
         if not isinstance(token_data, dict) or not all(
@@ -830,7 +838,7 @@ class Channel:
             return await asyncio.wait_for(self._post_spade(), timeout=5)
         except ExitRequest:
             raise
-        except (MinerException, aiohttp.ClientError, TimeoutError):
+        except (MinerException, aiohttp.ClientError, TimeoutError, ValueError):
             return False
 
     async def _post_spade(self) -> bool:

@@ -815,7 +815,7 @@ header h1 {
     cursor: pointer;
 }
 .campaign-toggle:hover { background: var(--bg-secondary); }
-.campaign-toggle:focus-visible, .inventory-add-game:focus-visible, .campaign-actions a:focus-visible {
+.campaign-toggle:focus-visible, .inventory-add-game:focus-visible, .inventory-ignore-campaign:focus-visible, .campaign-actions a:focus-visible {
     outline: 2px solid var(--accent-color); outline-offset: -3px;
 }
 .campaign-titles { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
@@ -868,6 +868,15 @@ header h1 {
 }
 .inventory-add-game:hover { background: var(--bg-secondary); }
 .inventory-add-game:disabled { opacity: .6; cursor: wait; }
+.inventory-ignore-campaign {
+    align-self: flex-start; max-width: 100%; margin-top: 4px; padding: 6px 10px;
+    border: 1px solid var(--border-color); border-radius: 5px;
+    background: transparent; color: var(--text-secondary); font: inherit; font-size: 13px;
+    white-space: normal; overflow-wrap: anywhere; cursor: pointer; line-height: 1.4;
+}
+.inventory-ignore-campaign:hover { background: var(--bg-secondary); }
+.inventory-ignore-campaign.ignored { border-color: var(--accent-color); color: var(--accent-color); }
+.inventory-ignore-campaign:disabled { opacity: .6; cursor: wait; }
 .campaign-content { border-top: 1px solid var(--border-color); }
 .campaign-content .campaign-info { padding: 12px 16px 0; background: transparent; }
 .campaign-content .campaign-status { padding: 0; gap: 12px; flex-wrap: wrap; }
@@ -1652,6 +1661,11 @@ header h1 {
 
 /* Reward types: one list for mined types and their optional preferred order */
 .reward-type-list { margin: 12px 0 0; max-width: 480px; }
+#cross-game-rewards { margin-top: 20px; border: 0; padding: 0; min-width: 0; }
+#cross-game-rewards legend { padding: 0; font-weight: 600; }
+#cross-game-rewards label { display: flex; margin: 0; gap: 0; }
+#cross-game-rewards label:has(:disabled) { opacity: .6; cursor: default; }
+#cross-game-rewards-error { color: var(--error-color); }
 .reward-type-row .reward-type-label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; margin: 0; cursor: pointer; }
 .reward-type-row .reward-type-label input[type="checkbox"] { margin: 0; }
 .reward-type-excluded { color: var(--text-secondary); font-size: 12px; white-space: nowrap; }

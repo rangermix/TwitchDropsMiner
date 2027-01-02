@@ -11,6 +11,8 @@ from src.config import State
 from src.config.settings import default_settings
 from src.models.channel import Channel
 from src.models.game import Game
+from src.services.idle_watch import IdleChannel
+from src.web import app as web
 from tests.test_banned_channels import _ban_response
 from tests.test_priority_fallback import _campaign, _drop
 from tests.test_reward_campaigns import OTHER, _build, _channel
@@ -342,3 +344,104 @@ async def test_reward_allowlist_keeps_manual_directory_flag_only_for_same_stream
     await asyncio.wait_for(client._run(), 2)
     assert client.is_manual_mode() is (broadcast_id == "1")
     assert client.watching_channel.has_value() is (broadcast_id == "1")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("strict,listed", [(True, False), (True, True), (False, False), (False, True)])
+async def test_cross_game_opt_in_cannot_queue_exclusions_or_restrict_a_manual_pick(excluded, strict, listed):
+    client = excluded
+    client.settings.priority_list_only = strict
+    client.settings.games_to_watch = [GAME["name"]] if listed else []
+    client.settings.cross_game_rewards = ["BADGE"]
+    campaign = _campaign("mixed", GAME["name"], settings=client.settings, drops=[
+        _drop("ordinary"), _drop("badge", benefit_type="BADGE"),
+    ])
+    client.inventory = [campaign]
+    client._drops = dict(campaign.timed_drops)
+    client.manual_channels.refresh()
+    client.wanted_games = client._stream_selector.get_wanted_games(client.settings, client.inventory)
+    assert bool(client.wanted_games) is listed
+    if listed or strict:
+        assert not client.manual_channels.games
+        assert await client.manual_channels.lookup(1, 1) is None
+    else:
+        chosen, = await client.manual_channels.lookup(1, 1)
+        assert client.can_watch(chosen, drop=campaign.timed_drops["ordinary"])
+        assert client.can_watch(chosen, drop=campaign.timed_drops["badge"])
+        assert not client.wanted_games
+
+
+@pytest.mark.asyncio
+async def test_ignore_releases_one_off_to_preferred_automatic_stream(excluded):
+    client = excluded
+    client.settings.preferred_channels = ["c2"]
+    client.settings.preferred_stream_tags = ["ja"]
+    client.settings.games_to_watch = [OTHER["name"]]
+    client.settings.reward_priority = ["EMOTE", "BADGE", "DIRECT_ENTITLEMENT", "UNKNOWN"]
+    client.inventory.append(_campaign("listed", OTHER["name"], game_id=7, settings=client.settings,
+                                      drops=[_drop("emote", benefit_type="EMOTE")]))
+    chosen, = await client.manual_channels.lookup(1, 1)
+    preferred = _channel(client, OTHER, channel_id=2, drops_enabled=True)
+    popular = _channel(client, OTHER, channel_id=3, drops_enabled=True)
+    popular.viewers = 50_000
+    preferred._stream.read_tags({"language": "ja", "freeformTags": []})
+    popular._stream.read_tags({"language": "en", "freeformTags": []})
+    client.get_live_streams.return_value = [popular, preferred]
+    await asyncio.wait_for(client._run(), 2)
+    assert client.watching_channel.get_with_default(None) is chosen
+    assert client._inventory_service.get_active_campaign(chosen) is client.inventory[0]
+    assert not client.should_switch(preferred)
+    client.settings.ignored_campaigns = [client.inventory[0].id]
+    assert not client.can_keep_watching(chosen)
+    client._state = State.GAMES_UPDATE
+    await asyncio.wait_for(client._run(), 2)
+    assert client.watching_channel.get_with_default(None) is preferred
+    assert not client.is_manual_mode() and not client.manual_channels.games
+
+
+@pytest.mark.asyncio
+async def test_idle_ban_blocks_manual_pick_until_confirmed_clear(excluded):
+    client = excluded
+    del client._channel_service.filter_banned_channels
+    idle = IdleChannel(client, id=1, login="c1")
+    client.gql_request = AsyncMock(side_effect=[
+        [_ban_response(1, {"isPermanent": True})], TimeoutError(), [_ban_response(1, None)],
+    ])
+    await client._channel_service.update_idle_bans([idle])
+    assert idle.banned
+    assert await client.manual_channels.lookup(1, 1) is None
+    assert not client.is_manual_mode()
+    chosen, = await client.manual_channels.lookup(1, 1)
+    assert client.can_keep_watching(chosen) and not idle.banned
+
+
+@pytest.mark.asyncio
+async def test_api_preview_leaves_idle_watching_alone_until_explicit_pick(excluded, monkeypatch):
+    client = excluded
+    client.settings.idle_channels = ["sample"]
+    client._state_change.clear()
+    client.gql_request = AsyncMock(side_effect=[[LIVE], [_ban_response(1, None)]])
+    monkeypatch.setattr(web, "twitch_client", client)
+    monkeypatch.setattr(web, "gui_manager", client.gui)
+    watching = asyncio.Event()
+
+    async def send_watch(channel):
+        watching.set()
+        return True
+
+    monkeypatch.setattr(IdleChannel, "send_watch", send_watch)
+    idle = client._watch_service.idle
+    task = asyncio.create_task(idle.until_drops())
+    try:
+        await asyncio.wait_for(watching.wait(), 2)
+        details = await web.manual_channels(web.ManualChannelRequest(game_id=1))
+        assert details == {"channels": [{"id": 1, "name": "c1"}]}
+        assert idle.may_watch(idle.channel) and not client.channels
+        await web.manual_channels(web.ManualChannelRequest(game_id=1, channel_id=1))
+        assert not idle.may_watch(idle.channel)
+        await asyncio.wait_for(client._run(), 2)
+        assert await asyncio.wait_for(task, 2) is client.watching_channel.get_with_default(None)
+        assert idle.channel is None and client.is_manual_mode()
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)

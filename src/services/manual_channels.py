@@ -48,7 +48,7 @@ class ManualChannels:
             campaign for campaign in self._twitch.inventory
             if (game is None or campaign.game == game) and self.excludes(campaign.game)
             and campaign.can_earn()
-            and any(StreamSelector.iter_wanted_drop_benefits(campaign, settings.mining_benefits, now))
+            and any(StreamSelector.iter_wanted_drop_benefits(campaign.drops, settings.mining_benefits, now))
         ]
 
     def refresh(self) -> None:

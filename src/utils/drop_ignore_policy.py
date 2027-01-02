@@ -36,7 +36,7 @@ class DropPolicyItem(Protocol):
 class DropIgnoreReason:
     """Why a drop is ignored by the configured policy."""
 
-    kind: Literal["keyword", "precondition"]
+    kind: Literal["keyword", "precondition", "campaign"]
     detail: str
 
 
@@ -46,6 +46,7 @@ class DropIgnoreEvaluation:
 
     reasons: dict[str, DropIgnoreReason]
     mineable_ids: frozenset[str]
+    branches: dict[str, frozenset[str]]
 
 
 class DropIgnorePolicy:
@@ -88,15 +89,22 @@ class DropIgnorePolicy:
                 return keyword
         return None
 
-    def evaluate(self, drops: Sequence[DropPolicyItem]) -> DropIgnoreEvaluation:
-        """Evaluate direct ignores, blocked descendants, and useful prerequisites."""
+    def evaluate(
+        self, drops: Sequence[DropPolicyItem], *, campaign_ignored: bool = False
+    ) -> DropIgnoreEvaluation:
+        """Evaluate direct ignores, blocked descendants, and useful prerequisites.
+
+        ``campaign_ignored`` ignores every unclaimed drop of the campaign.
+        """
         drops_by_id = {drop.id: drop for drop in drops}
         reasons: dict[str, DropIgnoreReason] = {}
 
         for drop in drops:
             if drop.is_claimed:
                 continue
-            if (keyword := self.matching_keyword(drop.name, *drop.ignore_name_aliases)) is not None:
+            if campaign_ignored:
+                reasons[drop.id] = DropIgnoreReason("campaign", "")
+            elif (keyword := self.matching_keyword(drop.name, *drop.ignore_name_aliases)) is not None:
                 reasons[drop.id] = DropIgnoreReason("keyword", keyword)
 
         # Preconditions are AND-based. One ignored unclaimed prerequisite makes
@@ -120,16 +128,22 @@ class DropIgnorePolicy:
                         changed = True
                         break
 
+        # Keep each valid prerequisite chain, including gates with no benefit
+        # of their own. A gate can have an earlier deadline than its reward.
+        branches: dict[str, frozenset[str]] = {}
+
         def collect_branch(
             drop_id: str, visiting: frozenset[str]
-        ) -> set[str] | None:
+        ) -> frozenset[str] | None:
             drop = drops_by_id.get(drop_id)
             if drop is None:
                 return None
             if drop.is_claimed:
-                return set()
+                return frozenset()
             if drop_id in reasons or not drop.is_watch_drop or drop_id in visiting:
                 return None
+            if drop_id in branches:
+                return branches[drop_id]
 
             branch = {drop_id}
             next_visiting = visiting | {drop_id}
@@ -138,7 +152,8 @@ class DropIgnorePolicy:
                 if prerequisite_branch is None:
                     return None
                 branch.update(prerequisite_branch)
-            return branch
+            branches[drop_id] = frozenset(branch)
+            return branches[drop_id]
 
         mineable_ids: set[str] = set()
         for drop in drops:
@@ -152,4 +167,4 @@ class DropIgnorePolicy:
             if (branch := collect_branch(drop.id, frozenset())) is not None:
                 mineable_ids.update(branch)
 
-        return DropIgnoreEvaluation(reasons, frozenset(mineable_ids))
+        return DropIgnoreEvaluation(reasons, frozenset(mineable_ids), branches)

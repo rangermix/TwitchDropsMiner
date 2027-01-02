@@ -211,6 +211,7 @@ socket.on('connect', () => {
 socket.on('disconnect', () => {
     console.log('Disconnected from server');
     state.connected = false;
+    resetDiscordDraft();
     const disconnText = state.translations.gui?.websocket?.disconnected || 'Disconnected';
     document.getElementById('connection-indicator').textContent = '● ' + disconnText;
     document.getElementById('connection-indicator').className = 'disconnected';
@@ -218,6 +219,7 @@ socket.on('disconnect', () => {
 
 socket.on('initial_state', (data) => {
     console.log('Received initial state', data);
+    if (data.login) resetDiscordDraft();
     if (data.status) updateStatus(data.status);
 
     // Reconnect state is a complete snapshot, including an empty channel list.
@@ -332,6 +334,7 @@ socket.on('drop_update', (data) => {
 });
 
 socket.on('login_status', (data) => {
+    if (!data.user_id || data.user_id !== state.login?.user_id) resetDiscordDraft();
     updateLoginStatus(data);
 });
 
@@ -544,6 +547,9 @@ function renderChannels() {
     // Get the games to watch list from settings
     const gamesToWatch = state.settings.games_to_watch || [];
     const gamesToWatchSet = new Set(gamesToWatch.map(g => g.toLowerCase()));
+    if (state.settings.cross_game_rewards?.length) {
+        for (const game of lastWantedTree) gamesToWatchSet.add(game.game_name.toLowerCase());
+    }
 
     // Only an explicit opt-in exposes fallback games. Keep the watched channel
     // visible while a settings update changes the selected-game filter.
@@ -782,8 +788,10 @@ function campaignMatchesFilters(campaign, filters) {
 
     const hasGameFilter = filters.game_name_search && filters.game_name_search.length > 0;
 
-    // Finished campaigns are excluded unless the user explicitly includes them.
-    if (!filters.show_finished && isFinished) return false;
+    // Mining may have stopped, but the user still needs to undo an ignore or claim a reward.
+    // On undo the saved flag can arrive before the refreshed drop reasons.
+    if (!filters.show_finished && isFinished && campaign.ignored !== true
+        && !campaign.drops?.some(drop => drop.claim_held === true || drop.ignored_reason === 'campaign')) return false;
 
     // Link state narrows the status result instead of joining its OR group.
     if (filters.link_status === 'linked' && campaign.linked !== true) return false;
@@ -1357,6 +1365,43 @@ async function addInventoryGame(campaignId, button) {
     }
 }
 
+// Stop or resume mining one campaign; the server adds/removes its ID atomically.
+async function toggleCampaignIgnored(campaignId, button) {
+    const campaign = state.campaigns[campaignId];
+    const pending = state.ignoringCampaigns ??= new Set();
+    if (!campaign || pending.has(campaignId)) return;
+    const hadFocus = document.activeElement === button;
+    const requested = campaign.ignored !== true;
+    const t = state.translations.gui?.inventory || {};
+    pending.add(campaignId);
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    try {
+        const response = await fetch('/api/campaigns/ignore', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ campaign_id: campaignId, ignored: requested })
+        });
+        if (!response.ok) throw new Error('ignore_failed');
+        const data = await response.json();
+        if (data.success !== true || !Array.isArray(data.ignored_campaigns)
+            || data.ignored_campaigns.includes(campaignId) !== requested) throw new Error('ignore_failed');
+        // The drops' ignore state follows with the next inventory update from the server.
+        campaign.ignored = requested;
+    } catch (_) {
+        showToast(t.ignore_campaign_error || 'Could not update the ignored campaign. Try again.', 'error');
+    } finally {
+        const restoreFocus = hadFocus && (document.activeElement === button || document.activeElement === document.body);
+        pending.delete(campaignId);
+        renderInventory();
+        if (restoreFocus) {
+            const target = document.getElementById(button.id) || document.getElementById(`inventory-toggle-${encodeURIComponent(campaignId)}`);
+            const visible = target && !target.closest('[hidden]') ? target
+                : document.getElementById(inventoryGameToggles.get(inventoryGameKey(campaign)) ?? '');
+            visible?.focus({ preventScroll: true });
+        }
+    }
+}
+
 function renderInventory() {
     updateDropArt();
     const container = document.getElementById('inventory-grid');
@@ -1408,7 +1453,7 @@ function renderInventory() {
     });
     if (focusedId) {
         const groupPrefix = ['inventory-group-link-', 'inventory-group-add-'].find(value => focusedId.startsWith(value));
-        const prefix = ['inventory-add-', 'inventory-link-', 'inventory-campaign-',
+        const prefix = ['inventory-add-', 'inventory-ignore-', 'inventory-link-', 'inventory-campaign-',
             'inventory-claim-mode-games-', 'inventory-claim-mode-campaigns-', 'inventory-held-']
             .find(value => focusedId.startsWith(value));
         let target = document.getElementById(focusedId)
@@ -1585,10 +1630,11 @@ function buildCampaignCard(campaign, t, claimPolicy) {
     // Build drops elements
     const dropsEl = makeElement('div', { class: 'campaign-drops' });
     campaign.drops.forEach(drop => {
-        const policyClass = drop.is_ignored ? ' ignored' : (drop.is_skipped ? ' skipped' : '');
+        let policyClass = '';
         let policyStatus = '';
         let policyReason = '';
-        if (drop.is_ignored) {
+        if (drop.is_ignored && !drop.claim_held) {
+            policyClass = ' ignored';
             policyStatus = `⊘ ${ignoredText}`;
             if (drop.ignored_reason === 'keyword') {
                 const template = t.gui?.inventory?.ignored_keyword_reason || 'Ignored by keyword: {keyword}';
@@ -1596,8 +1642,11 @@ function buildCampaignCard(campaign, t, claimPolicy) {
             } else if (drop.ignored_reason === 'precondition') {
                 const template = t.gui?.inventory?.ignored_precondition_reason || 'Ignored because it depends on {drop}';
                 policyReason = template.replace('{drop}', drop.ignored_precondition || '');
+            } else if (drop.ignored_reason === 'campaign') {
+                policyReason = t.gui?.inventory?.ignored_campaign_reason || 'Ignored because you ignored this campaign';
             }
-        } else if (drop.is_skipped) {
+        } else if (drop.is_skipped && !drop.claim_held) {
+            policyClass = ' skipped';
             policyStatus = `⊘ ${skippedText}`;
             policyReason = t.gui?.inventory?.skipped_branch_reason || 'Skipped because no mineable reward depends on this drop.';
         }
@@ -1685,6 +1734,19 @@ function buildCampaignCard(campaign, t, claimPolicy) {
         const label = t.gui?.inventory?.[key] || fallback;
         dates.appendChild(makeElement('time', { datetime: campaign[field], title: label.replace('{time}', date.toLocaleString()) },
             label.replace('{time}', date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))));
+    }
+    if (campaign.active || campaign.upcoming || campaign.ignored === true) {
+        const ignored = campaign.ignored === true;
+        const ignore = makeElement('button', {
+            type: 'button', class: `inventory-ignore-campaign${ignored ? ' ignored' : ''}`,
+            id: `inventory-ignore-${encodeURIComponent(campaign.id)}`,
+        }, ignored ? (t.gui?.inventory?.unignore_campaign || 'Mine this campaign')
+            : (t.gui?.inventory?.ignore_campaign || 'Ignore campaign'));
+        ignore.setAttribute('aria-label', `${ignore.textContent} — ${campaign.name}`);
+        ignore.disabled = state.ignoringCampaigns?.has(campaign.id) === true;
+        if (ignore.disabled) ignore.setAttribute('aria-busy', 'true');
+        ignore.addEventListener('click', () => toggleCampaignIgnored(campaign.id, ignore));
+        dates.appendChild(ignore);
     }
     overview.appendChild(dates);
     toggle.appendChild(makeElement('span', { class: 'campaign-chevron', 'aria-hidden': 'true' }));
@@ -1852,21 +1914,22 @@ function acceptInventoryGrouping(settings, authoritative) {
     };
 }
 
-function acceptSettingsList(settings, authoritative, key) {
+// A list setting with its own text box (`excluded_games` in #excluded-games) and revision.
+function acceptListSetting(key, settings, authoritative) {
     const current = state.settings;
-    const revision = key + '_revision';
-    if (acceptsSettingsRevision(settings, revision, authoritative) && Array.isArray(settings[key])) {
+    const revisionKey = `${key}_revision`;
+    if (acceptsSettingsRevision(settings, revisionKey, authoritative) && Array.isArray(settings[key])) {
         const box = document.getElementById(key.replaceAll('_', '-'));
-        if (box && !state[key + 'Save']) {
+        if (box && !state[`${key}_save`]) {
             // Focus alone is not an edit. Reconnects must replace a pristine list.
             if (!current[key] || box.value === current[key].join('\n')) {
                 box.value = settings[key].join('\n');
             }
             box.disabled = false;
         }
-        return {[key]: settings[key], [revision]: settings[revision]};
+        return {[key]: settings[key], [revisionKey]: settings[revisionKey]};
     }
-    return {[key]: current[key], [revision]: current[revision]};
+    return {[key]: current[key], [revisionKey]: current[revisionKey]};
 }
 
 function updateSettingsUI(settings, authoritative = false, changedFields = []) {
@@ -1885,9 +1948,14 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
         settings = {...settings, mining_benefits: state.settings.mining_benefits};
     }
     settings = reconcileMiningOptIns(settings, authoritative, changedFields);
+    if (!acceptsSettingsRevision(settings, 'cross_game_rewards_revision', authoritative)
+        || !Array.isArray(settings.cross_game_rewards)) {
+        settings = {...settings, cross_game_rewards:state.settings.cross_game_rewards,
+            cross_game_rewards_revision:state.settings.cross_game_rewards_revision};
+    }
     settings = {...settings, ...acceptInventoryGrouping(settings, authoritative)};
-    for (const key of ['excluded_games', 'preferred_channels', 'preferred_stream_tags']) {
-        Object.assign(settings, acceptSettingsList(settings, authoritative, key));
+    for (const key of ['excluded_games', 'idle_channels', 'preferred_channels', 'preferred_stream_tags']) {
+        Object.assign(settings, acceptListSetting(key, settings, authoritative));
     }
     if (settings.auto_claim || state.settings.auto_claim) {
         settings = {...settings, ...acceptAutoClaimSettings(settings)};
@@ -1935,7 +2003,7 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
 
     const discordWebhookInput = document.getElementById('discord-webhook-url');
     if (discordWebhookInput) {
-        discordWebhookInput.value = '';
+        // Snapshots contain a mask, not the destination currently being edited.
         discordWebhookInput.placeholder = settings.discord_configured
             ? '••••••••' : 'https://discord.com/api/webhooks/ID/TOKEN';
     }
@@ -2748,18 +2816,30 @@ async function verifyProxy() {
     }
 }
 
-async function saveDiscordSettings(webhookUrl, removeWebhook = false) {
+function resetDiscordDraft() {
+    state.discordActionPending?.abort();
+    const input = document.getElementById('discord-webhook-url');
+    if (input) input.value = '';
+    const result = document.getElementById('discord-test-result');
+    if (result) {
+        result.style.display = 'none';
+        result.textContent = '';
+    }
+}
+
+async function saveDiscordSettings(webhookUrl, removeWebhook, signal) {
     const dc = state.translations.gui?.settings?.discord || {};
     try {
         const response = await fetch('/api/settings', {
             method: 'POST',
+            signal,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ discord_webhook_url: webhookUrl, discord_remove_webhook: removeWebhook })
         });
         if (!response.ok) throw new Error();
         const data = await response.json();
         if (data.success !== true || !data.settings) throw new Error();
-        updateSettingsUI(data.settings);
+        if (!signal.aborted) updateSettingsUI(data.settings);
     } catch (error) {
         throw new Error(dc.save_error || 'Failed to save Discord settings.');
     }
@@ -2771,14 +2851,21 @@ async function updateDiscordSettings(action) {
     const result = document.getElementById('discord-test-result');
     if (!result) return;
     const dc = state.translations.gui?.settings?.discord || {};
-    const webhookUrl = input ? input.value.trim() : '';
+    const draft = input?.value;
+    const webhookUrl = draft?.trim() || '';
     result.style.display = 'block';
     if (action !== 'remove' && !webhookUrl && !state.settings.discord_configured) {
         result.className = 'verify-result error';
         reportSettingsError(result, dc.missing_credentials || 'Please enter a Discord Webhook URL.');
         return;
     }
-    state.discordActionPending = true;
+    state.discordActionPending = new AbortController();
+    const {signal} = state.discordActionPending;
+    const current = () => {
+        if (!signal.aborted && input?.value === draft) return true;
+        result.style.display = 'none';
+        return false;
+    };
     const controls = ['save-discord-btn', 'test-discord-btn', 'remove-discord-btn', 'discord-webhook-url']
         .map(id => document.getElementById(id)).filter(Boolean);
     controls.forEach(control => { control.disabled = true; });
@@ -2789,23 +2876,28 @@ async function updateDiscordSettings(action) {
         if (action === 'test') {
             const response = await fetch('/api/settings/test-discord', {
                 method: 'POST',
+                signal,
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ discord_webhook_url: webhookUrl })
             });
             if (!response.ok || (await response.json()).success !== true) throw new Error();
+            if (!current()) return;
         }
         saving = true;
-        await saveDiscordSettings(action === 'remove' ? '' : webhookUrl, action === 'remove');
+        await saveDiscordSettings(action === 'remove' ? '' : webhookUrl, action === 'remove', signal);
+        if (!current()) return;
+        if (input) input.value = '';
         result.className = 'verify-result success';
         result.textContent = action === 'test' ? (dc.success || 'Discord connection successful!')
             : action === 'remove' ? (dc.removed || 'Webhook removed. Discord notifications are disabled.')
             : (dc.saved || 'Settings saved successfully!');
     } catch (error) {
+        if (!current()) return;
         result.className = 'verify-result error';
         reportSettingsError(result, saving ? (dc.save_error || 'Failed to save Discord settings.')
             : (dc.error || 'Failed to connect to Discord. Please check your Webhook URL.'));
     } finally {
-        state.discordActionPending = false;
+        state.discordActionPending = null;
         controls.forEach(control => { control.disabled = false; });
     }
 }
@@ -2932,6 +3024,58 @@ function parseDropNameBlacklist(value) {
 const rewardTypes = ['BADGE', 'EMOTE', 'DIRECT_ENTITLEMENT', 'UNKNOWN'];
 const rewardLabelKeys = {BADGE: 'badge', EMOTE: 'emote', DIRECT_ENTITLEMENT: 'item', UNKNOWN: 'other'};
 let rewardPrioritySaving = false;
+function renderCrossGameRewards() {
+    const group = document.getElementById('cross-game-rewards');
+    const settings = state.settings;
+    const t = state.translations.gui?.settings || {};
+    const labels = state.translations.gui?.inventory?.filters || {};
+    document.getElementById('cross-game-rewards-title').textContent = t.cross_game_rewards_title || '';
+    document.getElementById('cross-game-rewards-help').textContent = t.cross_game_rewards_help || '';
+    const error = document.getElementById('cross-game-rewards-error');
+    if (!error.hidden && t.cross_game_rewards_error) error.textContent = t.cross_game_rewards_error;
+    group.disabled = !Array.isArray(settings.cross_game_rewards) || settings.priority_list_only === false;
+    group.setAttribute('aria-busy', String(state.crossGameSaving === true));
+    for (const box of group.querySelectorAll('input')) {
+        box.nextElementSibling.textContent = labels[rewardLabelKeys[box.value]] || box.value;
+        box.disabled = settings.mining_benefits?.[box.value] !== true;
+        if (!state.crossGameSaving) box.checked = settings.cross_game_rewards?.includes(box.value) === true;
+    }
+}
+
+async function onCrossGameRewardsChange() {
+    const group = document.getElementById('cross-game-rewards');
+    if (group.disabled || state.crossGameSaving) return;
+    const requested = [...group.querySelectorAll('input')].filter(box => box.checked).map(box => box.value);
+    const error = document.getElementById('cross-game-rewards-error');
+    error.hidden = true;
+    state.crossGameSaving = true;
+    group.setAttribute('aria-busy', 'true');
+    try {
+        const response = await fetch('/api/settings', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({cross_game_rewards: requested}),
+        });
+        if (!response.ok) throw new Error();
+        const {success, settings} = await response.json();
+        if (success !== true || JSON.stringify(settings?.cross_game_rewards) !== JSON.stringify(requested)) {
+            throw new Error();
+        }
+        if (acceptsSettingsRevision(settings, 'cross_game_rewards_revision', true)) {
+            state.settings.cross_game_rewards = settings.cross_game_rewards;
+            state.settings.cross_game_rewards_revision = settings.cross_game_rewards_revision;
+            renderChannels();
+            renderWantedOrderInfo();
+        }
+    } catch {
+        reportSettingsError(error, state.translations.gui?.settings?.cross_game_rewards_error ||
+            'Could not save rewards outside the Mining list. Try again.');
+        error.hidden = false;
+    } finally {
+        state.crossGameSaving = false;
+        renderCrossGameRewards();
+    }
+}
+
 function displayedRewardOrder() {
     const order = state.settings.reward_priority || [];
     return order.length ? [...order] : [...rewardTypes];
@@ -2941,6 +3085,7 @@ function renderRewardPriority(order = state.settings.reward_priority || []) {
     const labels = state.translations.gui?.inventory?.filters || {};
     const enabled = document.getElementById('reward-priority-enabled');
     if (!enabled) return;
+    if (typeof renderCrossGameRewards === 'function') renderCrossGameRewards();
     enabled.checked = order.length > 0;
     enabled.disabled = rewardPrioritySaving;
     for (const [id, key] of Object.entries({'reward-priority-title': 'reward_priority_title',
@@ -2979,6 +3124,7 @@ function renderRewardPriority(order = state.settings.reward_priority || []) {
         checkbox.addEventListener('change', () => {
             // Keep re-renders consistent while the generic settings save is queued.
             state.settings.mining_benefits = { ...state.settings.mining_benefits, [type]: checkbox.checked };
+            if (typeof renderCrossGameRewards === 'function') renderCrossGameRewards();
             status.textContent = checkbox.checked ? '' : (t.reward_priority_not_mined || 'Not mined');
             row.classList.toggle('excluded', !checkbox.checked);
             saveSettings();
@@ -3132,12 +3278,12 @@ async function saveSettings() {
 }
 
 // Serialize just this field. The Mining list may have changed on another dashboard.
-async function saveSettingsList(key) {
+async function saveListSetting(key) {
     const box = document.getElementById(key.replaceAll('_', '-'));
     if (!Array.isArray(state.settings[key])) return;
     const draft = box.value;
-    const queue = key + 'Save';
-    const save = (state[queue] || Promise.resolve()).then(async () => {
+    const save = (state[`${key}_save`] || Promise.resolve()).then(async () => {
+        let invalid = false;
         try {
             const response = await fetch('/api/settings', {
                 method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -3147,24 +3293,26 @@ async function saveSettingsList(key) {
                 reportSettingsError(null, state.translations.gui.settings.preferred_channels_invalid);
                 return;
             }
+            invalid = response.status === 422;
             if (!response.ok) throw new Error('settings_save_failed');
             const data = await response.json();
             if (data.success !== true || !Array.isArray(data.settings?.[key])) {
                 throw new Error('settings_save_failed');
             }
-            Object.assign(state.settings, acceptSettingsList(data.settings, true, key));
+            Object.assign(state.settings, acceptListSetting(key, data.settings, true));
         } catch (error) {
-            console.error('Failed to save list:', error);
-            reportSettingsError(null, state.translations?.gui?.auth?.request_failed || 'Request failed. Try again.');
+            console.error(`Failed to save ${key}:`, error);
+            reportSettingsError(null, (invalid && state.translations?.gui?.settings?.[`${key}_save_error`])
+                || state.translations?.gui?.auth?.request_failed || 'Request failed. Try again.');
         } finally {
-            if (state[queue] === save) {
-                state[queue] = null;
-                // Show the normalized result or roll back. Never erase newer typing.
-                if (box.value === draft) box.value = state.settings[key].join('\n');
+            if (state[`${key}_save`] === save) {
+                state[`${key}_save`] = null;
+                // Show the normalized result or roll back. Never erase newer typing or a typo to correct.
+                if (box.value === draft && !invalid) box.value = state.settings[key].join('\n');
             }
         }
     });
-    state[queue] = save;
+    state[`${key}_save`] = save;
     return save;
 }
 
@@ -3479,6 +3627,11 @@ function applyTranslations(t) {
         if (excludedGamesHeader) excludedGamesHeader.textContent = t.gui.settings.excluded_games;
         const excludedGamesHelp = document.getElementById('settings-excluded-games-help');
         if (excludedGamesHelp) excludedGamesHelp.textContent = t.gui.settings.excluded_games_help;
+
+        const idleChannelsHeader = document.getElementById('settings-idle-channels-header');
+        if (idleChannelsHeader) idleChannelsHeader.textContent = t.gui.settings.idle_channels;
+        const idleChannelsHelp = document.getElementById('settings-idle-channels-help');
+        if (idleChannelsHelp) idleChannelsHelp.textContent = t.gui.settings.idle_channels_help;
 
         const gamesHeader = document.getElementById('settings-games-header');
         if (gamesHeader) gamesHeader.textContent = t.gui.settings.games_to_watch;
@@ -3981,6 +4134,7 @@ function initializeSettingsTabs() {
 // ==================== Event Listeners ====================
 
 document.addEventListener('DOMContentLoaded', () => {
+    window.addEventListener('pagehide', resetDiscordDraft);
     document.getElementById('now-watching-toggle').addEventListener('click', toggleNowWatchingPreview);
     // Fetch and display version information
     fetchAndDisplayVersion();
@@ -4017,6 +4171,12 @@ document.addEventListener('DOMContentLoaded', () => {
         setInventoryGroupMode(!inventoryGroupingEnabled()));
     document.getElementById('reward-priority-enabled').addEventListener('change', event =>
         saveRewardPriority(event.target.checked ? displayedRewardOrder() : []));
+    const crossGameRewards = document.getElementById('cross-game-rewards');
+    // Prevent a second toggle during the write without disabling the focused control.
+    crossGameRewards.addEventListener('click', event => {
+        if (state.crossGameSaving) event.preventDefault();
+    });
+    crossGameRewards.addEventListener('change', onCrossGameRewardsChange);
     document.getElementById('priority-list-only').addEventListener('change', onPriorityModeChange);
     document.getElementById('language').addEventListener('change', saveSettings);
     document.getElementById('connection-quality').addEventListener('change', saveSettings);
@@ -4024,8 +4184,8 @@ document.addEventListener('DOMContentLoaded', () => {
     ['mining-hours-always', 'mining-hours-range', 'mining-hours-start', 'mining-hours-end']
         .forEach(id => document.getElementById(id).addEventListener('change', onMiningHoursChange));
     document.getElementById('drop-name-blacklist').addEventListener('change', saveSettings);
-    for (const key of ['excluded_games', 'preferred_channels', 'preferred_stream_tags']) {
-        document.getElementById(key.replaceAll('_', '-')).addEventListener('change', () => saveSettingsList(key));
+    for (const key of ['excluded_games', 'idle_channels', 'preferred_channels', 'preferred_stream_tags']) {
+        document.getElementById(key.replaceAll('_', '-')).addEventListener('change', () => saveListSetting(key));
     }
     document.getElementById('auto-claim-global')?.addEventListener('change', event =>
         saveAutoClaimSettings('global', null, event.target.checked));
@@ -4040,6 +4200,9 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('wanted-order-info-btn')?.addEventListener('click', toggleWantedOrderInfo);
     document.getElementById('verify-proxy-btn').addEventListener('click', verifyProxy);
     document.getElementById('test-discord-btn').addEventListener('click', () => updateDiscordSettings('test'));
+    document.getElementById('discord-webhook-url').addEventListener('input', () => {
+        document.getElementById('discord-test-result').style.display = 'none';
+    });
     document.getElementById('save-discord-btn').addEventListener('click', () => updateDiscordSettings('save'));
     document.getElementById('remove-discord-btn').addEventListener('click', () => updateDiscordSettings('remove'));
     document.getElementById('test-telegram-btn').addEventListener('click', testTelegramConnection);
@@ -4188,7 +4351,7 @@ function renderWantedOrderInfo() {
     lines.push(Array.isArray(settings.reward_priority) && settings.reward_priority.length
         ? wantedText('order_reward_types', 'Games in your Mining list are sorted by reward type, then by the earliest deadline for that type, then by saved list order. Change this in Settings → Mining → Reward types.')
         : wantedText('order_mining_list', 'Games in your Mining list follow its saved order.'));
-    if (settings.priority_list_only === false) {
+    if (settings.priority_list_only === false || settings.cross_game_rewards?.length) {
         lines.push(wantedText('order_fallback', 'Other eligible games are placed after Mining list games in the default order.'));
     }
     panel.replaceChildren(...lines.map(text => makeElement('p', {}, text)));
@@ -4390,6 +4553,7 @@ function renderWantedItems(tree) {
         return;
     }
     lastWantedTree = Array.isArray(tree) ? tree : [];
+    if (state.settings?.cross_game_rewards?.length) renderChannels();
 
     container.innerHTML = '';
 

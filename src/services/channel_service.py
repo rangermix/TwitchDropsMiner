@@ -18,7 +18,7 @@ import aiohttp
 from src.api.gql_client import private_gql_discovery
 from src.config import GQL_OPERATIONS, MAX_CHANNELS, MAX_INT, GQLRawQuery
 from src.config.operations import FOLLOWED_LIVE_QUERY, REWARD_CHANNELS_QUERY, STREAM_TAGS_QUERY
-from src.config.reward_priority import RewardPriority
+from src.config.reward_priority import CrossGameRewards, RewardPriority
 from src.exceptions import ExitRequest, GQLException, MinerException
 from src.models.channel import Channel, Stream
 from src.models.reward_campaign import RewardCampaign
@@ -62,6 +62,8 @@ class ChannelService:
         self._twitch = twitch
         self._banned_channels: dict[int, Channel] = {}
         self._ban_checks = asyncio.Lock()
+        self._idle_bans: dict[int, Channel] = {}
+        self._ban_requests: dict[str, object] = {}
         self._ban_refresh: asyncio.TimerHandle | None = None
         # IDs of live channels the account follows, from the last discovery.
         self._followed_ids: set[int] = set()
@@ -80,6 +82,8 @@ class ChannelService:
             self._ban_refresh.cancel()
             self._ban_refresh = None
         self._banned_channels.clear()
+        self._idle_bans.clear()
+        self._ban_requests.clear()
         self._discovery_generation += 1
         self._preferred_retry_at = self._tags_retry_at = 0.0
         self._followed_ids.clear()
@@ -219,7 +223,7 @@ class ChannelService:
             for campaign in self._twitch.inventory
             if campaign.game in self._twitch.wanted_games
             and campaign.can_progress_on(channel)
-            for drop in campaign.mineable_watch_drops
+            for drop in campaign.mining_targets
             if drop.can_earn(channel)
         )
 
@@ -362,7 +366,7 @@ class ChannelService:
             async with asyncio.timeout(self.PREFERENCE_TIMEOUT):
                 with private_gql_discovery():
                     for batch in chunk(candidates, 100):
-                        by_id = {str(channel.id): channel for channel in batch}
+                        by_id = {str(channel.id): (channel, channel._stream) for channel in batch}
                         users = await self._users_by_login(STREAM_TAGS_QUERY, [channel.login for channel in batch])
                         if (generation != self._discovery_generation
                                 or tags != self._preferences("preferred_stream_tags")):
@@ -370,9 +374,14 @@ class ChannelService:
                         for user in users:
                             if not isinstance(user, dict) or not isinstance(user.get("stream"), dict):
                                 continue
-                            channel = by_id.get(user.get("id", ""))
+                            observed = by_id.get(user.get("id", ""))
+                            if observed is None:
+                                continue
+                            channel, stream = observed
                             data = user["stream"]
-                            if channel and (stream := channel._stream) and data.get("id") == str(stream.broadcast_id):
+                            # A newer observation of the same broadcast also wins.
+                            if (stream is not None and channel._stream is stream
+                                    and data.get("id") == str(stream.broadcast_id)):
                                 stream.read_tags(data)
         except ExitRequest:
             raise
@@ -420,7 +429,7 @@ class ChannelService:
         priority = self.get_priority(channel)
         settings = getattr(self._twitch, "settings", None)
         policy = RewardPriority(settings)
-        fallback = settings is not None and getattr(settings, "priority_list_only", True) is False
+        fallback = getattr(settings, "priority_list_only", True) is False or CrossGameRewards.active(settings)
         if not fallback and not policy.enabled:
             return (0, priority)
         selected_names = {name.lower() for name in getattr(settings, "games_to_watch", [])}
@@ -522,6 +531,50 @@ class ChannelService:
             if stream_channel_data["node"]["broadcaster"] is not None
         ]
 
+    def _sync_bans(self, by_id: dict[str, list[Channel]], replies: dict[str, list[JsonType]]) -> None:
+        """Apply optional replies by ID and sync only matching objects from either list."""
+        for key, instances in by_id.items():
+            channel_id = instances[0].id
+            for cache in (self._banned_channels, self._idle_bans):
+                if channel_id in cache:
+                    instances.append(cache[channel_id])
+            # An optional read can fail after the other list confirmed a ban.
+            if known := next((ch for ch in instances if ch.banned), None):
+                for channel in instances:
+                    channel.inherit_ban(known)
+            matching = replies.get(key, [])
+            for row in matching:
+                # Ambiguous duplicates may confirm a ban but must never lift one.
+                if len(matching) > 1 and instances[0].banned:
+                    break
+                for channel in instances:
+                    channel.update_ban_status(row)
+            if not instances[0].banned:
+                self._idle_bans.pop(channel_id, None)
+
+    async def update_idle_bans(self, channels: abc.Sequence[Channel]) -> None:
+        """Do not add idle-only channels to discovery, topic limits or its expiry timer."""
+        by_id: dict[str, list[Channel]] = defaultdict(list)
+        for channel in channels:
+            by_id[str(channel.id)].append(channel)
+        replies = await self._ban_replies(by_id)
+        # A tracked channel can go online and be selected before the next discovery.
+        # Include retained objects even if a reload already removed them from channels.
+        twitch = self._twitch
+        retained: dict[int, Channel] = {}
+        for current in (
+            *twitch.channels.values(), twitch._manual_target_channel,
+            twitch.watching_channel.get_with_default(None),
+        ):
+            if current is not None and str(current.id) in by_id:
+                by_id[str(current.id)].append(current)
+                retained.setdefault(current.id, current)
+        self._sync_bans(by_id, replies)
+        self._idle_bans.update((ch.id, ch) for ch in channels if ch.banned)
+        self._banned_channels.update((ch.id, ch) for ch in retained.values() if ch.banned)
+        if any(ch.id in self._banned_channels for ch in channels):
+            self._schedule_ban_refresh()
+
     async def filter_banned_channels(
         self, channels: abc.Iterable[Channel], *, retained_channels: abc.Iterable[Channel] = (),
     ) -> list[Channel]:
@@ -540,13 +593,19 @@ class ChannelService:
             by_id.setdefault(str(channel.id), []).append(channel)
         if not by_id:
             return []
-        # Reload can retain watched/manual objects after clearing the tracked list.
-        # A failed refresh must not lose a previously confirmed same-account ban.
-        for instances in by_id.values():
-            if (known := next((channel for channel in instances if channel.banned), None)):
-                for channel in instances:
-                    channel.inherit_ban(known)
+        self._sync_bans(by_id, await self._ban_replies(by_id))
+        self._banned_channels = {
+            instances[0].id: instances[0] for instances in by_id.values() if instances[0].banned
+        }
+        self._schedule_ban_refresh()
+        return [channel for channel in channel_list if not channel.banned]
+
+    async def _ban_replies(self, by_id: dict[str, list[Channel]]) -> dict[str, list[JsonType]]:
+        """Ignore stale replies for overlapping IDs without dropping the rest of a batch."""
         unique_channels = [instances[0] for instances in by_id.values()]
+        replies: dict[str, list[JsonType]] = defaultdict(list)
+        request = object()
+        self._ban_requests.update((key, request) for key in by_id)
         tasks = [
             asyncio.create_task(asyncio.wait_for(
                 self._twitch.gql_request([channel.ban_gql for channel in batch]), timeout=10,
@@ -560,28 +619,25 @@ class ChannelService:
                 except ExitRequest:
                     raise
                 except (MinerException, aiohttp.ClientError, TimeoutError,
-                        KeyError, TypeError, IndexError, ValueError):
+                        AttributeError, KeyError, TypeError, IndexError, ValueError):
                     # GQL/JSON normalization can fail before malformed optional
                     # responses reach us. Never expose their bodies or exceptions.
                     continue
-                rows = response if isinstance(response, list) else [response]
-                for row in rows:
-                    if not isinstance(row, dict):
-                        continue
-                    data = row.get("data")
+                for row in response if isinstance(response, list) else [response]:
+                    data = row.get("data") if isinstance(row, dict) else None
                     user = data.get("user") if isinstance(data, dict) else None
                     if isinstance(user, dict) and isinstance(user.get("id"), str):
-                        for channel in by_id.get(user["id"], ()):
-                            channel.update_ban_status(row)
+                        replies[user["id"]].append(row)
         finally:
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
-        self._banned_channels = {
-            instances[0].id: instances[0] for instances in by_id.values() if instances[0].banned
-        }
-        self._schedule_ban_refresh()
-        return [channel for channel in channel_list if not channel.banned]
+            for key in by_id:
+                if self._ban_requests.get(key) is request:
+                    del self._ban_requests[key]
+                else:
+                    replies.pop(key, None)
+        return replies
 
     async def refresh_watched_channel(self, channels: set[Channel]) -> None:
         """
