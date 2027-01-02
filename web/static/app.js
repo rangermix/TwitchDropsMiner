@@ -785,8 +785,10 @@ function campaignMatchesFilters(campaign, filters) {
 
     const hasGameFilter = filters.game_name_search && filters.game_name_search.length > 0;
 
-    // Finished campaigns are excluded unless the user explicitly includes them.
-    if (!filters.show_finished && isFinished) return false;
+    // Mining may have stopped, but the user still needs to undo an ignore or claim a reward.
+    // On undo the saved flag can arrive before the refreshed drop reasons.
+    if (!filters.show_finished && isFinished && campaign.ignored !== true
+        && !campaign.drops?.some(drop => drop.claim_held === true || drop.ignored_reason === 'campaign')) return false;
 
     // Link state narrows the status result instead of joining its OR group.
     if (filters.link_status === 'linked' && campaign.linked !== true) return false;
@@ -1360,6 +1362,43 @@ async function addInventoryGame(campaignId, button) {
     }
 }
 
+// Stop or resume mining one campaign; the server adds/removes its ID atomically.
+async function toggleCampaignIgnored(campaignId, button) {
+    const campaign = state.campaigns[campaignId];
+    const pending = state.ignoringCampaigns ??= new Set();
+    if (!campaign || pending.has(campaignId)) return;
+    const hadFocus = document.activeElement === button;
+    const requested = campaign.ignored !== true;
+    const t = state.translations.gui?.inventory || {};
+    pending.add(campaignId);
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    try {
+        const response = await fetch('/api/campaigns/ignore', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ campaign_id: campaignId, ignored: requested })
+        });
+        if (!response.ok) throw new Error('ignore_failed');
+        const data = await response.json();
+        if (data.success !== true || !Array.isArray(data.ignored_campaigns)
+            || data.ignored_campaigns.includes(campaignId) !== requested) throw new Error('ignore_failed');
+        // The drops' ignore state follows with the next inventory update from the server.
+        campaign.ignored = requested;
+    } catch (_) {
+        showToast(t.ignore_campaign_error || 'Could not update the ignored campaign. Try again.', 'error');
+    } finally {
+        const restoreFocus = hadFocus && (document.activeElement === button || document.activeElement === document.body);
+        pending.delete(campaignId);
+        renderInventory();
+        if (restoreFocus) {
+            const target = document.getElementById(button.id) || document.getElementById(`inventory-toggle-${encodeURIComponent(campaignId)}`);
+            const visible = target && !target.closest('[hidden]') ? target
+                : document.getElementById(inventoryGameToggles.get(inventoryGameKey(campaign)) ?? '');
+            visible?.focus({ preventScroll: true });
+        }
+    }
+}
+
 function renderInventory() {
     updateDropArt();
     const container = document.getElementById('inventory-grid');
@@ -1411,7 +1450,7 @@ function renderInventory() {
     });
     if (focusedId) {
         const groupPrefix = ['inventory-group-link-', 'inventory-group-add-'].find(value => focusedId.startsWith(value));
-        const prefix = ['inventory-add-', 'inventory-link-', 'inventory-campaign-',
+        const prefix = ['inventory-add-', 'inventory-ignore-', 'inventory-link-', 'inventory-campaign-',
             'inventory-claim-mode-games-', 'inventory-claim-mode-campaigns-', 'inventory-held-']
             .find(value => focusedId.startsWith(value));
         let target = document.getElementById(focusedId)
@@ -1588,10 +1627,11 @@ function buildCampaignCard(campaign, t, claimPolicy) {
     // Build drops elements
     const dropsEl = makeElement('div', { class: 'campaign-drops' });
     campaign.drops.forEach(drop => {
-        const policyClass = drop.is_ignored ? ' ignored' : (drop.is_skipped ? ' skipped' : '');
+        let policyClass = '';
         let policyStatus = '';
         let policyReason = '';
-        if (drop.is_ignored) {
+        if (drop.is_ignored && !drop.claim_held) {
+            policyClass = ' ignored';
             policyStatus = `⊘ ${ignoredText}`;
             if (drop.ignored_reason === 'keyword') {
                 const template = t.gui?.inventory?.ignored_keyword_reason || 'Ignored by keyword: {keyword}';
@@ -1599,8 +1639,11 @@ function buildCampaignCard(campaign, t, claimPolicy) {
             } else if (drop.ignored_reason === 'precondition') {
                 const template = t.gui?.inventory?.ignored_precondition_reason || 'Ignored because it depends on {drop}';
                 policyReason = template.replace('{drop}', drop.ignored_precondition || '');
+            } else if (drop.ignored_reason === 'campaign') {
+                policyReason = t.gui?.inventory?.ignored_campaign_reason || 'Ignored because you ignored this campaign';
             }
-        } else if (drop.is_skipped) {
+        } else if (drop.is_skipped && !drop.claim_held) {
+            policyClass = ' skipped';
             policyStatus = `⊘ ${skippedText}`;
             policyReason = t.gui?.inventory?.skipped_branch_reason || 'Skipped because no mineable reward depends on this drop.';
         }
@@ -1688,6 +1731,19 @@ function buildCampaignCard(campaign, t, claimPolicy) {
         const label = t.gui?.inventory?.[key] || fallback;
         dates.appendChild(makeElement('time', { datetime: campaign[field], title: label.replace('{time}', date.toLocaleString()) },
             label.replace('{time}', date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))));
+    }
+    if (campaign.active || campaign.upcoming || campaign.ignored === true) {
+        const ignored = campaign.ignored === true;
+        const ignore = makeElement('button', {
+            type: 'button', class: `inventory-ignore-campaign${ignored ? ' ignored' : ''}`,
+            id: `inventory-ignore-${encodeURIComponent(campaign.id)}`,
+        }, ignored ? (t.gui?.inventory?.unignore_campaign || 'Mine this campaign')
+            : (t.gui?.inventory?.ignore_campaign || 'Ignore campaign'));
+        ignore.setAttribute('aria-label', `${ignore.textContent} — ${campaign.name}`);
+        ignore.disabled = state.ignoringCampaigns?.has(campaign.id) === true;
+        if (ignore.disabled) ignore.setAttribute('aria-busy', 'true');
+        ignore.addEventListener('click', () => toggleCampaignIgnored(campaign.id, ignore));
+        dates.appendChild(ignore);
     }
     overview.appendChild(dates);
     toggle.appendChild(makeElement('span', { class: 'campaign-chevron', 'aria-hidden': 'true' }));

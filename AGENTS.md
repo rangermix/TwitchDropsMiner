@@ -659,6 +659,22 @@ lang/                # Translation JSON files (20 languages)
   failed saves, disabling, all shared claim paths, and transport failures without sending
   real Telegram messages. Keep Telegram UI result strings in every locale.
 
+`ignored_campaigns` (default `[]`, `IgnoredCampaigns` validates at most 500 IDs matching
+`[A-Za-z0-9_-]{1,100}`) holds campaigns chosen with Inventory's **Ignore campaign**.
+`POST /api/campaigns/ignore` (`{campaign_id, ignored}`, strict types, fixed error codes)
+adds or removes one ID through `SettingsManager.set_campaign_ignored()` without
+yielding or replacing concurrent choices. Generic autosaves omit the list. Keep
+the 500 most recent distinct valid IDs on load and save. Repeated requests must
+not reorder choices. `DropIgnorePolicy.evaluate(campaign_ignored=True)` gives every
+unclaimed drop the `campaign` reason. Preserve the usual automatic and manual
+claim rules. On save, immediately refresh the affected cards (including any
+eviction) and wanted queue. A pause may indefinitely defer the mining update.
+Preserve a running batch's single publication. Keep the undo button and manual
+claim links visible with Finished off, including inside groups. Place Ignore
+under the dates to preserve Add and Link account alignment.
+Cover these paths in `tests/test_ignore_campaign.py`, `tests/test_inventory_filters.py`
+and `tests/test_inventory_watch_controls.py`.
+
 Drop-name ignore policy is dependency-aware: a matching unclaimed drop and its dependent
 branches are ignored dynamically. Prerequisite-only branches with no mineable reward are
 skipped, while shared prerequisites required by an allowed reward remain mineable. Ignored
