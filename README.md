@@ -43,8 +43,9 @@ with Python, third-party hosting, and services operated for other users are not 
   when otherwise equally ranked channels offer the same drops, or
   [prefer smaller streams](docs/usage.md#prefer-small-streamers) when ranking eligible channels.
 - In source builds, [watch channels you list](docs/usage.md#watch-your-own-channels-while-idle)
-  while no drop can be mined. This is off by default. Twitch may still credit drops
-  for excluded games, and your automatic claiming settings apply.
+  while no drop can be mined. This is off by default and skips confirmed bans.
+  Twitch may still credit drops for excluded games, and your automatic claiming
+  settings apply.
   A separate [chat option](docs/usage.md#join-chat-while-idle-watching) can make
   your name visible in chat without posting messages. You can also opt in to
   [joining raids](docs/usage.md#join-raids-while-idle-watching) without switching channels.

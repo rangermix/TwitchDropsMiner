@@ -42,6 +42,7 @@ class ChatPresence:
 
     def cancel(self) -> None:
         """Stop immediately on a policy edit. Keep ownership until follow drains it."""
+        self._identity = None
         if self._task and not self._task.cancelling():
             self._task.cancel()
         if getattr(self._twitch.settings, "join_chat", False) is not True:
@@ -62,7 +63,7 @@ class ChatPresence:
         return auth.user_id, hashlib.sha256(token.encode()).digest()
 
     async def follow(self, channel: IdleChannel | None) -> None:
-        identity = self._current_identity(channel) if channel else None
+        identity = self._current_identity(channel) if channel is not None else None
         task = self._task
         if task is not None:
             if (identity is not None and self._identity == identity and channel is self._channel
@@ -71,7 +72,7 @@ class ChatPresence:
             self.cancel()
             await asyncio.gather(task, return_exceptions=True)
             self._task = self._channel = self._identity = None
-        if channel and identity and identity != self._refused:
+        if channel is not None and identity is not None and identity != self._refused:
             self._channel, self._identity = channel, identity
             self._task = asyncio.create_task(self._run(channel))
 
