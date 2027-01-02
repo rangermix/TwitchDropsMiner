@@ -48,6 +48,8 @@ with Python, third-party hosting, and services operated for other users are not 
   History keeps claims even when Twitch omits a reward name.
   Discord claim alerts include reward artwork when available. Refreshing inventory
   does not repeat alerts for regular drops already claimed in the same session.
+  Images built from the latest source can send Discord alerts to
+  [an existing forum thread](docs/notifications.md#discord-webhook-setup).
 - Manage everything from a web dashboard with optional password protection.
 - Set daily [mining hours](docs/usage.md#mining-hours) in the miner’s local timezone.
 - [Pause mining](docs/usage.md#pause-mining) for 10 minutes, an hour, until tomorrow,
