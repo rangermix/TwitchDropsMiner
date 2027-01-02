@@ -49,6 +49,8 @@ with Python, third-party hosting, and services operated for other users are not 
   A separate [chat option](docs/usage.md#join-chat-while-idle-watching) can make
   your name visible in chat without posting messages. You can also opt in to
   [joining raids](docs/usage.md#join-raids-while-idle-watching) without switching channels.
+  [Automatic predictions](docs/usage.md#automatic-channel-point-predictions) are off
+  by default. They spend channel points, which you can lose.
 - Sign in inside the dashboard; TDM saves and renews your session automatically.
 - Review [claims recorded by TDM](docs/usage.md#drop-history), export them to CSV, and set up
   [Telegram or Discord alerts](docs/notifications.md) for claims, new versions and optional mining reminders.

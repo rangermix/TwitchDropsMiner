@@ -407,6 +407,13 @@ lang/                # Translation JSON files (20 languages)
   Reserve the account and raid ID in `IdleLedger` before one guarded GraphQL
   attempt. Never retry on uncertainty, follow or watch the destination. Keep the
   ledger across cache resets and restarts. See `tests/test_idle_raids.py`.
+  `predictions` binds consent, strategy and both stake limits to one authenticated
+  account. Reject stale revisions and disable malformed saved policies. Use only
+  new events continuously covered by acknowledged user and channel subscriptions.
+  Recheck eligibility, event window, outcome, current balance and both limits.
+  Reserve each account and event in the shared ledger before one guarded attempt.
+  Never replay unknown outcomes or write raw prediction events to logs. Keep
+  `tests/test_predictions.py` and `tests/test_prediction_settings.py` offline.
 - Successful unclaimed-to-claimed transitions request a queued games update so
   claiming the last wanted reward also releases campaigns with unwanted rewards
   remaining. Failed or repeated claims must not enqueue duplicate updates.

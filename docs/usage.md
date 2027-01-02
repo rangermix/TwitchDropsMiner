@@ -231,6 +231,35 @@ your other data. It records a fingerprint of each attempt for that account.
 TDM skips the action if it cannot save the record. It never retries the same
 raid after a lost reply, even after restarting.
 
+### Automatic channel point predictions
+
+With a build from source, set up **Idle watching** and open **Settings → Mining →
+Advanced**. **Predict automatically on this account** starts off. Predictions may be
+public. **You can lose the points you spend.** The limits apply to each prediction,
+so the total spent over several predictions can exceed your limit.
+
+1. Choose **Most voters** or **Most points**. TDM picks the outcome with the most
+   participants or the most points, respectively. It skips ties.
+2. Set a whole percentage of the balance and a maximum number of points. For
+   example, 5% of 2,500 points with a maximum of 100 stakes 100 points.
+   TDM rounds down and skips stakes below 10 points.
+3. Turn the option on to save these choices for the current Twitch account.
+   Turn it off before changing the limits or strategy. A different account needs
+   its own opt-in. A restart with the same account keeps the setting.
+
+TDM only considers new predictions on the channel it is watching while idle.
+About six seconds before voting closes, it checks the current point balance.
+It skips predictions if the connection was interrupted, information is missing,
+Twitch reports that you already participated, or there is no room for both
+subscriptions. Avoid making predictions manually at the same time as TDM.
+An outside action can happen before Twitch reports it.
+
+Switching channels, pausing, leaving mining hours, signing out, disabling the
+setting or resuming Drops stops pending predictions. TDM cannot undo an action
+already sent. It records attempts in `idle-actions.sqlite3` in your data folder
+before sending. Keep this file across restarts. If a reply is lost, TDM skips
+that prediction instead of trying again. Check Twitch for the actual result.
+
 ### Special Events and IRL campaigns
 
 Include the campaign's category in **Mining list**. These campaigns can progress

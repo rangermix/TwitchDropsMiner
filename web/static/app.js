@@ -3356,6 +3356,7 @@ function renderPredictions(snapshot) {
         document.getElementById('prediction-error').hidden = true;
         toggle.indeterminate = false;
     }
+    toggle.disabled = toggle.indeterminate;
 }
 
 async function syncPredictionUser() {

@@ -14,6 +14,7 @@ import aiohttp
 from src.config import DATA_DIR, GQL_OPERATIONS, WebsocketTopic
 from src.exceptions import MinerException
 from src.services.idle_ledger import IdleLedger
+from src.services.predictions import Predictions
 
 
 if TYPE_CHECKING:
@@ -34,6 +35,7 @@ class IdleEvents:
         self._twitch = twitch
         self._idle = idle
         self.ledger = IdleLedger(DATA_DIR / "idle-actions.sqlite3")
+        self.predictions = Predictions(twitch, self)
         self.channel: IdleChannel | None = None
         self.user_id: int | None = None
         self._broadcast: int | None = None
@@ -97,10 +99,17 @@ class IdleEvents:
         topics = []
         if self._idle.may_act(channel, "join_raids"):
             topics.append(self._topic("Channel", "Raid", channel.id, self.process_raid, admit=self._accept_raid))
+        if self._idle.may_act(channel, "predictions_enabled") and self.predictions.policy(user_id):
+            # Never take the slot of an enabled raid listener for only half the pair.
+            room = self._twitch.websocket._room() + sum(self._registered(t) for t in self._topics)
+            if room >= len(topics) + 2:
+                topics.append(self._topic("User", "Predictions", user_id, self.predictions.process_account))
+                topics.append(self._topic("Channel", "Predictions", channel.id, self.predictions.process_event))
         return topics
 
     def cancel(self) -> None:
         """Withdraw immediately, including requests still waiting for authentication."""
+        self.predictions.cancel()
         registered = [str(topic) for topic in self._topics if self._registered(topic)]
         self._topics = []
         self.channel = self.user_id = self._broadcast = self._raid = None
