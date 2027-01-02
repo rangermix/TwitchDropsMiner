@@ -1477,8 +1477,12 @@ Keep the README, public guides, and contribution guidance consistent with this p
 
 - Direct Python deployment of the miner
 - Multi-account support
-- Channel points mining
 - Desktop GUI
+
+Channel points and idle watching are open for consideration. Review each proposal
+independently. Keep idle watching opt-in, respect pause and mining hours, and yield
+to eligible Drops. Do not treat a decision on idle watching as approval to send
+chat messages, spend points or perform other account actions.
 
 ### Claimed Drop History
 
