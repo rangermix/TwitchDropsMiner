@@ -662,9 +662,11 @@ yielding or replacing concurrent choices. Generic autosaves omit the list. Keep
 the 500 most recent distinct valid IDs on load and save. Repeated requests must
 not reorder choices. `DropIgnorePolicy.evaluate(campaign_ignored=True)` gives every
 unclaimed drop the `campaign` reason. Preserve the usual automatic and manual
-claim rules. Refresh Inventory while paused without resuming mining. Keep the
-undo button and manual claim links visible with Finished off, including inside
-groups. Place Ignore under the dates to preserve Add and Link account alignment.
+claim rules. On save, immediately refresh the affected cards (including any
+eviction) and wanted queue. A pause may indefinitely defer the mining update.
+Preserve a running batch's single publication. Keep the undo button and manual
+claim links visible with Finished off, including inside groups. Place Ignore
+under the dates to preserve Add and Link account alignment.
 Cover these paths in `tests/test_ignore_campaign.py`, `tests/test_inventory_filters.py`
 and `tests/test_inventory_watch_controls.py`.
 

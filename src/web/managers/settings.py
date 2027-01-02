@@ -58,14 +58,16 @@ class SettingsManager:
         console: ConsoleOutputManager,
         on_change: Callable[[], None] | None = None,
         on_games_change: Callable[[], None] | None = None,
-        on_inventory_policy_change: Callable[[], None] | None = None,
+        on_auto_claim_change: Callable[[], None] | None = None,
+        on_ignored_campaigns_change: Callable[[set[str]], None] | None = None,
     ):
         self._broadcaster = broadcaster
         self._settings = settings
         self._console = console
         self._on_change = on_change
         self._on_games_change = on_games_change
-        self._on_inventory_policy_change = on_inventory_policy_change
+        self._on_auto_claim_change = on_auto_claim_change
+        self._on_ignored_campaigns_change = on_ignored_campaigns_change
         self._available_games: list[str] = []
         # Console lines and side effects of applied fields, run only after a successful save.
         self._pending_effects: list[Callable[[], None]] = []
@@ -342,8 +344,11 @@ class SettingsManager:
 
         if should_trigger_update and self._on_change:
             self._on_change()
-        if (auto_claim_changed or ignored_changed) and self._on_inventory_policy_change:
-            self._on_inventory_policy_change()
+        if auto_claim_changed and self._on_auto_claim_change:
+            self._on_auto_claim_change()
+        if ignored_changed and self._on_ignored_campaigns_change:
+            changed_ids = set(snapshot["ignored_campaigns"]) ^ set(self._settings.ignored_campaigns)
+            self._on_ignored_campaigns_change(changed_ids)
 
         return response_settings
 

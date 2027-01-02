@@ -179,16 +179,29 @@ class InventoryManager:
                 )
             )
 
-    def refresh_campaigns(self, campaigns: Iterable[DropsCampaign]) -> None:
-        """Re-serialize and broadcast all campaign policy state atomically."""
+    def refresh_campaigns(
+        self, campaigns: Iterable[DropsCampaign], *, changed_ids: set[str] | None = None
+    ) -> None:
+        """Refresh policy state for the full snapshot or just the cards affected by a save."""
         refreshed: dict[str, dict[str, Any]] = {}
         for campaign in campaigns:
+            if changed_ids is not None and campaign.id not in changed_ids:
+                continue
             if (campaign_data := self._serialize_campaign(campaign)) is not None:
                 refreshed[campaign.id] = campaign_data
-        self._campaigns = refreshed
+        if changed_ids is None:
+            self._campaigns = refreshed
+        else:
+            self._campaigns.update(refreshed)
+            if not refreshed or self._batch_mode:
+                # A pending inventory batch publishes the updated cards together.
+                return
+            if len(refreshed) == 1:
+                asyncio.create_task(self._broadcaster.emit("campaign_add", next(iter(refreshed.values()))))
+                return
         asyncio.create_task(
             self._broadcaster.emit(
-                "inventory_batch_update", {"campaigns": list(refreshed.values())}
+                "inventory_batch_update", {"campaigns": self.get_campaigns()}
             )
         )
 

@@ -11,7 +11,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi import HTTPException
 
+from src.config import State
 from src.config.settings import IgnoredCampaigns, Settings, default_settings
+from src.core.client import Twitch
 from src.models.campaign import DropsCampaign
 from src.web.gui_manager import WebGUIManager
 from src.web.managers.inventory import InventoryManager
@@ -183,6 +185,72 @@ async def test_ignore_while_paused_refreshes_inventory_and_persists_without_resu
             assert Settings().ignored_campaigns == (["camp"] if ignored else [])
         assert gui.broadcast_wanted_items.call_count == 2
         assert not twitch.is_mining_time()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ignore", [True, False])
+async def test_ignore_immediately_before_pause_updates_get_and_reconnect(tmp_path, monkeypatch, ignore):
+    monkeypatch.setattr("src.config.settings.SETTINGS_PATH", tmp_path / "settings.json")
+    monkeypatch.setattr("src.core.client.DATA_DIR", tmp_path)
+    twitch = Twitch(Settings())
+    twitch.gui = gui = WebGUIManager(twitch)
+    twitch.settings.games_to_watch = ["Game"]
+    twitch.settings.ignored_campaigns = [] if ignore else ["camp"]
+    twitch._state = State.CHANNELS_FETCH
+    twitch._inventory_loaded = True
+    twitch.inventory = [_campaign(twitch, _drop("open"))]
+    await gui.inv.add_campaign(twitch.inventory[0])
+    assert bool(gui.get_wanted_game_tree()) is ignore
+    monkeypatch.setattr(web_app, "gui_manager", gui)
+    monkeypatch.setattr(web_app, "twitch_client", twitch)
+    monkeypatch.setattr(web_app.sio, "register", MagicMock(return_value=True))
+    monkeypatch.setattr(web_app.sio, "emit", AsyncMock())
+    monkeypatch.setattr(gui._broadcaster, "emit", AsyncMock())
+
+    await web_app.ignore_campaign(web_app.IgnoreCampaignRequest(campaign_id="camp", ignored=ignore))
+    twitch.set_paused(True)
+    twitch._activate_pending_games_update()
+    assert twitch._games_update_pending and twitch._state is State.CHANNELS_FETCH
+    data = (await web_app.get_campaigns())["campaigns"][0]
+    assert data["ignored"] is ignore and data["mining_finished"] is ignore
+    assert data["drops"][0]["is_ignored"] is ignore
+    await web_app.connect("reconnected", {"asgi.scope": {}})
+    snapshot = web_app.sio.emit.await_args.args[1]
+    assert snapshot["campaigns"] == [data]
+    assert snapshot["settings"]["ignored_campaigns"] == (["camp"] if ignore else [])
+    assert bool(snapshot["wanted_items"]) is not ignore
+    await asyncio.sleep(0)
+    gui._broadcaster.emit.assert_any_await("campaign_add", data)
+    gui._broadcaster.emit.assert_any_await("wanted_items_update", snapshot["wanted_items"])
+
+
+@pytest.mark.asyncio
+async def test_eviction_updates_only_affected_cards_during_an_inventory_batch(tmp_path, monkeypatch):
+    monkeypatch.setattr("src.config.settings.SETTINGS_PATH", tmp_path / "settings.json")
+    twitch = _twitch()
+    twitch.settings = Settings()
+    twitch.settings.ignored_campaigns = ["old", *(f"id{i}" for i in range(499))]
+    twitch.is_mining_time = lambda: True
+    twitch.inventory = []
+    gui = WebGUIManager(twitch)
+    gui.broadcast_wanted_items = MagicMock()
+    gui.inv.start_batch()
+    for cid in ("old", "keep", "new"):
+        campaign = _campaign(twitch, _drop(cid))
+        campaign.id = cid
+        twitch.inventory.append(campaign)
+        await gui.inv.add_campaign(campaign)
+    emit = AsyncMock()
+    monkeypatch.setattr(gui._broadcaster, "emit", emit)
+    with patch.object(gui.inv, "_serialize_campaign", wraps=gui.inv._serialize_campaign) as serialize:
+        gui.settings.set_campaign_ignored("new", True)
+        assert [call.args[0].id for call in serialize.call_args_list] == ["old", "new"]
+    await asyncio.sleep(0)
+    assert not any(call.args[0].startswith(("campaign_", "inventory_")) for call in emit.await_args_list)
+    await gui.inv.finalize_batch()
+    cards = emit.await_args.args[1]["campaigns"]
+    assert [card["ignored"] for card in cards] == [False, False, True]
+    assert [card["drops"][0]["is_ignored"] for card in cards] == [False, False, True]
 
 
 def test_set_campaign_ignored_rejects_an_invalid_id_before_saving():
