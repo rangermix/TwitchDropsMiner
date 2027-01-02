@@ -218,19 +218,5 @@ class IdleWatch:
             logger.warning("Idle channel check failed: %s", type(exc).__name__)
             return None
         if live:
-            await self._refresh_bans(live)
+            await twitch._channel_service.update_idle_bans(live)
         return [channel for channel in live if not channel.banned]
-
-    async def _refresh_bans(self, live: list[IdleChannel]) -> None:
-        """Refresh only idle bans. A failed check must not revive an offline stream."""
-        try:
-            bans = await asyncio.wait_for(
-                self._twitch.gql_request([channel.ban_gql for channel in live]), timeout=10
-            )
-        except ExitRequest:
-            raise
-        except (MinerException, aiohttp.ClientError, TimeoutError,
-                AttributeError, KeyError, TypeError, ValueError) as exc:
-            logger.warning("Idle ban check failed: %s", type(exc).__name__)
-            bans = []
-        self._twitch._channel_service.update_idle_bans(live, bans)

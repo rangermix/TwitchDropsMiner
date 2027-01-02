@@ -381,7 +381,9 @@ lang/                # Translation JSON files (20 languages)
   status messages on exit. Twitch may credit drops for excluded games. Normal claim
   rules still apply. `ChannelService` keeps idle-only bans out of discovery and shares
   confirmed bans and lifts between matching IDs in either direction. Match replies by
-  ID, never by position. Incomplete or duplicate replies must not lift a known ban.
+  ID, never by position. Include matching tracked, manual and watched objects before
+  live callbacks can select them. Incomplete, duplicate or superseded replies must
+  not lift a known ban. Order overlapping checks separately per channel ID.
   Clear bans on explicit unban, expiry, account change or shutdown. Treat a malformed
   playback reply as an unsuccessful poll so other channels can still be tried.
   Coverage: `tests/test_idle_watch.py`.
