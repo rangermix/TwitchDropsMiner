@@ -39,9 +39,10 @@ with Python, third-party hosting, and services operated for other users are not 
   show a reward banner or campaign image when the thumbnail is missing. Builds with
   game-specific rewards follow Twitch's streamer restrictions within the 199-channel limit.
 - Skip channels while Twitch reports an active ban, including temporary bans.
-- Optionally [prefer channels you follow](docs/usage.md#prefer-channels-you-follow)
-  when otherwise equally ranked channels offer the same drops, or
-  [prefer smaller streams](docs/usage.md#prefer-small-streamers) when ranking eligible channels.
+- [Rank channels and prefer languages or tags](docs/usage.md#channel-preferences)
+  when streams offer the same drops. Streams with missing tags stay eligible.
+  You can also prefer [followed channels](docs/usage.md#prefer-channels-you-follow) or
+  [smaller streams](docs/usage.md#prefer-small-streamers).
 - In source builds, [watch channels you list](docs/usage.md#watch-your-own-channels-while-idle)
   while no drop can be mined. This is off by default and skips confirmed bans.
   Twitch may still credit drops for excluded games, and your automatic claiming

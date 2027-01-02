@@ -1916,7 +1916,7 @@ function acceptListSetting(key, settings, authoritative) {
     const current = state.settings;
     const revisionKey = `${key}_revision`;
     if (acceptsSettingsRevision(settings, revisionKey, authoritative) && Array.isArray(settings[key])) {
-        const box = document.getElementById(key.replace('_', '-'));
+        const box = document.getElementById(key.replaceAll('_', '-'));
         if (box && !state[`${key}_save`]) {
             // Focus alone is not an edit. Reconnects must replace a pristine list.
             if (!current[key] || box.value === current[key].join('\n')) {
@@ -1945,8 +1945,10 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
         settings = {...settings, mining_benefits: state.settings.mining_benefits};
     }
     settings = reconcileMiningOptIns(settings, authoritative, changedFields);
-    settings = {...settings, ...acceptListSetting('excluded_games', settings, authoritative),
-        ...acceptListSetting('idle_channels', settings, authoritative), ...acceptInventoryGrouping(settings, authoritative)};
+    settings = {...settings, ...acceptInventoryGrouping(settings, authoritative)};
+    for (const key of ['excluded_games', 'idle_channels', 'preferred_channels', 'preferred_stream_tags']) {
+        Object.assign(settings, acceptListSetting(key, settings, authoritative));
+    }
     if (settings.auto_claim || state.settings.auto_claim) {
         settings = {...settings, ...acceptAutoClaimSettings(settings)};
     }
@@ -3154,7 +3156,7 @@ async function saveSettings() {
 
 // Serialize just this field. The Mining list may have changed on another dashboard.
 async function saveListSetting(key) {
-    const box = document.getElementById(key.replace('_', '-'));
+    const box = document.getElementById(key.replaceAll('_', '-'));
     if (!Array.isArray(state.settings[key])) return;
     const draft = box.value;
     const save = (state[`${key}_save`] || Promise.resolve()).then(async () => {
@@ -3164,6 +3166,10 @@ async function saveListSetting(key) {
                 method: 'POST', headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({[key]: parseDropNameBlacklist(draft)})
             });
+            if (response.status === 422 && key === 'preferred_channels') {
+                reportSettingsError(null, state.translations.gui.settings.preferred_channels_invalid);
+                return;
+            }
             invalid = response.status === 422;
             if (!response.ok) throw new Error('settings_save_failed');
             const data = await response.json();
@@ -3463,6 +3469,13 @@ function applyTranslations(t) {
         if (allowUnlinkedWarning) allowUnlinkedWarning.textContent = t.gui.settings.allow_unlinked_campaigns_warning;
         const allowUnlinkedError = document.getElementById('allow-unlinked-error');
         if (allowUnlinkedError && !allowUnlinkedError.hidden) allowUnlinkedError.textContent = t.gui.settings.allow_unlinked_campaigns_save_error;
+        for (const key of ['preferred_channels', 'preferred_stream_tags']) {
+            const id = key.replaceAll('_', '-');
+            const label = document.getElementById(id + '-label');
+            const help = document.getElementById(id + '-help');
+            if (label) label.textContent = t.gui.settings[key];
+            if (help) help.textContent = t.gui.settings[key + '_help'];
+        }
         const preferFollowedLabel = document.getElementById('prefer-followed-label');
         if (preferFollowedLabel) preferFollowedLabel.textContent = t.gui.settings.prefer_followed_channels;
         const preferFollowedHelp = document.getElementById('prefer-followed-help');
@@ -4041,8 +4054,8 @@ document.addEventListener('DOMContentLoaded', () => {
     ['mining-hours-always', 'mining-hours-range', 'mining-hours-start', 'mining-hours-end']
         .forEach(id => document.getElementById(id).addEventListener('change', onMiningHoursChange));
     document.getElementById('drop-name-blacklist').addEventListener('change', saveSettings);
-    for (const key of ['excluded_games', 'idle_channels']) {
-        document.getElementById(key.replace('_', '-')).addEventListener('change', () => saveListSetting(key));
+    for (const key of ['excluded_games', 'idle_channels', 'preferred_channels', 'preferred_stream_tags']) {
+        document.getElementById(key.replaceAll('_', '-')).addEventListener('change', () => saveListSetting(key));
     }
     document.getElementById('auto-claim-global')?.addEventListener('change', event =>
         saveAutoClaimSettings('global', null, event.target.checked));

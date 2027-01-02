@@ -128,7 +128,7 @@ class WatchService:
         watching_order = channels.get_selection_priority(watching_channel)
         if channel_order != watching_order:
             return channel_order < watching_order
-        return channels.prefer_followed_switch(channel, watching_channel)
+        return channels.prefer_channel_switch(channel, watching_channel)
 
     def watch(self, channel: Channel, *, update_status: bool = True) -> None:
         """

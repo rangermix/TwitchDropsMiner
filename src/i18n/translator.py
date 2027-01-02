@@ -316,6 +316,11 @@ class GUISettings(TypedDict):
     allow_unlinked_campaigns: str
     allow_unlinked_campaigns_warning: str
     allow_unlinked_campaigns_save_error: str
+    preferred_channels: str
+    preferred_channels_help: str
+    preferred_channels_invalid: str
+    preferred_stream_tags: str
+    preferred_stream_tags_help: str
     prefer_followed_channels: str
     prefer_followed_channels_help: str
     prefer_followed_channels_save_error: str
