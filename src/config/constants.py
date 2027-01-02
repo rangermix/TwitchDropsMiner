@@ -202,6 +202,7 @@ WEBSOCKET_TOPICS: dict[str, dict[str, str]] = {
         "Drops": "channel-drop-events",  # unused
         "StreamState": "video-playback-by-id",
         "StreamUpdate": "broadcast-settings-update",
+        "Raid": "raid",
         "CommunityPoints": "community-points-channel-v1",  # unused
     },
 }

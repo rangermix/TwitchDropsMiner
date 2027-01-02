@@ -126,6 +126,12 @@ GQL_OPERATIONS: dict[str, GQLOperation] = {
             },
         },
     ),
+    # Join the current raid without following or watching the destination.
+    "JoinRaid": GQLOperation(
+        "JoinRaid",
+        "c6a332a86d1087fbbb1a8623aa01bd1313d2386e7c63be60fdb2d1901f01a4ae",
+        variables={"input": {"raidID": ...}},
+    ),
     # can be used to claim a drop
     "ClaimDrop": GQLOperation(
         "DropsPage_ClaimDropRewards",

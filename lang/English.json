@@ -174,6 +174,8 @@
             "advanced_save_error": "Could not save this setting. Try again.",
             "join_chat": "Join chat while idle watching",
             "join_chat_help": "Your name may appear in the chat list of the channel you watch while idle. TDM receives chat messages but never saves them or posts in chat.",
+            "join_raids": "Join raids while idle watching",
+            "join_raids_help": "Your account automatically joins raids from the current idle channel. Others may see you join. TDM does not switch to the destination.",
             "priority_list_only_save_error": "Could not save the game priority option. Please try again.",
             "search_games": "Search games...",
             "add_game": "Add Game",

@@ -373,7 +373,7 @@ lang/                # Translation JSON files (20 languages)
 - `idle_channels` (empty by default, at most 20 logins) is opt-in idle watching.
   `IdleWatch` (`src/services/idle_watch.py`) runs only inside the watch loop's wait for a
   channel to mine, so selecting one, a pause, closing hours and sign-out cancel it. An
-  `IdleChannel` never becomes `watching_channel`, a tracked channel or a websocket topic:
+  `IdleChannel` never becomes `watching_channel`, a tracked channel or a stream topic:
   selection, status, alerts and the channel cap must not see it. Without listed channels
   it sends no request and sets no timer. A list that the API rejects stays in the box, so
   one typo does not erase the other names. Network/server errors use the general retry
@@ -391,6 +391,12 @@ lang/                # Translation JSON files (20 languages)
   `join_chat` uses one separate IRC connection through the configured proxy.
   Only PASS, NICK, JOIN and a fixed PONG are allowed. Do not post, log or persist
   chat messages or expose credentials. See `tests/test_chat_presence.py`.
+  `join_raids` is independent and off by default. `IdleEvents` subscribes to
+  the current idle channel's raid topic in spare pool capacity only. Evict idle
+  topics before a normal discovery would lose a slot. Preserve all 199 channels.
+  Reserve the account and raid ID in `IdleLedger` before one guarded GraphQL
+  attempt. Never retry on uncertainty, follow or watch the destination. Keep the
+  ledger across cache resets and restarts. See `tests/test_idle_raids.py`.
 - Successful unclaimed-to-claimed transitions request a queued games update so
   claiming the last wanted reward also releases campaigns with unwanted rewards
   remaining. Failed or repeated claims must not enqueue duplicate updates.

@@ -215,6 +215,8 @@
             "advanced_save_error": "Setarea nu a putut fi salvată. Încearcă din nou.",
             "join_chat": "Intră pe chat în timpul vizionării în perioadele de inactivitate",
             "join_chat_help": "Numele tău poate apărea în lista de chat a canalului urmărit în perioadele de inactivitate. TDM primește mesajele de pe chat, dar nu le salvează și nu trimite mesaje.",
+            "join_raids": "Participă la raiduri în timpul vizionării în perioadele de inactivitate",
+            "join_raids_help": "Contul tău se alătură automat raidurilor de pe canalul urmărit în așteptare. Ceilalți îți pot vedea participarea. TDM nu trece pe canalul de destinație.",
             "priority_list_only_save_error": "Opțiunea de prioritate a jocurilor nu a putut fi salvată. Încercați din nou.",
             "search_games": "Căutați jocuri...",
             "select_linked": "Selectează cele conectate",

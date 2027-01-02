@@ -215,6 +215,8 @@
             "advanced_save_error": "无法保存此设置，请重试。",
             "join_chat": "空闲观看时进入聊天室",
             "join_chat_help": "你的用户名可能会出现在空闲观看频道的聊天室成员列表中。TDM 会接收聊天消息，不会保存或发送消息。",
+            "join_raids": "空闲观看时自动加入 Raid",
+            "join_raids_help": "当前空闲观看的主播发起 Raid 时，你的账号会自动加入。其他人可能会看到你参加。TDM 不会切换到目标频道。",
             "priority_list_only_save_error": "无法保存游戏优先级选项，请重试。",
             "search_games": "搜索游戏...",
             "select_linked": "选择已关联",

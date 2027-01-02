@@ -37,6 +37,7 @@ class WebsocketPool:
         self._twitch: Twitch = twitch
         self._running = asyncio.Event()
         self.websockets: list[Websocket] = []
+        self._optional: dict[str, abc.Callable[[], None]] = {}
         # Removed sockets keep their callbacks until shutdown has drained them.
         self._retiring: dict[Websocket, asyncio.Task[None]] = {}
 
@@ -63,6 +64,7 @@ class WebsocketPool:
         """
         self._running.clear()
         if clear_topics:
+            self._optional.clear()
             while self.websockets:
                 self._retire(self.websockets.pop())
         # A cancelled or failed close still owns callbacks. Retry it on the next stop
@@ -81,6 +83,23 @@ class WebsocketPool:
     async def _drain(self, ws: Websocket) -> None:
         await ws.stop(remove=True)
         del self._retiring[ws]
+
+    def _room(self) -> int:
+        return MAX_WEBSOCKETS * WS_TOPICS_LIMIT - sum(len(ws.topics) for ws in self.websockets)
+
+    def add_optional_topics(
+        self, topics: list[WebsocketTopic], *, on_evict: abc.Callable[[], None],
+    ) -> bool:
+        """Subscribe one optional group only if every topic fits in spare capacity."""
+        names = set(map(str, topics))
+        if (
+            not self.running or len(names) > self._room()
+            or any(names.intersection(ws.topics) for ws in self.websockets)
+        ):
+            return False
+        self.add_topics(topics)
+        self._optional.update(dict.fromkeys(names, on_evict))
+        return True
 
     def add_topics(self, topics: abc.Iterable[WebsocketTopic]):
         """
@@ -104,6 +123,12 @@ class WebsocketPool:
         if not topics_set:
             # none left to add
             return
+        if self._optional and len(topics_set) > self._room():
+            # A discovery can fill all 199 channel slots before idle watching stops.
+            callbacks = set(self._optional.values())
+            self.remove_topics(self._optional)
+            for callback in callbacks:
+                callback()
         for ws_idx in range(MAX_WEBSOCKETS):
             if ws_idx < len(self.websockets):
                 # just read it back
@@ -136,6 +161,8 @@ class WebsocketPool:
         if not topics_set:
             # nothing to remove
             return
+        for name in topics_set:
+            self._optional.pop(name, None)
         for ws in self.websockets:
             ws.remove_topics(topics_set)
         # count up all the topics - if we happen to have more websockets connected than needed,

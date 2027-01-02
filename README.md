@@ -46,7 +46,8 @@ with Python, third-party hosting, and services operated for other users are not 
   while no drop can be mined. This is off by default. Twitch may still credit drops
   for excluded games, and your automatic claiming settings apply.
   A separate [chat option](docs/usage.md#join-chat-while-idle-watching) can make
-  your name visible in chat without posting messages.
+  your name visible in chat without posting messages. You can also opt in to
+  [joining raids](docs/usage.md#join-raids-while-idle-watching) without switching channels.
 - Sign in inside the dashboard; TDM saves and renews your session automatically.
 - Review [claims recorded by TDM](docs/usage.md#drop-history), export them to CSV, and set up
   [Telegram or Discord alerts](docs/notifications.md) for claims, new versions and optional mining reminders.

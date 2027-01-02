@@ -1,0 +1,292 @@
+"""The only account mutation here is sent to a synthetic GraphQL transport."""
+
+import asyncio
+import json
+import threading
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+import pytest_asyncio
+
+from src.api.gql_client import GQLClient
+from src.api.http_client import HTTPClient
+from src.auth.session_bundle import SessionError
+from src.config import GQL_OPERATIONS, MAX_CHANNELS, ClientType, State, WebsocketTopic
+from src.services.idle_events import IdleEvents
+from src.services.idle_ledger import IdleLedger
+from src.services.idle_watch import IdleChannel
+from src.websocket.pool import WebsocketPool
+from src.websocket.websocket import Websocket
+from tests.test_idle_watch import Miner, ban_reply, user
+from tests.test_imported_session import bundle_data, imported, login, transport
+
+
+def raid(raid_id="sample-raid"):
+    return {"type": "raid_update_v2", "raid": {
+        "id": raid_id, "source_id": "1", "target_login": "untouched",
+    }}
+
+
+def topic(miner):
+    return next(
+        (ws.topics["raid.1"] for ws in miner.websocket.websockets if "raid.1" in ws.topics),
+        None,
+    )
+
+
+@pytest_asyncio.fixture
+async def miner(monkeypatch, tmp_path):
+    tw = Miner(monkeypatch, ["one", "two"])
+    tw._auth_state = SimpleNamespace(logged_in=True, user_id=42)
+    tw._changing_auth = False
+    tw.settings.join_raids = True
+    tw.websocket = WebsocketPool(tw)
+    monkeypatch.setattr(Websocket, "start_nowait", lambda ws: None)
+    monkeypatch.setattr(Websocket, "connected", property(lambda ws: not ws._closed.is_set()))
+    await tw.websocket.start()
+    tw.gql_request = AsyncMock(return_value={"data": {"joinRaid": {"error": None}}})
+    tw.current = IdleChannel(tw, id="1", login="one", display_name="One")
+    tw.current.external_update(user(1)["data"]["user"], [])
+    tw.idle.channel = tw.current
+    tw.events = tw.idle._events
+    tw.events.ledger = IdleLedger(tmp_path / "idle-actions.sqlite3")
+    try:
+        yield tw
+    finally:
+        await tw.events.follow(None)
+        await tw.websocket.stop(clear_topics=True)
+
+
+@pytest.mark.asyncio
+async def test_only_active_source_joins_once_even_after_uncertain_reply_and_restart(miner, caplog):
+    tw = miner
+    tw.gql_request.side_effect = TimeoutError("sensitive-details")
+    await tw.events.follow(tw.current)
+    callback = topic(tw)
+    await tw.events.follow(tw.current)
+    assert topic(tw) is callback
+    await asyncio.gather(callback(raid()), callback(raid()))
+    await tw.events.follow(None)
+    assert topic(tw) is None
+    ledger_path = tw.events.ledger.path
+    tw.events = IdleEvents(tw, tw.idle)
+    tw.events.ledger = IdleLedger(ledger_path)
+    await tw.events.follow(tw.current)
+    await topic(tw)(raid())
+    tw.gql_request.assert_awaited_once()
+    op = tw.gql_request.await_args.args[0]
+    assert op["operationName"] == "JoinRaid"
+    assert op["variables"] == {"input": {"raidID": "sample-raid"}}
+    assert op.single_attempt and not op.dispatch_allowed()
+    assert not GQL_OPERATIONS["JoinRaid"].single_attempt
+    assert "sensitive-details" not in caplog.text and "sample-raid" not in caplog.text
+    assert b"sample-raid" not in ledger_path.read_bytes()
+    assert tw.idle.channel is tw.current and not tw.watching_channel.has_value()
+    assert tw.settings.idle_channels == ["one", "two"]
+    tw._auth_state.user_id = 43
+    await tw.events.follow(tw.current)
+    await topic(tw)(raid())
+    assert tw.gql_request.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_removed_subscription_cannot_join_after_same_name_is_reused(miner):
+    tw = miner
+    await tw.events.follow(tw.current)
+    old = topic(tw)
+    await tw.events.follow(None)
+    await tw.events.follow(tw.current)
+    await old(raid())
+    await tw.events.process_raid(2, raid())
+    tw.gql_request.assert_not_called()
+    await topic(tw)(raid())
+    tw.gql_request.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("message", [
+    None, [], 0, {}, {"type": "other", "raid": {"id": "13"}},
+    {"type": "raid_go_v2", "raid": {"id": "13"}},
+    *[{"type": "raid_update_v2", "raid": value} for value in [
+        None, 1, [], {}, {"id": 15}, {"id": " "}, {"id": "a" * 129}, {"id": "r", "source_id": "2"},
+    ]],
+])
+async def test_malformed_or_mismatched_update_never_spends_a_reservation(miner, message):
+    await miner.events.follow(miner.current)
+    await topic(miner)(message)
+    miner.gql_request.assert_not_called()
+    assert not miner.events.ledger.path.exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("blocker", [
+    "disabled", "removed", "switch", "watch failed", "paused", "Drops", "ban", "logout",
+    "account", "auth change", "new broadcast", "socket",
+])
+async def test_stale_or_ineligible_idle_channel_cannot_act(miner, blocker):
+    tw = miner
+    await tw.events.follow(tw.current)
+    callback = topic(tw)
+    match blocker:
+        case "disabled":
+            tw.settings.join_raids = False
+        case "removed":
+            tw.settings.idle_channels.clear()
+        case "switch":
+            tw.idle.channel = IdleChannel(tw, id="2", login="two", display_name="Two")
+        case "watch failed":
+            tw.idle.channel = None
+        case "paused":
+            tw.mining_time = False
+        case "Drops":
+            tw.watching_channel.set(object())
+        case "ban":
+            tw.current.update_ban_status(ban_reply({"isPermanent": True}))
+        case "logout":
+            tw._auth_state.logged_in = False
+        case "account":
+            tw._auth_state.user_id = 99
+        case "auth change":
+            tw._changing_auth = True
+        case "new broadcast":
+            tw.current.external_update(user(1, broadcast=20)["data"]["user"], [])
+        case "socket":
+            tw.websocket.websockets[0]._closed.set()
+    await callback(raid())
+    tw.gql_request.assert_not_called()
+    assert not tw.events.ledger.path.exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("browser", [False, True])
+@pytest.mark.parametrize("failure", ["late disable", "ambiguous", "raid ended", "expired"])
+async def test_transport_withdraws_or_sends_exactly_once(miner, browser, failure, tmp_path, monkeypatch):
+    tw = miner
+    await tw.events.follow(tw.current)
+    tw._state = State.IDLE
+    tw.settings.proxy = ""
+    auth = tw._auth_state
+    auth._twitch = tw
+    auth.headers = MagicMock(return_value={})
+    auth.validate = AsyncMock(return_value=auth)
+    auth.browser_active = browser
+    http = HTTPClient(tw.settings, tw.gui, tw, ClientType.WEB)
+    tw.gql_request = GQLClient(http, auth, ClientType.WEB).request
+    now = [10]
+    monkeypatch.setattr("src.services.idle_events.monotonic", lambda: now[0])
+
+    async def before_send(*args):
+        if failure == "late disable":
+            tw.settings.join_raids = False
+        elif failure == "raid ended":
+            await topic(tw)({"type": "raid_go_v2", "raid": {"id": "sample-raid"}})
+        elif failure == "expired":
+            now[0] += 30
+        return SimpleNamespace(timeout=SimpleNamespace(total=10), request=send)
+
+    if browser:
+        client = transport()
+        tw._browser = imported(tmp_path, [1000], client)
+        await tw._browser.install(bundle_data())
+        await tw._browser.authenticate(login())
+        tw._browser.authenticate = before_send
+        client.request = send = AsyncMock(side_effect=SessionError("AUTH"))
+    else:
+        http.get_session = before_send
+        send = AsyncMock(side_effect=TimeoutError())
+    await topic(tw)(raid())
+    await topic(tw)(raid())
+    if failure == "ambiguous":
+        send.assert_awaited_once()
+        if not browser:
+            assert send.await_args.kwargs["allow_redirects"] is False
+    else:
+        send.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stop", ["evicted", "disable", "switch"])
+async def test_inflight_request_drains_and_199_drop_slots_survive(miner, stop):
+    tw = miner
+    pool = tw.websocket
+    entered, stopped = asyncio.Event(), asyncio.Event()
+
+    async def busy(op):
+        assert op.dispatch_allowed()
+        entered.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            assert not op.dispatch_allowed()
+            stopped.set()
+
+    tw.gql_request.side_effect = busy
+    await tw.events.follow(tw.current)
+    ws = pool.websockets[0]
+    ws._handle_message({"data": {"topic": "raid.1", "message": json.dumps(raid())}})
+    await asyncio.wait_for(entered.wait(), timeout=5)
+    if stop == "evicted":
+        assert MAX_CHANNELS == 199
+        required = [WebsocketTopic("User", name, 42, AsyncMock()) for name in ("Drops", "Notifications")]
+        required += [
+            WebsocketTopic("Channel", name, i, AsyncMock()) for i in range(MAX_CHANNELS)
+            for name in ("StreamUpdate", "StreamState")
+        ]
+        pool.add_topics(required)
+        assert set(map(str, required)) == {name for ws in pool.websockets for name in ws.topics}
+        await tw.events.follow(tw.current)
+    elif stop == "disable":
+        tw.settings.join_raids = False
+        tw.events.cancel()
+        await tw.events.follow(tw.current)
+    else:
+        await tw.events.follow(None)
+    assert stopped.is_set() and topic(tw) is None
+    assert not tw.events._tasks
+
+
+@pytest.mark.asyncio
+async def test_corrupt_or_unwritable_ledger_blocks_actions(miner, tmp_path):
+    tw = miner
+    await tw.events.follow(tw.current)
+    for content in (b"broken", b""):
+        tw.events.ledger.path.write_bytes(content)
+        await topic(tw)(raid(f"sample-{len(content)}"))
+        assert tw.events.ledger.path.read_bytes() == content
+    tw.events.ledger = IdleLedger(tmp_path / "missing" / "idle.sqlite3")
+    await topic(tw)(raid("sample-missing"))
+    tw.gql_request.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_ledger_scope_atomicity_and_cancellation(tmp_path, monkeypatch):
+    path = tmp_path / "ledger.sqlite3"
+    ledger = IdleLedger(path)
+    assert await ledger.reserve("raid", 42, "a")
+    results = await asyncio.gather(*(ledger.reserve("raid", 42, "b") for _ in range(3)))
+    assert results.count(True) == 1
+    assert await ledger.reserve("other", 42, "a")
+    assert await ledger.reserve("raid", 43, "a")
+    loop = asyncio.get_running_loop()
+    entered, release = asyncio.Event(), threading.Event()
+    reserve = ledger._reserve
+
+    def blocked(key):
+        loop.call_soon_threadsafe(entered.set)
+        release.wait(5)
+        return reserve(key)
+
+    monkeypatch.setattr(ledger, "_reserve", blocked)
+    task = asyncio.create_task(ledger.reserve("raid", 42, "c"))
+    try:
+        await asyncio.wait_for(entered.wait(), timeout=5)
+        for _ in range(2):
+            task.cancel()
+            await asyncio.sleep(0)
+            assert not task.done()
+    finally:
+        release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert not await IdleLedger(path).reserve("raid", 42, "c")

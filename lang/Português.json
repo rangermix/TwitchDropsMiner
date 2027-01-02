@@ -215,6 +215,8 @@
             "advanced_save_error": "Não foi possível salvar esta configuração. Tente novamente.",
             "join_chat": "Entrar no chat ao assistir durante a inatividade",
             "join_chat_help": "Seu nome pode aparecer na lista do chat do canal que você assiste durante a inatividade. O TDM recebe as mensagens do chat, mas nunca as salva nem envia mensagens.",
+            "join_raids": "Participar de raids ao assistir durante a inatividade",
+            "join_raids_help": "Sua conta participa automaticamente das raids do canal que você assiste em espera. Outras pessoas podem ver sua participação. O TDM não muda para o canal de destino.",
             "priority_list_only_save_error": "Não foi possível salvar a opção de prioridade dos jogos. Tente novamente.",
             "search_games": "Procurar jogos...",
             "select_linked": "Selecionar vinculados",

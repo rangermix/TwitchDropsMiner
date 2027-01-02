@@ -215,6 +215,8 @@
             "advanced_save_error": "Indstillingen kunne ikke gemmes. Prøv igen.",
             "join_chat": "Deltag i chatten ved visning i inaktive perioder",
             "join_chat_help": "Dit navn kan vises på chatlisten for den kanal, du ser i inaktive perioder. TDM modtager chatbeskeder, men gemmer dem aldrig og skriver ikke i chatten.",
+            "join_raids": "Deltag i raids ved visning i inaktive perioder",
+            "join_raids_help": "Din konto deltager automatisk i raids fra den kanal, du ser i tomgang. Andre kan muligvis se, at du deltager. TDM skifter ikke til målkanalen.",
             "priority_list_only_save_error": "Kunne ikke gemme indstillingen for spilprioritet. Prøv igen.",
             "search_games": "Søg spil...",
             "select_linked": "Vælg forbundne",
