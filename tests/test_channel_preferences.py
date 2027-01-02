@@ -102,6 +102,98 @@ async def test_discovery_skips_known_offline_wrong_game_and_unconfirmed_drops():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("section,field,value", [
+    ("stream", "viewersCount", "123"), ("stream", "viewersCount", -1),
+    ("stream", "viewersCount", True), ("stream", "id", 0), ("stream", "id", 10.5),
+    ("broadcastSettings", "game", {"id": True, "name": "Wanted"}),
+    ("broadcastSettings", "game", {"id": "1", "name": []}),
+    ("broadcastSettings", "game", "Wanted"),
+])
+async def test_malformed_optional_rows_do_not_break_mixed_discovery(section, field, value):
+    twitch = make_twitch(enabled=False, streams={1: WANTED, 2: WANTED}, drops={1: True, 2: True})
+    twitch.settings.preferred_channels = ["user1", "user2"]
+    service = ChannelService(twitch)
+    known = {live(twitch, 3, 10)}
+    original = twitch.gql_request.side_effect
+
+    async def lookup(request):
+        if isinstance(request, dict) and request.get("query") == REWARD_CHANNELS_QUERY:
+            return {"data": {"users": [{"id": "1", "login": "user1"}, {"id": "2", "login": "user2"}]}}
+        result = await original(request)
+        if isinstance(request, list):
+            result[0]["data"]["user"][section][field] = value
+        elif request["operationName"] == "VideoPlayerStreamInfoOverlayChannel":
+            result["data"]["user"][section][field] = value
+        return result
+
+    twitch.gql_request.side_effect = lookup
+    found = await service.get_preferred_live_channels(known)
+    assert {ch.id for ch in found} == {2}
+    award(twitch, 1, WANTED, found | known)
+    assert [ch.id for ch in service.order_for_selection(found | known)] == [2, 3]
+    preferred, = found
+    previous = preferred._stream
+    assert not await preferred.refresh_stream()
+    assert preferred._stream is previous
+
+
+@pytest.mark.asyncio
+async def test_unknown_logins_are_unranked_and_not_queried_by_name():
+    twitch = make_twitch(enabled=False)
+    service = ChannelService(twitch)
+    twitch.settings.preferred_channels = ["user2"]
+    twitch.settings.preferred_stream_tags = ["it"]
+    unknown = live(twitch, 1, 12)
+    unknown._login = None
+    preferred = live(twitch, 2, 2, language="it", freeformTags=[])
+    acl = Channel.from_acl(twitch, {"id": "3", "name": None, "displayName": "Guest"})
+    award(twitch, 1, WANTED, {unknown, preferred})
+    assert not await service.get_preferred_live_channels({unknown, preferred, acl})
+    await service.load_stream_tags([unknown, preferred, acl])
+    assert [ch.id for ch in service.order_for_selection([unknown, preferred])] == [2, 1]
+    twitch.gql_request.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_refresh_keeps_only_missing_metadata_for_same_broadcast_and_game():
+    twitch = make_twitch(streams={1: WANTED, 2: WANTED})
+    service = twitch._channel_service = ChannelService(twitch)
+    service._followed_ids = {2}
+    twitch.settings.preferred_stream_tags = ["it"]
+    current = live(twitch, 1, language="IT", freeformTags=[{"name": "Puzzle"}])
+    other = live(twitch, 2, language="FR", freeformTags=[])
+    award(twitch, 1, WANTED, {current, other})
+    twitch.watching_channel.get_with_default.return_value = current
+    assert not WatchService(twitch).should_switch(other)
+    assert await current.refresh_stream() and await other.refresh_stream()
+    assert not WatchService(twitch).should_switch(other)
+    assert current._stream.tags == {"it", "puzzle"}
+    discovered = live(twitch, 1, language="DE", freeformTags=[{"name": "Action"}])
+    discovered.sync_stream_from(current)
+    assert discovered._stream.tags == {"de", "action"}
+
+    original = twitch.gql_request.side_effect
+    updates = {"language": "EN"}
+
+    async def refresh(request):
+        result = await original(request)
+        result["data"]["user"]["stream"].update(updates)
+        return result
+
+    twitch.gql_request.side_effect = refresh
+    assert await current.refresh_stream()
+    assert current._stream.tags == {"en", "puzzle"}
+    updates.clear()
+    updates["freeformTags"] = []
+    assert await current.refresh_stream()
+    assert current._stream.tags == {"en"}
+    updates.clear()
+    updates["id"] = "999"
+    assert await current.refresh_stream()
+    assert not current._stream.tags
+
+
+@pytest.mark.asyncio
 async def test_tag_lookup_checks_channel_and_broadcast_and_uses_only_missing_metadata():
     twitch = make_twitch()
     service = ChannelService(twitch)

@@ -56,8 +56,9 @@ class Stream:
         self.drops_enabled: bool = True
         self.game: Game | None = Game(game) if game else None
         self.title: str = title
-        self.tags: frozenset[str] = frozenset()
-        self.tags_complete = False
+        self._language: str | None = None
+        self._freeform_tags: frozenset[str] | None = None
+        self._language_reported = self._tags_reported = False
         self._stream_url: URLType | None = None
 
     @property
@@ -86,20 +87,64 @@ class Stream:
         ]
         return {"data": (b64encode(json_minify(payload).encode("utf8"))).decode("utf8")}
 
+    @property
+    def tags(self) -> frozenset[str]:
+        names = self._freeform_tags or frozenset()
+        return names | {self._language} if self._language else names
+
+    @property
+    def tags_complete(self) -> bool:
+        return self._language_reported and self._tags_reported
+
     def read_tags(self, data: JsonType) -> None:
-        """Read optional stream metadata. The broadcaster language is also a preference."""
+        """A missing field is unknown. An explicit empty list clears the old tags."""
         language = data.get("language")
+        if isinstance(language, str) and language.strip():
+            self._language = language.casefold()
+            self._language_reported = True
         tags = data.get("freeformTags")
-        if not isinstance(language, str) and not isinstance(tags, list):
+        if isinstance(tags, list):
+            self._freeform_tags = frozenset(
+                tag["name"].casefold() for tag in tags
+                if isinstance(tag, dict) and isinstance(tag.get("name"), str)
+            )
+            self._tags_reported = True
+
+    def inherit_tags(self, prior: Stream | None) -> None:
+        """Fill missing fields for this broadcast only. A directory result can replace a cached value."""
+        if prior is None or self != prior or self.game != prior.game:
             return
-        names = {
-            tag["name"].casefold() for tag in tags
-            if isinstance(tag, dict) and isinstance(tag.get("name"), str)
-        } if isinstance(tags, list) else set()
-        if isinstance(language, str):
-            names.add(language.casefold())
-        self.tags = frozenset(names)
-        self.tags_complete = isinstance(language, str) and isinstance(tags, list)
+        if not self._language_reported and prior._language is not None:
+            self._language = prior._language
+        if not self._tags_reported and prior._freeform_tags is not None:
+            self._freeform_tags = prior._freeform_tags
+
+    @staticmethod
+    def valid_optional_user(user: JsonType) -> bool:
+        """Validate off-directory stream rows before sorting or replacing a healthy stream."""
+        def valid_id(value: object) -> bool:
+            return (type(value) is int and value > 0) or (
+                isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{0,19}", value) is not None
+            )
+
+        if not isinstance(user, dict) or not valid_id(user.get("id")) or "stream" not in user:
+            return False
+        stream = user["stream"]
+        if stream is None:
+            return True
+        settings = user.get("broadcastSettings")
+        if (not isinstance(stream, dict) or not valid_id(stream.get("id"))
+                or type(stream.get("viewersCount")) is not int or stream["viewersCount"] < 0
+                or not isinstance(settings, dict) or not isinstance(settings.get("title"), str)
+                or "game" not in settings):
+            return False
+        game = settings["game"]
+        if game is None:
+            return True
+        if not isinstance(game, dict) or not valid_id(game.get("id")):
+            return False
+        name = game.get("displayName") or game.get("name")
+        return isinstance(name, str) and bool(name.strip())
 
     @classmethod
     def from_get_stream(cls, channel: Channel, channel_data: JsonType) -> Stream:
@@ -113,6 +158,7 @@ class Stream:
             title=settings["title"],
         )
         result.read_tags(stream)
+        result.inherit_tags(channel._stream)
         # A channel whose flag is verified has none until Twitch confirms it.
         result.drops_enabled = not channel._verify_drops
         if channel._stream is not None and result == channel._stream:
@@ -481,8 +527,7 @@ class Channel:
         stream = copy(channel._stream)
         if stream is not None:
             stream.channel = self
-            if self._stream is not None and stream == self._stream and not stream.tags:
-                stream.tags, stream.tags_complete = self._stream.tags, self._stream.tags_complete
+            stream.inherit_tags(self._stream)
             if self.acl_based and self._verify_drops and not channel._verify_drops:
                 # A directory channel can become a named reward channel during a reload.
                 # Its flag only transfers to the same game and broadcast. Regular ACL
@@ -516,6 +561,10 @@ class Channel:
         channel_data: JsonType | None = response["data"]["user"]
         if channel_data is None:
             return None
+        if self._verify_drops and not self.acl_based and (
+            not Stream.valid_optional_user(channel_data) or int(channel_data["id"]) != self.id
+        ):
+            raise MinerException("Invalid channel discovery response")
         # fill in display name
         if self._display_name is None:
             self._display_name = channel_data["displayName"]

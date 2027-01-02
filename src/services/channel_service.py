@@ -20,7 +20,7 @@ from src.config import GQL_OPERATIONS, MAX_CHANNELS, MAX_INT, GQLRawQuery
 from src.config.operations import FOLLOWED_LIVE_QUERY, REWARD_CHANNELS_QUERY, STREAM_TAGS_QUERY
 from src.config.reward_priority import RewardPriority
 from src.exceptions import ExitRequest, GQLException, MinerException
-from src.models.channel import Channel
+from src.models.channel import Channel, Stream
 from src.models.reward_campaign import RewardCampaign
 from src.services.game_order import TemporaryGameOrder
 from src.utils import chunk
@@ -159,6 +159,10 @@ class ChannelService:
             for campaign in self._twitch.inventory
         ))
 
+    @staticmethod
+    def _login(channel: Channel) -> str:
+        return channel.login.lower() if isinstance(channel.login, str) else ""
+
     def _preferences(self, key: str) -> list[str]:
         values = getattr(getattr(self._twitch, "settings", None), key, None)
         return values if isinstance(values, list) else []
@@ -172,7 +176,7 @@ class ChannelService:
             return None
 
         def rank(channel: Channel) -> tuple[int, bool, bool]:
-            login = ranks.get(channel.login.lower(), len(ranks)) if ranks else 0
+            login = ranks.get(self._login(channel), len(ranks)) if ranks else 0
             matches = bool(tags and channel._stream and not tags.isdisjoint(channel._stream.tags))
             return login, not matches, channel.id not in followed
 
@@ -299,9 +303,9 @@ class ChannelService:
         preferences = self._preferences("preferred_channels")
         if not preferences or not self._automatic_selection() or monotonic() < self._preferred_retry_at:
             return set()
-        known = {channel.id: channel.login.lower() for channel in channels}
+        known = {channel.id: self._login(channel) for channel in channels}
         if (watched := self._twitch.watching_channel.get_with_default(None)) is not None:
-            known[watched.id] = watched.login.lower()
+            known[watched.id] = self._login(watched)
         missing = [login for login in preferences if login not in known.values()]
         if not missing:
             return set()
@@ -346,7 +350,10 @@ class ChannelService:
         if (not tags or not self._automatic_selection()
                 or monotonic() < self._tags_retry_at):
             return
-        candidates = [channel for channel in channels if channel._stream and not channel._stream.tags_complete]
+        candidates = [
+            channel for channel in channels
+            if channel._stream and not channel._stream.tags_complete and self._login(channel)
+        ]
         if len(candidates) > MAX_CHANNELS:
             candidates = self.order_for_selection(candidates)[:MAX_CHANNELS]
         generation = self._discovery_generation
@@ -651,6 +658,8 @@ class ChannelService:
                         raise MinerException("No reliable channel stream response")
                     channel_data: JsonType = response_json["data"]["user"]
                     if channel_data is not None:
+                        if reject_partial and not Stream.valid_optional_user(channel_data):
+                            continue
                         acl_streams_map[int(channel_data["id"])] = channel_data
         finally:
             for task in stream_gql_tasks:

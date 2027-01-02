@@ -40,7 +40,7 @@ with Python, third-party hosting, and services operated for other users are not 
   game-specific rewards follow Twitch's streamer restrictions within the 199-channel limit.
 - Skip channels while Twitch reports an active ban, including temporary bans.
 - [Rank channels and prefer languages or tags](docs/usage.md#channel-preferences)
-  when streams offer the same drops. You can also prefer
+  when streams offer the same drops. Unmatched streams stay eligible. You can also prefer
   [followed channels](docs/usage.md#prefer-channels-you-follow) or
   [smaller streams](docs/usage.md#prefer-small-streamers).
 - Sign in inside the dashboard; TDM saves and renews your session automatically.

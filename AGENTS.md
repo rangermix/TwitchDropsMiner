@@ -472,8 +472,11 @@ lang/                # Translation JSON files (20 languages)
   optional discovery private, bounded and off by default. Resolve missing logins
   via `users(logins: ...)`, then reuse the followed-channel stream and Drops checks.
   Fetch missing tags for at most MAX_CHANNELS candidates, matching both channel
-  and broadcast IDs. Keep failed lookups on a five-minute cooldown. Never use
-  preferences for eligibility or manual selection. See `tests/test_channel_preferences.py`.
+  and broadcast IDs. Keep failed lookups on a five-minute cooldown. Skip malformed
+  optional rows. Missing logins receive no name preference. Carry
+  missing language/tag fields only within the same broadcast and game. Fresh fields
+  take precedence. Never use preferences for eligibility or manual selection.
+  See `tests/test_channel_preferences.py`.
 - `prefer_followed_channels` defaults false and accepts only booleans,
   validated before any write; changes request a games update. When true,
   `ChannelService.get_followed_live_channels(known_ids)` runs during CHANNELS_FETCH
