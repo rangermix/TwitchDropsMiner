@@ -463,6 +463,13 @@ function channelMatchesGameFilter(channel, gamesToWatchSet) {
         Boolean(channel.game && gamesToWatchSet.has(channel.game.toLowerCase()));
 }
 
+function twitchChannelUrl(channel) {
+    const url = channel?.url;
+    const match = typeof url === 'string' && /^https:\/\/(?:www\.)?twitch\.tv\/([a-z0-9_]+)\/?$/i.exec(url);
+    return match && typeof channel.login === 'string' && match[1].toLowerCase() === channel.login.toLowerCase()
+        ? url : null;
+}
+
 function updateNowWatching() {
     const card = document.getElementById('now-watching');
     if (!card) return;
@@ -486,6 +493,15 @@ function updateNowWatching() {
         img.style.backgroundImage = '';
         delete img.dataset.src;
     }
+    // Keep the same anchor focused across channel and viewer updates.
+    const name = document.getElementById('now-watching-channel');
+    const twitchUrl = twitchChannelUrl(channel);
+    name.textContent = channel?.name || channel?.login || '';
+    if (twitchUrl) name.setAttribute('href', twitchUrl);
+    else name.removeAttribute('href');
+    document.getElementById('now-watching-viewers').textContent = channel?.viewers != null
+        ? ` | ${Number(channel.viewers).toLocaleString()} ${t.viewers || 'viewers'}`
+        : '';
     if (!channel) {
         card.classList.add('hidden');
         return;
@@ -500,11 +516,6 @@ function updateNowWatching() {
             img.style.backgroundImage = `url("${url}")`;
         }
     }
-    const viewersText = state.translations.gui?.channels?.viewers || 'viewers';
-    const viewers = channel.viewers !== null && channel.viewers !== undefined
-        ? ` | ${Number(channel.viewers).toLocaleString()} ${viewersText}`
-        : '';
-    document.getElementById('now-watching-info').textContent = channel.name + viewers;
 }
 
 function toggleNowWatchingPreview() {

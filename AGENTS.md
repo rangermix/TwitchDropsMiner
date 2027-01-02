@@ -309,7 +309,9 @@ lang/                # Translation JSON files (20 languages)
   Keep translated labels, native keyboard activation and `aria-pressed` state in sync.
   The dashboard does not play stream video or audio.
   Use canonical channel `login`/`url` for thumbnails and Twitch links; `name` is a display
-  label and may contain localized characters. Keep the card title translated.
+  label and may contain localized characters. Link the name only when the HTTPS
+  Twitch channel URL matches the login. Preserve keyboard focus on updates and
+  remove the link when the channel disappears. Keep the card title translated.
   Regression: `test_stream_preview.py`.
 - The dashboard header keeps brand, translated tabs and account controls in one row
   from 1280 CSS pixels. Narrower screens give navigation a separate row; screens through

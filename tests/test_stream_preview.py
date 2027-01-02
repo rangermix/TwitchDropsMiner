@@ -17,7 +17,8 @@ function element(id) {
         attributes: {}, classList: {
             add(name) { classes.add(name); }, remove(name) { classes.delete(name); },
             contains(name) { return classes.has(name); }
-        }, setAttribute(name, value) { this.attributes[name] = value; }};
+        }, setAttribute(name, value) { this.attributes[name] = value; },
+        removeAttribute(name) { delete this.attributes[name]; }};
 }
 const document = {getElementById(id) {
     if (!elements.has(id)) elements.set(id, element(id));
@@ -26,7 +27,7 @@ const document = {getElementById(id) {
 let now = 120000;
 Date.now = () => now;
 const watching = {id: 7, name: '配信者', login: 'some_streamer', online: true,
-    watching: true, viewers: 123};
+    url: 'https://www.twitch.tv/some_streamer', watching: true, viewers: 123};
 """
 
 
@@ -39,7 +40,7 @@ def test_reconnect_replaces_channel_rows_and_hides_now_watching():
         handlers.append(source[start:source.index("\n});", start) + 4])
     functions = "\n".join(
         extract_javascript_function(source, name)
-        for name in ("updateNowWatching", "replaceChannels")
+        for name in ("twitchChannelUrl", "updateNowWatching", "replaceChannels")
     )
     script = HARNESS + functions + r"""
 const state = {channels: {7: watching}, translations: {}, previewEnabled: true};
@@ -60,6 +61,8 @@ assert.deepEqual(state.channels, {});
 assert.equal(renders, 1);
 assert.equal(document.getElementById('now-watching').classList.contains('hidden'), true);
 assert.equal(document.getElementById('now-watching-img').style.backgroundImage, '');
+assert.equal(document.getElementById('now-watching-channel').attributes.href, undefined);
+assert.equal(document.getElementById('now-watching-viewers').textContent, '');
 const next = {...watching, id: 8};
 handlers.channels_batch_update({channels: [next]});
 assert.deepEqual(state.channels, {8: next});
@@ -76,7 +79,10 @@ assert.equal(document.getElementById('now-watching').classList.contains('hidden'
 
 def run_preview_script(assertions: str, *, with_toggle: bool = False):
     source = APP_JS.read_text()
-    functions = extract_javascript_function(source, "updateNowWatching")
+    functions = "\n".join(
+        extract_javascript_function(source, name)
+        for name in ("twitchChannelUrl", "updateNowWatching")
+    )
     if with_toggle:
         functions += extract_javascript_function(source, "toggleNowWatchingPreview")
     script = HARNESS + source.split("// ==================== UI Utilities")[0] + functions
@@ -102,9 +108,39 @@ for (let i = 0; i < 3; i++) {
     now += 60000;
 }
 assert.equal(state.previewEnabled, false);
-assert.match(document.getElementById('now-watching-info').textContent, /配信者.*123/);
+assert.equal(document.getElementById('now-watching-channel').textContent, '配信者');
+assert.equal(document.getElementById('now-watching-viewers').textContent, ' | 123 viewers');
 assert.equal(document.getElementById('now-watching-toggle').attributes['aria-pressed'], 'false');
 assert.equal(document.getElementById('now-watching-off').hidden, false);
+""")
+
+
+@pytest.mark.skipif(NODE is None, reason="Node required for DOM behavior tests")
+def test_now_watching_links_only_the_matching_twitch_channel():
+    html = (APP_JS.parents[2] / "web/index.html").read_text()
+    assert '<a id="now-watching-channel" target="_blank" rel="noopener noreferrer">' in html
+    run_preview_script(r"""
+updateNowWatching();
+const name = document.getElementById('now-watching-channel');
+assert.equal(name.attributes.href, watching.url);
+for (const url of [undefined, 'javascript:alert(1)', 'http://www.twitch.tv/some_streamer',
+    'https://www.twitch.tv.example.org/some_streamer', 'https://www.twitch.tv@evil.test/some_streamer',
+    'https://www.twitch.tv/other', watching.url + '/videos', watching.url + '?next=example.org']) {
+    state.channels[7] = {...watching, url};
+    updateNowWatching();
+    assert.equal(name.attributes.href, undefined);
+    assert.equal(name.textContent, watching.name);
+}
+state.channels[7] = {...watching, login: ''};
+updateNowWatching();
+assert.equal(name.attributes.href, undefined);
+state.channels[7] = {...watching, name: '<b>New</b>', login: 'new', url: 'https://www.twitch.tv/new',
+    viewers: null};
+updateNowWatching();
+assert.equal(name.attributes.href, 'https://www.twitch.tv/new');
+assert.equal(name.textContent, '<b>New</b>');
+assert.equal(document.getElementById('now-watching-viewers').textContent, '');
+assert.equal(state.previewEnabled, false);
 """)
 
 

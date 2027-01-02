@@ -69,6 +69,7 @@ updates at most once per minute. It does not play video or audio. The header ada
 longer translations, grouping account controls and navigation on smaller screens.
 Hover over shortened account or renewal text to read it in full. This dashboard change
 is included in the published releases.
+In source builds, select the **Now Watching** channel name to open it on Twitch in a new tab.
 The dashboard refreshes its channel list on reconnect and clears it when no games
 are left to watch. Late claims no longer replace the drop you are watching.
 
