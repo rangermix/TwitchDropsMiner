@@ -225,8 +225,14 @@ lang/                # Translation JSON files (20 languages)
 - In Manual Mode, live callbacks must retain a watchable target and fail over only
   within its game. An explicit pick can retarget it; a categoryless event pick
   clears the old game lock. A discovery relink must not override an explicit pick.
-  Excluding a game that is not on the Mining list ends it, also when nothing else can be mined; other reasons to leave the
-  queue, such as a pending claim, do not end it by themselves.
+  When fallback is enabled, a user can explicitly pick one channel for an excluded,
+  unlisted game, even with an empty queue. Preserve a hand-picked channel through an
+  exclusion edit. `ManualChannels` lists only currently eligible games and rechecks
+  the chosen stream via `POST /api/channels/manual`. Browsing must never subscribe,
+  watch or affect the tracking limit. Keep the exception out of `wanted_games`, the
+  saved lists and automatic failover. Scope progress to the selected channel and game.
+  Respect bans, the channel cap, pause, mining hours, cache and account replacement.
+  See `tests/test_manual_excluded_channels.py` and `tests/test_priority_fallback.py`.
 
 **src/models/drop.py** - Drop types:
 

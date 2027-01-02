@@ -2695,6 +2695,39 @@ header h1 {
     padding: 20px;
 }
 
+#manual-picker {
+    padding: 0 12px 8px;
+    font-size: 13px;
+}
+
+#manual-picker select {
+    width: 100%;
+    min-width: 0;
+    padding: 7px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    color: var(--text-primary);
+    background: var(--bg-secondary);
+    font: inherit;
+    text-overflow: ellipsis;
+}
+
+#manual-label {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--text-secondary);
+}
+
+#manual-choice:not([hidden]) {
+    display: flex;
+    margin-top: 6px;
+    gap: 6px;
+}
+
+#manual-result:not(:empty) {
+    margin-top: 6px;
+}
+
 .game-group-header {
     margin: 8px 0 4px;
     padding: 8px;

@@ -130,6 +130,9 @@
             "manual_mode_info": "Handmatige Modus: Mining"
         },
         "channels": {
+            "manual_excluded": "Een uitgesloten spel één keer bekijken",
+            "manual_watch": "Bekijken",
+            "manual_unavailable": "Kanaal niet beschikbaar. Controleer de miningtijden en de pauzestatus en probeer het opnieuw.",
             "name": "Kanaal",
             "online": "ONLINE ✔",
             "pending": "OFFLINE ⏳",

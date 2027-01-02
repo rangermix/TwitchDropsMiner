@@ -130,6 +130,9 @@
             "manual_mode_info": "Manuel Mod: Madencilik"
         },
         "channels": {
+            "manual_excluded": "Hariç tutulan bir oyunu bir kez izle",
+            "manual_watch": "İzle",
+            "manual_unavailable": "Kanal kullanılamıyor. Madencilik saatlerini ve duraklatma durumunu kontrol edip tekrar deneyin.",
             "name": "Kanallar",
             "online": "ONLINE ✔",
             "pending": "OFFLINE ⏳",

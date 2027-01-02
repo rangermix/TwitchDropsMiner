@@ -130,6 +130,9 @@
             "manual_mode_info": "Mode Manual: Mining"
         },
         "channels": {
+            "manual_excluded": "Tonton game yang dikecualikan sekali",
+            "manual_watch": "Tonton",
+            "manual_unavailable": "Saluran tidak tersedia. Periksa jam penambangan dan status jeda, lalu coba lagi.",
             "name": "Saluran",
             "online": "ONLINE  ✔",
             "pending": "DITUNDA ⏳",

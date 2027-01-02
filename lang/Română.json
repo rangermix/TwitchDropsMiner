@@ -130,6 +130,9 @@
             "manual_mode_info": "Mod manual: Mining"
         },
         "channels": {
+            "manual_excluded": "Urmărește o singură dată un joc exclus",
+            "manual_watch": "Urmărește",
+            "manual_unavailable": "Canal indisponibil. Verifică programul de minare și starea pauzei, apoi încearcă din nou.",
             "name": "Canale",
             "online": "ONLINE  ✔",
             "pending": "OFFLINE ⏳",

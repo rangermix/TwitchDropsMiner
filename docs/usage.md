@@ -110,9 +110,9 @@ games under **Settings → Games → Excluded games**, one full name per line. M
 ignores case, and the list is empty by default. Changes save when you leave the box.
 If saving fails, TDM restores the last saved list unless you have started another edit.
 
-Games in your Mining list still take priority, even if you also exclude them. For
-other excluded games, TDM skips automatic channel discovery and ends Manual Mode
-if you exclude the game you are watching.
+Games in your Mining list still take priority, even if you also exclude them.
+Other excluded games stay out of automatic selection. You can
+[watch an excluded game once](#channels-and-manual-selection) in a source build.
 
 ## Reward types
 
@@ -154,6 +154,15 @@ while already watching enters **Manual Mode**, which keeps that game as the targ
 If the channel becomes unavailable, TDM tries another eligible channel for that game.
 Use **Return to Auto Mode** to resume normal game priorities. Manual mode also ends
 when its game has no remaining eligible drops or no suitable channel is available.
+
+In source builds, with **Priority list only** off, **Main → Channels → Watch an
+excluded game once** lists excluded games with an eligible reward available now.
+Choose a game to look up channels, then choose a channel and select **Watch**.
+This also works when the automatic queue is empty. Neither saved list changes.
+If you exclude a game while watching a channel you picked, that pick continues.
+Only that channel is allowed for this game. Returning to Auto Mode, pausing,
+reaching the end of mining hours or losing eligibility ends the exception.
+TDM won't switch to another channel for the excluded game.
 
 ### Prefer channels you follow
 

@@ -19,6 +19,7 @@ from src.exceptions import RequestException
 from src.i18n import _
 from src.models import RewardCampaign
 from src.services.drop_stall import DropStall
+from src.services.manual_channels import ManualChannels
 from src.utils import task_wrapper
 
 
@@ -77,7 +78,7 @@ class WatchService:
         Returns:
             True if the channel can be watched, False otherwise
         """
-        wanted_games = self._twitch.wanted_games
+        wanted_games = ManualChannels.watch_games(self._twitch, channel)
         if not wanted_games or not channel.online or channel.banned:
             return False
 
@@ -253,7 +254,7 @@ class WatchService:
                     campaign
                     for campaign in self._twitch.inventory
                     if isinstance(campaign, RewardCampaign)
-                    and campaign.game in self._twitch.wanted_games
+                    and campaign.game in ManualChannels.watch_games(self._twitch, channel)
                     and campaign.can_earn(channel)
                     and campaign.can_progress_on(channel)
                 ]

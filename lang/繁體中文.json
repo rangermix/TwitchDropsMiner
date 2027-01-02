@@ -130,6 +130,9 @@
             "manual_mode_info": "手動模式：挖礦中"
         },
         "channels": {
+            "manual_excluded": "暫時觀看已排除的遊戲",
+            "manual_watch": "觀看",
+            "manual_unavailable": "頻道暫時無法使用。請檢查挖取時段和暫停狀態後重試。",
             "name": "活動頻道",
             "online": "上線 ✔",
             "pending": "離線 ⏳",

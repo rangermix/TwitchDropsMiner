@@ -152,6 +152,9 @@ class GUIProgress(TypedDict):
 
 class GUIChannels(TypedDict):
     name: str
+    manual_excluded: str
+    manual_watch: str
+    manual_unavailable: str
     now_watching: str
     show_preview: str
     hide_preview: str

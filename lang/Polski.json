@@ -130,6 +130,9 @@
             "manual_mode_info": "Tryb ręczny: Wydobywanie"
         },
         "channels": {
+            "manual_excluded": "Obejrzyj wykluczoną grę jeden raz",
+            "manual_watch": "Oglądaj",
+            "manual_unavailable": "Kanał jest niedostępny. Sprawdź harmonogram i stan wstrzymania, a następnie spróbuj ponownie.",
             "name": "Kanały",
             "online": "ONLINE ✔",
             "pending": "W TOKU ⏳",

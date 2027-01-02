@@ -130,6 +130,9 @@
             "manual_mode_info": "Mode manuel : Mining"
         },
         "channels": {
+            "manual_excluded": "Regarder un jeu exclu une seule fois",
+            "manual_watch": "Regarder",
+            "manual_unavailable": "Chaîne indisponible. Vérifiez les horaires de minage et la mise en pause, puis réessayez.",
             "name": "Chaînes",
             "online": "EN LIGNE  ✔",
             "pending": "HORS LIGNE ⏳",

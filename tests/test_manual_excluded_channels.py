@@ -1,0 +1,223 @@
+"""An excluded game is browsable on demand, never an automatic candidate."""
+
+import asyncio
+from copy import deepcopy
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from src.config import State
+from src.config.settings import default_settings
+from src.models.game import Game
+from tests.test_banned_channels import _ban_response
+from tests.test_priority_fallback import _campaign
+from tests.test_reward_campaigns import _channel
+from tests.test_watched_channel_recovery import GAME, LIVE, _reloading_miner
+
+
+@pytest.fixture
+def excluded(tmp_path, monkeypatch):
+    client, _ = _reloading_miner(tmp_path, monkeypatch, discovered=[], stream_status=[])
+    client._state = State.IDLE
+    client.watching_channel.clear()
+    client.wanted_games = []
+    vars(client.settings).update(deepcopy(default_settings))
+    client.settings.games_to_watch = []
+    client.settings.excluded_games = ["TEST GAME"]
+    client.settings.priority_list_only = False
+    campaign = _campaign("eligible", GAME["name"], settings=client.settings)
+    client.inventory = [campaign]
+    client._campaigns = {campaign.id: campaign}
+    client._drops = dict(campaign.timed_drops)
+    client._campaign_alerts = MagicMock()
+    client.manual_channels.refresh()
+    client.get_live_streams.return_value = [_channel(client, GAME, drops_enabled=True)]
+    return client
+
+
+@pytest.mark.asyncio
+async def test_browse_does_not_track_or_watch_and_explicit_pick_starts_from_idle(excluded):
+    client = excluded
+    picker = client.manual_channels
+    before = deepcopy(vars(client.settings))
+    assert client.get_manual_mode_info()["excluded_games"] == [{"id": 1, "name": GAME["name"]}]
+    client.get_live_streams.assert_not_awaited()
+    chosen, = await picker.lookup(1)
+    assert not client.channels and not client.wanted_games
+    assert not client.can_watch(chosen) and not client.is_manual_mode()
+    client.websocket.add_topics.assert_not_called()
+    assert await picker.lookup(1, 999) is None
+    assert not client._games_update_pending
+    assert await picker.lookup(1, chosen.id) == [chosen]
+    await asyncio.wait_for(client._run(), 2)
+    assert client.watching_channel.get_with_default(None) is chosen
+    assert client.channels == {chosen.id: chosen}
+    assert client._inventory_service.get_active_campaign(chosen) is client.inventory[0]
+    assert client.can_watch(chosen, drop=client.inventory[0].first_drop)
+    assert not client.wanted_games and vars(client.settings) == before
+    sibling = _channel(client, GAME, channel_id=2, drops_enabled=True)
+    assert not client.can_watch(sibling) and not client.should_switch(sibling)
+    chosen._stream = None
+    assert not client.can_keep_watching(chosen)
+    assert not client.can_keep_watching(sibling)
+    client.exit_manual_mode("offline")
+    assert not client.is_manual_mode()
+    assert not client.watching_channel.has_value()
+    assert not client.can_watch(sibling)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", [
+    "paused", "resume", "reset", "hours", "logout", "disabled", "stale", "ended", "banned", "offline",
+])
+async def test_late_selection_cannot_bypass_current_eligibility(excluded, change):
+    client = excluded
+    channel, = await client.manual_channels.lookup(1)
+
+    async def discover(*args, **kwargs):
+        if change == "paused":
+            client._paused = True
+        elif change == "resume":
+            client.set_paused(True)
+            client.set_paused(False)
+        elif change == "reset":
+            client.clear_manual_mode("newer selection")
+        elif change == "hours":
+            client.is_mining_time = lambda: False
+        elif change == "logout":
+            client._changing_auth = True
+        elif change == "disabled":
+            client.settings.mining_benefits = {"DIRECT_ENTITLEMENT": False}
+        elif change == "stale":
+            client.settings.excluded_games.clear()
+        elif change == "ended":
+            client.inventory[0].ends_at = datetime.now(UTC) - timedelta(seconds=1)
+        elif change == "banned":
+            channel.update_ban_status(_ban_response(1, {"isPermanent": True}))
+        elif change == "offline":
+            channel._stream = None
+        return [channel]
+
+    client.get_live_streams.side_effect = discover
+    assert await client.manual_channels.lookup(1, channel.id) is None
+    assert not client.is_manual_mode() and not client._games_update_pending
+
+
+@pytest.mark.asyncio
+async def test_cache_and_account_cleanup_drain_pending_lookup(excluded):
+    started = asyncio.Event()
+
+    async def slow(*args, **kwargs):
+        started.set()
+        await asyncio.Event().wait()
+
+    excluded.get_live_streams.side_effect = slow
+    pick = asyncio.create_task(excluded.manual_channels.lookup(1, 1))
+    await asyncio.wait_for(started.wait(), 1)
+    assert await excluded.manual_channels.lookup(1) is None
+    await excluded._stop_channel_tasks()
+    with pytest.raises(asyncio.CancelledError):
+        await pick
+    assert not excluded._channel_tasks and not excluded.is_manual_mode()
+
+
+@pytest.mark.asyncio
+async def test_preview_checks_acl_without_mutating_tracked_channels(excluded):
+    client = excluded
+    campaign = _campaign("acl", GAME["name"], settings=client.settings, acl=(1,))
+    client.inventory = [campaign]
+    client.gql_request = AsyncMock(return_value=LIVE)
+    candidate, = await client.manual_channels.lookup(1)
+    assert candidate.id == 1 and candidate.online
+    assert not next(iter(campaign.allowed_channels)).online
+    client.get_live_streams.assert_not_awaited()
+    assert not client.channels
+    client._channel_service.filter_banned_channels.return_value = []
+    client._channel_service.filter_banned_channels.side_effect = None
+    assert await client.manual_channels.lookup(1, 1) is None
+
+
+@pytest.mark.parametrize("policy", ["strict", "listed", "ignored", "not_linked", "upcoming", "ended"])
+def test_preview_only_lists_currently_eligible_exclusions(excluded, policy):
+    client = excluded
+    if policy == "strict":
+        client.settings.priority_list_only = True
+    elif policy == "listed":
+        client.settings.games_to_watch = [GAME["name"].lower()]
+    elif policy == "ignored":
+        client.settings.drop_name_blacklist = ["reward"]
+    elif policy == "not_linked":
+        client.inventory = [_campaign("locked", GAME["name"], settings=client.settings, linked=False)]
+    elif policy == "upcoming":
+        client.inventory[0].starts_at = datetime.now(UTC) + timedelta(minutes=5)
+    elif policy == "ended":
+        client.inventory[0].ends_at = datetime.now(UTC) - timedelta(seconds=1)
+    client.manual_channels.refresh()
+    assert not client.manual_channels.games
+    assert client.get_manual_mode_info() == {"active": False}
+
+
+@pytest.mark.asyncio
+async def test_same_game_hand_pick_survives_exclusion(excluded):
+    client = excluded
+    channel = client.get_live_streams.return_value[0]
+    client._state = State.GAMES_UPDATE
+    client.wanted_games = [Game(GAME)]
+    client.watching_channel.set(channel)
+    client.gql_request = AsyncMock(return_value=LIVE)
+    client._channel_service.record_watch(channel, picked=True)
+    await asyncio.wait_for(client._run(), 2)
+    assert client.is_manual_mode() and client.can_watch(channel)
+    client.exit_manual_mode()
+    assert not client.can_watch(channel) and client.wanted_games == []
+
+
+@pytest.mark.asyncio
+async def test_exclusion_does_not_promote_an_automatic_watch(excluded):
+    client = excluded
+    channel = client.get_live_streams.return_value[0]
+    client._state = State.GAMES_UPDATE
+    client.wanted_games = [Game(GAME)]
+    client.watching_channel.set(channel)
+    client.gui.channels.clear_watching.side_effect = lambda: asyncio.get_running_loop().call_soon(client.close)
+    await asyncio.wait_for(client._run(), 2)
+    assert not client.watching_channel.has_value()
+    assert not client.is_manual_mode() and not client.can_watch(channel)
+    client.get_live_streams.assert_not_awaited()
+
+
+def test_cache_reset_clears_picker_on_connected_dashboards(excluded):
+    excluded.gui.broadcast_manual_mode_change.reset_mock()
+    excluded._inventory_service.clear_cached_state()
+    excluded.gui.broadcast_manual_mode_change.assert_called_once_with({"active": False})
+
+
+@pytest.mark.asyncio
+async def test_manual_special_event_still_requires_allowlisted_channel(excluded):
+    client = excluded
+    game_id = 509663
+    campaign = _campaign("event", "Special Events", game_id=game_id, settings=client.settings, acl=(1,))
+    client.settings.excluded_games = ["Special Events"]
+    client.inventory = [campaign]
+    client.manual_channels.refresh()
+    client.gql_request = AsyncMock(return_value=LIVE)
+    chosen, = await client.manual_channels.lookup(game_id, 1)
+    assert chosen.game != campaign.game
+    assert client.can_keep_watching(chosen)
+    assert not client.can_keep_watching(_channel(client, GAME, channel_id=2))
+    assert client.get_manual_mode_info()["game_name"] == "Special Events"
+
+
+@pytest.mark.asyncio
+async def test_one_explicit_pick_obeys_tracking_cap_and_does_not_reprioritize_preview(excluded, monkeypatch):
+    client = excluded
+    monkeypatch.setattr("src.core.client.MAX_CHANNELS", 2)
+    existing = [_channel(client, channel_id=i) for i in (5, 6)]
+    client.channels.update({channel.id: channel for channel in existing})
+    chosen, = await client.manual_channels.lookup(1)
+    assert list(client.channels.values()) == existing
+    await client.manual_channels.lookup(1, chosen.id)
+    kept = client._limit_tracked_channels([*existing, chosen], set(existing), None)
+    assert len(kept) == 2 and chosen in kept
+    client.websocket.remove_topics.assert_called_once()

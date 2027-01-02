@@ -171,6 +171,15 @@
                 <!-- Channels List -->
                 <section class="panel channels-panel">
                     <h2 id="channels-header">Channels</h2>
+                    <div id="manual-picker" hidden>
+                        <label id="manual-label" for="manual-game">Watch an excluded game once</label>
+                        <select id="manual-game"></select>
+                        <div id="manual-choice" hidden>
+                            <select id="manual-channel" aria-label="Channel"></select>
+                            <button id="manual-watch" type="button" class="secondary-btn">Watch</button>
+                        </div>
+                        <div id="manual-result" role="status"></div>
+                    </div>
                     <div id="channels-list" class="channels-list"></div>
                 </section>
 

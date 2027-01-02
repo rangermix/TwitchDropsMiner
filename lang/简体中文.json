@@ -130,6 +130,9 @@
             "manual_mode_info": "手动模式：正在挖掘"
         },
         "channels": {
+            "manual_excluded": "临时观看已排除的游戏",
+            "manual_watch": "观看",
+            "manual_unavailable": "频道暂不可用。请检查挖取时段和暂停状态后重试。",
             "name": "活动频道",
             "online": "ONLINE  ✔",
             "pending": "OFFLINE ⏳",

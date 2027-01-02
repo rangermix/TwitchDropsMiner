@@ -130,6 +130,9 @@
             "manual_mode_info": "Modo manual: Minando"
         },
         "channels": {
+            "manual_excluded": "Ver un juego excluido una vez",
+            "manual_watch": "Ver",
+            "manual_unavailable": "Canal no disponible. Comprueba el horario de minería y el estado de la pausa e inténtalo de nuevo.",
             "name": "Canales",
             "online": "ONLINE  ✔",
             "pending": "OFFLINE ⏳",

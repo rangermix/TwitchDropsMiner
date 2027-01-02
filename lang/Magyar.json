@@ -130,6 +130,9 @@
             "manual_mode_info": "Kézi mód: Bányászás"
         },
         "channels": {
+            "manual_excluded": "Kizárt játék megtekintése egyszer",
+            "manual_watch": "Megtekintés",
+            "manual_unavailable": "A csatorna nem érhető el. Ellenőrizd a bányászati időszakot és a szüneteltetést, majd próbáld újra.",
             "name": "Csatornák",
             "online": "ONLINE  ✔",
             "pending": "OFFLINE ⏳",

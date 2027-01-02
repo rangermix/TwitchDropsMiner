@@ -130,6 +130,9 @@
             "manual_mode_info": "手動モード: マイニング中"
         },
         "channels": {
+            "manual_excluded": "除外したゲームを今回だけ視聴",
+            "manual_watch": "視聴",
+            "manual_unavailable": "チャンネルを利用できません。稼働時間と一時停止の設定を確認して、もう一度お試しください。",
             "name": "チャンネル",
             "online": "オンライン ✔",
             "pending": "オフライン中 ⏳",
