@@ -17,10 +17,55 @@ simultaneous viewing can disrupt progress.
 | Main | Login status, the current campaign and drop, wanted rewards, console output, and channels |
 | Inventory | Campaigns and rewards, with status, benefit, and game filters |
 | History | Locally recorded claims, statistics, and CSV export |
-| Settings | Grouped into sub-tabs: **General** (theme, connection, proxy), **Mining** (reward types, mining hours, account-link override, ignored names), **Games** (priorities and reload), **Notifications** (Discord, Telegram), and **Account & Maintenance** (dashboard password, cache, diagnostics, Twitch logout) |
+| Settings | Grouped into sub-tabs: **General** (theme, connection, proxy), **Mining** (reward types, mining hours, auto-claim, account-link override, ignored names), **Games** (priorities and reload), **Notifications** (Discord, Telegram), and **Account & Maintenance** (dashboard password, cache, diagnostics, Twitch logout) |
 | Help | A quick explanation of mining and Telegram setup |
 
 Use Left/Right arrows, Home or End to switch Settings sub-tabs from the tab bar.
+If your saved language is unavailable after an update, TDM starts in English.
+
+## Show mining progress on another dashboard
+
+`GET /api/status` returns the miner's status as JSON for dashboard widgets and scripts.
+Images built from the latest source include `current_drop` for the watched channel.
+This field is `null` when mining is paused, outside mining hours, or when the channel
+cannot earn the displayed drop. After a channel switch, claim, stream restart or
+inventory refresh, it can stay `null` until the next progress update, usually about
+a minute. A response during mining includes the following data.
+
+```json
+{
+  "current_drop": {
+    "drop_id": "…", "drop_name": "Drop 1",
+    "campaign_id": "…", "campaign_name": "Winter Drops",
+    "game_name": "Example Game", "channel": "ExampleStreamer",
+    "current_minutes": 120, "required_minutes": 240,
+    "progress": 0.5, "remaining_seconds": 7200
+  }
+}
+```
+
+`progress` runs from 0 to 1. The minutes are the ones TDM displays, which can include
+estimated minutes that Twitch has not confirmed yet. `remaining_seconds` is the value of the
+last progress update, not a running countdown. Reading the status does not need the
+`X-TDM-Request` header. With [password protection](dashboard-access.md) it needs a
+dashboard session, and the address the widget uses must be an
+[allowed host name](dashboard-access.md#allowed-host-names).
+
+## Connection and refresh settings
+
+In **Settings → General**, **Connection Quality** accepts whole numbers from 1 to 6
+and **Minimum Refresh Interval** accepts 1 to 1440 minutes. The dashboard adjusts
+numeric entries to whole numbers within those limits before saving. The API rejects
+invalid values. On startup, TDM clamps out-of-range integers in `settings.json` and
+uses the defaults of 1 and 30 minutes for values of the wrong type.
+
+The new refresh interval applies when the next inventory refresh starts its timer.
+Use **Reload Campaigns** to start a new refresh cycle.
+
+Between inventory reads, TDM recalculates the game list when a known campaign or
+drop enters the one-hour lookahead, starts, or ends. This can trigger channel
+searches and normal auto-claim checks without resetting the refresh timer.
+New campaigns missing from the last inventory still need a refresh.
 
 ## Choose games and priorities
 
@@ -29,9 +74,12 @@ reorder it, or enter a whole-number priority. **1** is highest. Numbers beyond t
 list's bounds move the game to the nearest end; blank or fractional values leave its
 position unchanged.
 
-Search for a game and press **Enter** or select **Add Game**. An exact name or unique
-partial match selects an available game. If several names match, use a more specific
-search. You can also confirm adding a manually entered name. Select **Reload Campaigns**
+Search for a game and press **Enter** or select **Add Game**. An exact name or a
+unique fragment selects the matching game. If the only match extends your title
+after a space, colon or dash, choose the typed name or the longer one. For example,
+you can add **Path of Exile** even if only **Path of Exile 2** is available.
+If several names match, use a more specific search. You can also confirm adding
+a manually entered name. Select **Reload Campaigns**
 beside **Add Game** after adding games to refresh the miner's selection.
 
 **Select All** keeps your existing priority order and manual entries, then adds missing
@@ -57,6 +105,15 @@ Fallback games with campaigns ending soonest are preferred. Account linking, rew
 types, ignored names, mining hours and other eligibility rules still apply. Manual
 channel selection retains its existing behavior.
 
+To mine everything except a few games, turn **Priority list only** off and enter those
+games under **Settings → Games → Excluded games**, one full name per line. Matching
+ignores case, and the list is empty by default. Changes save when you leave the box.
+If saving fails, TDM restores the last saved list unless you have started another edit.
+
+Games in your Mining list still take priority, even if you also exclude them. For
+other excluded games, TDM skips automatic channel discovery and ends Manual Mode
+if you exclude the game you are watching.
+
 ## Reward types
 
 **Settings → Mining → Reward types** lists the four reward types. Untick a type to stop mining
@@ -64,9 +121,11 @@ it. These mining choices are separate from the Inventory tab's display filters.
 
 Ordering is optional and disabled by default. Enable **Prefer reward types in this
 order**, then drag the rows or enter a position number, as in the Mining list. Changes
-save immediately. Higher rows come first among currently earnable rewards; a reward
-locked behind prerequisites does not yet receive its preferred type rank. Within the
-same type, earlier reward deadlines come first, followed by the existing game order.
+save immediately. Higher rows come first among currently earnable rewards. Within
+the same type, earlier reward deadlines come first, followed by the existing game order.
+When only an automatic claim stands between you and the next reward, TDM uses that
+reward's type and deadline to rank the campaign. The individual reward in the queue
+receives its type rank once the prerequisites are complete.
 Selected games always take precedence over additional fallback games. The queue uses
 the same order while keeping upcoming and sequential rewards visible. This does not
 reorder your saved game list.
@@ -86,6 +145,10 @@ simultaneously; this setting selects the preferred channel and campaign.
 TDM chooses among live channels that can earn your selected rewards. Game priorities,
 campaign participation, and channel eligibility all affect the choice.
 
+In source builds, select the channel name in **Now Watching** to open Twitch in a
+new tab. Watching with the same account while TDM runs can disrupt drop progress.
+**Show thumbnail** remains off until you turn it on.
+
 You can select an eligible channel from the Main tab. Switching to a different game
 while already watching enters **Manual Mode**, which keeps that game as the target.
 If the channel becomes unavailable, TDM tries another eligible channel for that game.
@@ -103,6 +166,17 @@ allowlist priority, and currently eligible drops. Your Mining list, temporary
 queue order and reward settings still take precedence. A manually chosen channel
 is protected from the follow tie-break while it stays selected. TDM checks up to
 100 live followed channels each time it reloads channels.
+
+### Prefer small streamers
+
+**Settings → Mining → Prefer small streamers** is available from v2.9.0 and is off
+by default. Normally TDM watches the live channel with the most viewers among
+channels of equal priority. When on, it picks the one with the fewest viewers among
+the channels it found (up to 20 per Twitch directory lookup, plus campaign
+allowlists) instead. Priorities, campaign allowlists, followed channels and a manually
+chosen channel still take precedence; offline channels are never preferred. The
+setting applies when TDM next ranks tracked channels for an automatic pick.
+Viewer counts alone do not interrupt the current stream.
 
 ### Special Events and IRL campaigns
 
@@ -129,11 +203,26 @@ actions beside the dates; open campaigns stay open while progress updates arrive
 column stacks its own cards, so opening a card only moves the cards below it. On
 phone-width screens game and campaign names can use two lines.
 
+In source builds, select **Group by game** beside the layout buttons to combine a
+game's matching campaigns into one card. This setting is off by default. Inventory
+remembers your choice. Games stay in the order of their first matching campaign.
+A single matching campaign keeps its usual card.
+
+The group shows campaign counts by status and the earliest end time for an active
+campaign. **Not Linked (2/5)** means two of the five campaigns with known link
+status still need an account link. Open rewards without link information count
+toward the group total only. **Link account** opens the first available link for
+an unlinked campaign.
+Expand the group to see each campaign's rewards and actions. Use **Active** and
+**Not Linked** together to find running campaigns that need an account link.
+
 For linked games not already selected, **Add to mining list** appends the game at
-the end of your saved priority list. Existing priorities and manual entries keep their
-order. The button disappears after the settings save succeeds; a failed save shows an
-error and leaves the list unchanged. Linking and adding a game do not bypass reward
-eligibility or guarantee progress. Use **Settings → Games** to reorder or remove selected games.
+the end of your saved priority list. With **Allow mining campaigns reported as Not
+Linked** enabled, unlinked cards offer the same action while keeping their **Not Linked**
+badge, filter status, and **Link account** shortcut. Existing priorities and manual entries
+keep their order. The button disappears after the settings save succeeds; a failed save
+shows an error and leaves the list unchanged. Adding a game does not change its reported
+link status or guarantee progress. Use **Settings → Games** to reorder or remove selected games.
 
 Inventory's **Active**, **Upcoming**, and **Expired** filters include campaigns with
 any selected status. **Account link → All / Linked / Not Linked** narrows those
@@ -187,6 +276,43 @@ claim them after an inventory refresh reports the link, up to 24 hours after the
 campaign ends. Drops containing only Twitch badges or emotes can be claimed without
 linking.
 
+## Choose when to claim drops
+
+If Twitch reports full watch time but the ready-to-claim event is missing,
+TDM checks inventory again after one minute. If an automatic claim would unlock the
+next drop, TDM keeps the campaign eligible while waiting for the event and while
+Twitch processes the claim. If [reward ordering](#reward-types) is enabled, TDM uses
+the next drop's type and deadline to rank the campaign. A time estimate does not
+trigger a claim. The reward still needs a claim ID from Twitch and any required account
+link. A stale inventory refresh does not repeat a confirmed regular claim during
+the same session.
+
+If a claim fails after a ready-to-claim event, TDM reloads inventory and tries again.
+If Twitch refuses the claim after that refresh, TDM stops watching for that drop and
+any rewards that depend on it. Manual Mode can end if the game has no other eligible
+rewards. TDM can retry after a later inventory refresh or a change to mining settings
+if the drop is still eligible. If Twitch sends no usable claim result, TDM checks
+inventory before trying again.
+
+TDM claims eligible drops automatically by default. Since v2.8.0, you can change this:
+
+- **Settings → Mining → Automatically claim rewards** sets the global default.
+- Expand a campaign in **Inventory** and set **Game claim mode** for all of its
+  game's campaigns or **Campaign claim mode** for just that campaign.
+
+A campaign override takes precedence over its game's setting. A game override
+takes precedence over the global setting. Select **Inherit** to clear an override.
+
+With **Claim manually**, TDM can still earn watch progress. Use **Ready to claim on
+Twitch** or open the [Twitch Drops Inventory](https://www.twitch.tv/drops/inventory)
+and claim the drop while Twitch still offers it. Manual mode leaves the claim to you,
+including near expiry. A later drop that requires this reward can progress after
+Twitch reports the claim. Other eligible drops can continue. Re-enabling auto-claim
+lets TDM claim still-eligible drops when it checks inventory again.
+
+Twitch can grant some rewards directly when you reach the watch goal. The auto-claim
+setting controls claim requests sent by TDM.
+
 ## Ignore unwanted reward names
 
 In **Settings → Mining → Ignored Drop Keywords**, enter one literal part of a drop name per
@@ -216,6 +342,9 @@ outside mining hours, the drops' ignored status updates when mining resumes.
 
 The **History** tab records successful claims made by the miner in
 `data/drop_history.json`. Claims that were already completed on Twitch are not backfilled.
+If Twitch omits a drop title or a reward name, History keeps the claim and any
+available names. TDM also reads older histories with these missing names and saves
+the correction with the next new claim.
 
 Filter by game name or a **claimed on or after** date, browse the pages, and view
 per-game and per-month statistics. The date filter begins at midnight UTC on the
@@ -223,8 +352,15 @@ selected day; displayed claim times use your browser's local timezone.
 
 **Export CSV** downloads the current filtered view. The file supports Unicode game
 names and includes a UTF-8 byte-order mark for spreadsheet compatibility.
-**Clear** deletes all local history, including records hidden by a filter. It does
-not change your Twitch account or take away rewards.
+**Clear** deletes all entries in the current history, including records hidden by a
+filter. Twitch rewards and local recovery backups remain available.
+
+On startup, TDM moves an invalid or unsupported history file to
+`data/drop_history.json.bad` or the next numbered backup and starts an empty history.
+Keep the backup for recovery. If TDM cannot read or move the file, it leaves the
+original in place and disables history writes until restart. Alerts for Open
+Reward Campaign rewards earned during that period can be skipped. A failed **Clear** keeps the
+current history available.
 
 ## Refreshing and clearing cache
 
@@ -239,7 +375,7 @@ Clearing cache is useful for recovery; it cannot correct inaccurate campaign det
 returned by Twitch. If progress or eligibility still looks wrong, follow
 [Troubleshooting](troubleshooting.md).
 
-[All guides](README.md) · [Telegram notifications](notifications.md)
+[All guides](README.md) · [Telegram and Discord notifications](notifications.md)
 
 ## Mining hours
 

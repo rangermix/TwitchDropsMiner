@@ -4,13 +4,18 @@ import importlib
 import json
 import tempfile
 import unittest
+from collections import deque
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
 from src.config.settings import Settings, default_settings
+from src.services.maintenance import MaintenanceService
 from src.web.app import SettingsUpdate
 from src.web.managers.settings import SettingsManager
 
@@ -202,6 +207,41 @@ class TestSettingsAPI(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(0)
         callback.assert_not_called()
 
+    async def test_excluded_games_are_normalized_saved_and_refresh_the_queue_once(self):
+        self.assertEqual(default_settings["excluded_games"], [])
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("src.config.settings.SETTINGS_PATH", Path(directory) / "settings.json"),
+        ):
+            # a file from before this setting existed
+            (Path(directory) / "settings.json").write_text('{"priority_list_only": false}', encoding="utf-8")
+            settings = Settings()
+            self.assertEqual(settings.excluded_games, [])
+            self.assertEqual(settings.excluded_games_revision, 0)
+            callback = MagicMock()
+            manager = SettingsManager(AsyncMock(), settings, MagicMock(), on_change=callback)
+            with patch.object(web_app, "gui_manager", SimpleNamespace(settings=manager)):
+                response = await web_app.update_settings(
+                    SettingsUpdate(excluded_games=[" Alpha ", "ALPHA", "", "Beta"])
+                )
+            self.assertEqual(response["settings"]["excluded_games"], ["Alpha", "Beta"])
+            self.assertEqual(response["settings"]["excluded_games_revision"], 1)
+            self.assertEqual(Settings().excluded_games, ["Alpha", "Beta"])
+            callback.assert_called_once_with()
+
+            manager.update_settings({"excluded_games": ["Alpha", "Beta", "beta"]})
+            callback.assert_called_once_with()
+            self.assertEqual(Settings().excluded_games_revision, 1)
+            with patch.object(settings, "save", side_effect=OSError), self.assertRaises(OSError):
+                manager.update_settings({"excluded_games": ["Rejected"]})
+            self.assertEqual(settings.excluded_games, ["Alpha", "Beta"])
+            self.assertEqual(settings.excluded_games_revision, 1)
+            callback.assert_called_once_with()
+            manager.update_settings({"excluded_games": []})
+            self.assertEqual(Settings().excluded_games, [])
+            self.assertEqual(Settings().excluded_games_revision, 2)
+            self.assertEqual(callback.call_count, 2)
+
     async def test_legacy_filter_request_is_echoed_without_changing_current_semantics(self):
         mock_broadcaster = AsyncMock()
         mock_settings = MagicMock(spec=Settings)
@@ -256,6 +296,39 @@ class TestSettingsAPI(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("show_not_linked", filters)
         self.assertNotIn("show_not_linked", response_settings["inventory_filters"])
 
+    async def test_inventory_group_by_game_defaults_off_and_round_trips(self):
+        self.assertIs(default_settings["inventory_group_by_game"], False)
+        self.assertIs(SettingsUpdate(inventory_group_by_game=True).inventory_group_by_game, True)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings_path = Path(temp_dir) / "settings.json"
+            with patch("src.config.settings.SETTINGS_PATH", settings_path):
+                # Settings files written before this option load with grouping off.
+                settings_path.write_text(json.dumps({"inventory_list_view": True}), encoding="utf-8")
+                settings = Settings()
+                self.assertIs(settings.inventory_group_by_game, False)
+                self.assertEqual(settings.inventory_group_by_game_revision, 0)
+                callback = MagicMock()
+                manager = SettingsManager(AsyncMock(), settings, MagicMock(), on_change=callback)
+                manager.update_settings({"games_to_watch": ["Selected", "Added elsewhere"]})
+                callback.reset_mock()
+                with patch.object(web_app, "gui_manager", SimpleNamespace(settings=manager)):
+                    response = await web_app.update_settings(SettingsUpdate(inventory_group_by_game=True))
+                await asyncio.sleep(0)
+                self.assertIs(response["settings"]["inventory_group_by_game"], True)
+                self.assertEqual(response["settings"]["inventory_group_by_game_revision"], 1)
+                self.assertEqual(Settings().games_to_watch, ["Selected", "Added elsewhere"])
+                self.assertIs(Settings().inventory_list_view, True)
+                manager.update_settings({"inventory_group_by_game": True})
+                self.assertEqual(Settings().inventory_group_by_game_revision, 1)
+                with patch.object(settings, "save", side_effect=OSError), self.assertRaises(OSError):
+                    manager.update_settings({"inventory_group_by_game": False})
+                self.assertIs(settings.inventory_group_by_game, True)
+                self.assertEqual(settings.inventory_group_by_game_revision, 1)
+                self.assertIs(Settings().inventory_group_by_game, True)
+                manager.update_settings({"inventory_group_by_game": False})
+                self.assertEqual(Settings().inventory_group_by_game_revision, 2)
+                callback.assert_not_called()
+
     async def test_settings_manager_networking(self):
         # Mock dependencies
         mock_broadcaster = AsyncMock()
@@ -309,6 +382,7 @@ class TestSettingsAPI(unittest.IsolatedAsyncioTestCase):
             "telegram_bot_token": "changed-token",
             "telegram_chat_id": "42",
             "inventory_list_view": True,
+            "inventory_group_by_game": True,
             "mining_benefits": {"BADGE": False},
             "allow_unlinked_campaigns": True,
             "priority_list_only": False,
@@ -374,6 +448,7 @@ class TestSettingsAPI(unittest.IsolatedAsyncioTestCase):
                 "telegram_chat_id": "42",
                 "inventory_filters": {"link_status": "linked"},
                 "inventory_list_view": True,
+                "inventory_group_by_game": True,
                 "mining_benefits": {"BADGE": False},
                 "mining_hours": {"mode": "range", "start": "08:00", "end": "17:00"},
                 "discord_webhook_url": "https://discord.com/api/webhooks/1/token",
@@ -404,6 +479,103 @@ class TestSettingsAPI(unittest.IsolatedAsyncioTestCase):
         set_language.assert_called_once_with(other_language)
         broadcaster.emit.assert_any_call("language_changed", {"language": other_language})
         console.print.assert_called_once_with(f"Setting changed: language = {other_language}")
+
+
+@pytest.mark.parametrize(("key", "invalid"), [
+    ("connection_quality", (0, 7, True, "3", 2.0)),
+    ("minimum_refresh_interval_minutes", (0, -5, 1441, False, "30", 30.5)),
+])
+def test_bounded_settings_reject_invalid_requests_without_saving(key, invalid, monkeypatch):
+    manager = MagicMock(spec=SettingsManager)
+    manager.update_settings.return_value = {}
+    monkeypatch.setattr(web_app, "gui_manager", SimpleNamespace(settings=manager))
+    with TestClient(web_app.app, headers={"X-TDM-Request": "1"}) as client:
+        for value in invalid:
+            response = client.post("/api/settings", json={key: value, "dark_mode": True})
+            assert response.status_code == 422, value
+            assert response.json() == {"detail": "invalid_request"}
+
+    manager.update_settings.assert_not_called()
+
+
+def test_bounded_settings_api_accepts_limits_and_ignores_null(tmp_path, monkeypatch):
+    path = tmp_path / "settings.json"
+    monkeypatch.setattr("src.config.settings.SETTINGS_PATH", path)
+    manager = SettingsManager(AsyncMock(), Settings(), MagicMock())
+    monkeypatch.setattr(web_app, "gui_manager", SimpleNamespace(settings=manager))
+    with TestClient(web_app.app, headers={"X-TDM-Request": "1"}) as client:
+        for quality, refresh in ((1, 1440), (6, 1)):
+            response = client.post("/api/settings", json={
+                "connection_quality": quality, "minimum_refresh_interval_minutes": refresh,
+            })
+            assert response.status_code == 200
+            assert response.json()["settings"]["connection_quality"] == quality
+            assert response.json()["settings"]["minimum_refresh_interval_minutes"] == refresh
+            saved = Settings()
+            assert saved.connection_quality == quality
+            assert saved.minimum_refresh_interval_minutes == refresh
+
+        response = client.post("/api/settings", json={"connection_quality": None, "dark_mode": True})
+        assert response.status_code == 200
+        saved = Settings()
+        assert (saved.connection_quality, saved.minimum_refresh_interval_minutes) == (6, 1)
+        assert saved.dark_mode is True
+
+
+@pytest.mark.parametrize(("quality", "refresh", "expected"), [
+    (0, -5, (1, 1)),
+    (7, 1441, (6, 1440)),
+    (True, {"accidental_value": "private-settings-canary"}, (1, 30)),
+    (2.0, "40", (1, 30)),
+    (None, None, (1, 30)),
+])
+def test_bounded_settings_repair_stored_values(quality, refresh, expected, tmp_path, monkeypatch, caplog):
+    path = tmp_path / "settings.json"
+    monkeypatch.setattr("src.config.settings.SETTINGS_PATH", path)
+    data = {
+        "connection_quality": quality,
+        "minimum_refresh_interval_minutes": refresh,
+        "games_to_watch": ["Keep selected game"],
+    }
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    settings = Settings()
+    assert (settings.connection_quality, settings.minimum_refresh_interval_minutes) == expected
+    assert settings.games_to_watch == ["Keep selected game"]
+    assert "connection_quality" in caplog.text and "minimum_refresh_interval_minutes" in caplog.text
+    assert "private-settings-canary" not in caplog.text
+    assert json.loads(path.read_text(encoding="utf-8")) == data
+
+    caplog.clear()
+    settings.save()
+    saved = Settings()
+    assert (saved.connection_quality, saved.minimum_refresh_interval_minutes) == expected
+    assert not caplog.records
+
+
+@pytest.mark.asyncio
+async def test_maintenance_waits_after_loading_zero_refresh_interval(tmp_path, monkeypatch):
+    path = tmp_path / "settings.json"
+    path.write_text('{"minimum_refresh_interval_minutes": 0}', encoding="utf-8")
+    monkeypatch.setattr("src.config.settings.SETTINGS_PATH", path)
+    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    twitch = SimpleNamespace(
+        settings=Settings(), _mnt_triggers=deque(), request_inventory_refresh=MagicMock(),
+    )
+
+    async def advance_clock(seconds):
+        nonlocal now
+        twitch.request_inventory_refresh.assert_not_called()
+        now += timedelta(seconds=seconds)
+
+    sleep = AsyncMock(side_effect=advance_clock)
+    monkeypatch.setattr("src.services.maintenance.datetime", SimpleNamespace(now=lambda tz: now))
+    monkeypatch.setattr("src.services.maintenance.asyncio", SimpleNamespace(sleep=sleep))
+
+    await MaintenanceService(twitch).run_maintenance_task()
+
+    sleep.assert_awaited_once_with(60)
+    twitch.request_inventory_refresh.assert_called_once_with()
 
 
 if __name__ == "__main__":

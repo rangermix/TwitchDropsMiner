@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import asyncio
 import html
 import logging
+from datetime import UTC
 from typing import TYPE_CHECKING
 
 import aiohttp
@@ -14,6 +14,7 @@ from src.version import __version__
 
 if TYPE_CHECKING:
     from src.diagnostics import Diagnostics
+    from src.models.campaign import DropsCampaign
     from src.models.drop import BaseDrop, TimedDrop
 
 
@@ -55,13 +56,13 @@ class TelegramNotifier:
 
         try:
             campaign = drop.campaign
-            benefits_text = ", ".join(html.escape(b.name) for b in drop.benefits) or "Unknown"
+            benefits_text = ", ".join(html.escape(b.name) for b in drop.benefits if b.name) or "Unknown"
 
             message = (
                 f"🎮 <b>Drop Claimed!</b>\n"
                 f"<b>Campaign:</b> {html.escape(campaign.name)}\n"
                 f"<b>Game:</b> {html.escape(campaign.game.name)}\n"
-                f"<b>Drop:</b> {html.escape(drop.name)}\n"
+                f"<b>Drop:</b> {html.escape(drop.name or 'Unknown')}\n"
                 f"<b>Reward:</b> {benefits_text}"
             )
 
@@ -85,13 +86,13 @@ class TelegramNotifier:
 
         try:
             campaign = drop.campaign
-            benefits_text = ", ".join(html.escape(b.name) for b in drop.benefits) or "Unknown"
+            benefits_text = ", ".join(html.escape(b.name) for b in drop.benefits if b.name) or "Unknown"
 
             message = (
                 f"⏱️ <b>Drop Ready to Claim!</b>\n"
                 f"<b>Campaign:</b> {html.escape(campaign.name)}\n"
                 f"<b>Game:</b> {html.escape(campaign.game.name)}\n"
-                f"<b>Drop:</b> {html.escape(drop.name)}\n"
+                f"<b>Drop:</b> {html.escape(drop.name or 'Unknown')}\n"
                 f"<b>Reward:</b> {benefits_text}\n"
                 f"✅ <i>All required time reached - ready to claim!</i>"
             )
@@ -100,6 +101,26 @@ class TelegramNotifier:
         except Exception as e:
             logger.warning(f"Failed to send Telegram progress notification: {type(e).__name__}")
             return False
+
+    async def notify_campaign_ending(self, campaign: DropsCampaign, *, drops_left: int) -> bool:
+        """Send a notification that a wanted campaign with unclaimed drops ends soon."""
+        if not self.enabled:
+            return False
+        message = (
+            f"⏰ <b>Campaign ending soon!</b>\n"
+            f"<b>Campaign:</b> {html.escape(campaign.name)}\n"
+            f"<b>Game:</b> {html.escape(campaign.game.name)}\n"
+            f"<b>Ends:</b> {campaign.ends_at.astimezone(UTC):%Y-%m-%d %H:%M} UTC\n"
+            f"<b>Drops left:</b> {drops_left}"
+        )
+        return await self._send_message(message)
+
+    async def notify_health(self, message: str, *, resolved: bool) -> bool:
+        """Send a fixed miner health message (a problem, or its recovery)."""
+        if not self.enabled:
+            return False
+        icon = "✅" if resolved else "⚠️"
+        return await self._send_message(f"{icon} {html.escape(message)}")
 
     async def notify_new_release(self, version: str, url: str) -> bool:
         """Send notification when a newer application version is published."""
@@ -157,14 +178,11 @@ class TelegramNotifier:
                             self.diagnostics.record_http("POST", url, response.status)
                     logger.debug("Telegram notification sent successfully")
                     return True
-                else:
-                    error_text = await response.text()
-                    if self.diagnostics is not None:
-                        self.diagnostics.record_http("POST", url, response.status,
-                                                     body=error_text[:self.diagnostics.MAX_BODY_BYTES + 1].encode("utf-8"))
-                    logger.warning(f"Telegram API error {response.status}: {error_text}")
-                    return False
-        except asyncio.TimeoutError:
+                if self.diagnostics is not None:
+                    self.diagnostics.record_http("POST", url, response.status)
+                logger.warning("Telegram API error %d", response.status)
+                return False
+        except TimeoutError:
             if self.diagnostics is not None:
                 self.diagnostics.record("telegram", outcome="timeout")
             logger.warning("Telegram notification timeout")

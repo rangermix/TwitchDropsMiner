@@ -24,16 +24,36 @@ query FollowedLiveChannels {
 }
 """
 
-# Open Reward Campaigns have no persisted hashes; the four queries below are plain inline queries.
+# Open Reward Campaigns have no persisted hashes; the queries below are plain inline queries.
 REWARD_CAMPAIGNS_QUERY = """
 query RewardCampaigns {
     rewardCampaignsAvailableToUser {
-        id name status startsAt endsAt isSitewide
+        id name summary status startsAt endsAt isSitewide
         rewardGroups {
             id
             unlockRequirements { minuteWatchedGoal subsGoal }
             categories { id displayName slug boxArtURL }
             rewards { id name thumbnailImage { image1xURL } }
+        }
+    }
+}
+"""
+
+# Twitch names the channel of a one-streamer campaign only as /login in the summary.
+REWARD_CHANNELS_QUERY = """
+query RewardChannels($logins: [String!]!) {
+    users(logins: $logins) { id login displayName }
+}
+"""
+
+# Keep optional artwork out of the catalog: an unsupported field must not hide rewards.
+REWARD_ARTWORK_QUERY = """
+query RewardCampaignArtwork {
+    rewardCampaignsAvailableToUser {
+        id image { image1xURL }
+        rewardGroups {
+            id
+            rewards { id bannerImage { image1xURL } }
         }
     }
 }

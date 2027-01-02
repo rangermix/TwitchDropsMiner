@@ -88,6 +88,7 @@ async def test_cancelled_fanout_drains_children_and_releases_provider_lock(tmp_p
                 drops=[], can_earn_within=lambda *_: False,
             ))
             client.gui.inv.add_campaign = blocked
+            client.gui.inv.finalize_batch = AsyncMock()
         operation = service.fetch_inventory()
     parent = asyncio.create_task(operation)
     await asyncio.wait_for(entered.wait(), 1)

@@ -34,6 +34,18 @@
         "no_connection": "无法连接到Twitch,{seconds} 秒后重试,请确保已经开启VPN添加了代理并查阅教程..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "自动领取奖励",
+            "global_help": "关闭后，可在 Twitch 手动领取已获得的奖励。游戏和活动的单独设置仍然优先。",
+            "game": "游戏的领取方式",
+            "campaign": "活动的领取方式",
+            "inherit": "继承上级设置（{mode}）",
+            "automatic": "自动领取",
+            "manual": "手动领取",
+            "held": "可在 Twitch 领取",
+            "waiting": "等待领取前置奖励",
+            "save_error": "无法保存领取设置，请重试。"
+        },
         "auth": {
             "title": "控制面板密码",
             "help": "使用一个密码保护控制面板。修改密码会使其他会话退出登录。关闭保护会清除密码。",
@@ -145,6 +157,7 @@
             "starts": "开始时间: {time}",
             "ends": "结束时间: {time}",
             "no_campaigns": "尚未加载任何活动...",
+            "no_matching_campaigns": "没有符合当前筛选条件的活动。",
             "claimed_drops": "已领取",
             "ignored_drops": "已忽略 {count} 个",
             "skipped_drops": "已跳过 {count} 个",
@@ -179,7 +192,9 @@
             "add_game_error": "无法保存挖掘列表，请重试。",
             "link_account": "关联账号",
             "card_view": "卡片视图",
-            "list_view": "列表视图"
+            "list_view": "列表视图",
+            "group_by_game": "按游戏分组",
+            "group_campaigns": "{count} 个活动"
         },
         "settings": {
             "general": {
@@ -194,6 +209,8 @@
             "games_to_watch": "挖掘列表",
             "games_help": "选择要观看的游戏。顺序很重要 - 拖动以重新排序优先级（顶部 = 最高优先级）。",
             "priority_list_only": "仅优先列表（仅挖掘所选游戏）",
+            "excluded_games": "排除的游戏",
+            "excluded_games_help": "每行输入一个完整的游戏名称。关闭“仅优先列表”时，不会自动挖掘这些游戏。挖掘列表中的游戏仍会被挖掘。",
             "priority_list_only_save_error": "无法保存游戏优先级选项，请重试。",
             "search_games": "搜索游戏...",
             "select_linked": "选择已关联",
@@ -258,6 +275,9 @@
             "prefer_followed_channels": "优先观看我关注的频道",
             "prefer_followed_channels_help": "当直播频道的优先级相同、可获得的掉宝也相同时，优先观看你在 Twitch 上关注的频道。",
             "prefer_followed_channels_save_error": "无法保存关注频道选项。请重试。",
+            "prefer_small_streamers": "优先观看小主播",
+            "prefer_small_streamers_help": "在优先级相同的直播频道中，观看观众最少而不是最多的频道。",
+            "prefer_small_streamers_save_error": "无法保存小主播选项。请重试。",
             "dump_diagnostics": "导出诊断数据",
             "diagnostics_help": "将去标识化的矿工状态和已清理敏感信息的近期 API 响应保存到挂载数据卷中的 data/diagnostics。",
             "diagnostics_saving": "正在保存诊断数据…",
@@ -277,6 +297,8 @@
                 "help": "在下方设置 Discord 或 Telegram 后生效。",
                 "drop_claimed": "已领取的掉宝",
                 "new_release": "TwitchDropsMiner 新版本(每 6 小时检查一次)",
+                "mining_problems": "问题：需要登录 Twitch 已达 30 分钟，或 15 分钟内没有成功观看（以及问题解决时）",
+                "campaign_ending": "24 小时内结束且仍有未领取掉宝的目标活动",
                 "save_error": "无法保存通知选项,请重试。"
             },
             "discord": {

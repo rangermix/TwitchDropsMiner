@@ -34,6 +34,18 @@
         "no_connection": "Nelze se připojit k službe Twitch, zkuste to znovu za {seconds}..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Vyzvedávat odměny automaticky",
+            "global_help": "Když je tato možnost vypnutá, můžeš získané odměny vyzvednout ručně na Twitchi. Nastavení pro jednotlivé hry a kampaně platí i nadále.",
+            "game": "Způsob vyzvedávání pro hru",
+            "campaign": "Způsob vyzvedávání pro kampaň",
+            "inherit": "Převzít nastavení ({mode})",
+            "automatic": "Vyzvedávat automaticky",
+            "manual": "Vyzvedávat ručně",
+            "held": "K vyzvednutí na Twitchi",
+            "waiting": "Nejdřív je třeba vyzvednout požadovanou odměnu",
+            "save_error": "Nastavení vyzvedávání se nepodařilo uložit. Zkus to znovu."
+        },
         "auth": {
             "title": "Heslo ovládacího panelu",
             "help": "Chraňte panel jedním heslem. Změna odhlásí ostatní relace. Vypnutí ochrany smaže heslo.",
@@ -145,6 +157,7 @@
             "starts": "Začíná: {time}",
             "ends": "Začíná: {time}",
             "no_campaigns": "Zatím nejsou načteny žádné kampaně...",
+            "no_matching_campaigns": "Aktuálním filtrům neodpovídají žádné kampaně.",
             "claimed_drops": "získáno",
             "ignored_drops": "{count} ignorováno",
             "skipped_drops": "{count} přeskočeno",
@@ -179,7 +192,9 @@
             "add_game_error": "Seznam těžby nelze uložit. Zkuste to znovu.",
             "link_account": "Propojit účet",
             "card_view": "Zobrazení karet",
-            "list_view": "Zobrazení seznamu"
+            "list_view": "Zobrazení seznamu",
+            "group_by_game": "Seskupit podle hry",
+            "group_campaigns": "Kampaně: {count}"
         },
         "settings": {
             "general": {
@@ -194,6 +209,8 @@
             "games_to_watch": "Seznam těžby",
             "games_help": "Vyberte hry ke sledování. Záleží na pořadí - přetáhněte pro změnu priority (nahoře = nejvyšší priorita).",
             "priority_list_only": "Pouze seznam priorit (těžit pouze vybrané hry)",
+            "excluded_games": "Vyloučené hry",
+            "excluded_games_help": "Zadejte jeden celý název hry na řádek. Když je volba „Pouze seznam priorit“ vypnutá, tyto hry se netěží automaticky. Hry v seznamu těžby se těží dál.",
             "priority_list_only_save_error": "Nastavení priority her se nepodařilo uložit. Zkuste to znovu.",
             "search_games": "Hledat hry...",
             "select_linked": "Vybrat propojené",
@@ -258,6 +275,9 @@
             "prefer_followed_channels": "Upřednostnit sledované kanály",
             "prefer_followed_channels_help": "Pokud mají živé kanály stejnou prioritu a nabízejí stejné dropy, upřednostní se kanály, které sledujete na Twitchi.",
             "prefer_followed_channels_save_error": "Možnost sledovaných kanálů se nepodařilo uložit. Zkuste to znovu.",
+            "prefer_small_streamers": "Upřednostnit malé streamery",
+            "prefer_small_streamers_help": "Mezi živými kanály se stejnou prioritou sledovat ten s nejmenším, nikoli největším počtem diváků.",
+            "prefer_small_streamers_save_error": "Nastavení malých streamerů se nepodařilo uložit. Zkuste to znovu.",
             "dump_diagnostics": "Uložit diagnostická data",
             "diagnostics_help": "Uloží stav mineru bez identifikačních údajů a poslední očištěné odpovědi API do data/diagnostics na připojeném datovém svazku.",
             "diagnostics_saving": "Ukládání diagnostických dat…",
@@ -277,6 +297,8 @@
                 "help": "Platí pro Discord a Telegram, jakmile je jeden z nich níže nastaven.",
                 "drop_claimed": "Vyzvednuté dropy",
                 "new_release": "Nové verze TwitchDropsMiner (kontrola každých 6 hodin)",
+                "mining_problems": "Problémy: 30 minut je potřeba přihlášení k Twitchi nebo 15 minut žádné úspěšné sledování (a když se vyřeší)",
+                "campaign_ending": "Vybrané kampaně s nevyzvednutými dropy, které končí do 24 hodin",
                 "save_error": "Volby upozornění se nepodařilo uložit. Zkuste to znovu."
             },
             "discord": {

@@ -15,9 +15,10 @@ from time import monotonic
 from typing import TYPE_CHECKING, NoReturn
 
 from src.config import CALL, GQL_OPERATIONS, WATCH_INTERVAL
-from src.exceptions import GQLException
+from src.exceptions import RequestException
 from src.i18n import _
 from src.models import RewardCampaign
+from src.services.drop_stall import DropStall
 from src.utils import task_wrapper
 
 
@@ -51,8 +52,12 @@ class WatchService:
             twitch: The Twitch client instance
         """
         self._twitch = twitch
+        self.stall = DropStall(twitch)
+        self.watch_epoch = 0
+        # Channel, broadcast, and monotonic completion time (read by HealthMonitor).
+        self.last_watch_success: tuple[int, int, float] | None = None
 
-    def can_watch(self, channel: Channel) -> bool:
+    def can_watch(self, channel: Channel, *, drop: TimedDrop | None = None) -> bool:
         """
         Determines if the given channel qualifies as a watching candidate.
 
@@ -67,6 +72,7 @@ class WatchService:
 
         Args:
             channel: The channel to evaluate
+            drop: Restrict the check to this drop in the current inventory.
 
         Returns:
             True if the channel can be watched, False otherwise
@@ -75,13 +81,20 @@ class WatchService:
         if not wanted_games or not channel.online or channel.banned:
             return False
 
+        campaigns = self._twitch.inventory
+        if drop is not None:
+            # A refresh can replace a displayed drop with a new object under the same ID.
+            if self._twitch._drops.get(drop.id) is not drop:
+                return False
+            campaigns = [drop.campaign]
+
         return any(
             # Respect the user's selection using the campaign's category.
             campaign.game in wanted_games
-            and campaign.can_earn(channel)
+            and (drop if drop is not None else campaign).can_earn(channel)
             # Special and reward campaigns may progress without the channel's drops flag.
             and campaign.can_progress_on(channel)
-            for campaign in self._twitch.inventory
+            for campaign in campaigns
         )
 
     def should_switch(self, channel: Channel) -> bool:
@@ -105,6 +118,9 @@ class WatchService:
         if watching_channel is None or not self.can_watch(watching_channel):
             return True
 
+        if self.stall.defer_return(channel, watching_channel, monotonic()):
+            return False
+
         channels = self._twitch._channel_service
         channel_order = channels.get_selection_priority(channel)
         watching_order = channels.get_selection_priority(watching_channel)
@@ -123,6 +139,13 @@ class WatchService:
             channel: The channel to start watching
             update_status: Whether to print status message and update status bar
         """
+        previous = self._twitch.watching_channel.get_with_default(None)
+        if self._twitch._channel_service.picked_channel_id == channel.id or self._twitch.is_manual_mode():
+            self.stall.clear()
+        if previous is None or previous.id != channel.id:
+            self.stall.channel_changed(channel)
+            self.watch_epoch += 1
+            self.last_watch_success = None
         self._twitch.gui.channels.set_watching(channel)
         self._twitch.watching_channel.set(channel)
         self._twitch._channel_service.record_watch(channel)
@@ -142,8 +165,12 @@ class WatchService:
 
         Clears the watching channel and updates GUI elements.
         """
+        self.stall.clear()
         self._twitch.gui.clear_drop()
+        if self._twitch.watching_channel.get_with_default(None) is not None:
+            self.watch_epoch += 1
         self._twitch.watching_channel.clear()
+        self.last_watch_success = None
         self._twitch.gui.channels.clear_watching()
         self._twitch._channel_service.picked_channel_id = None
 
@@ -166,7 +193,7 @@ class WatchService:
         Args:
             delay: Time in seconds to sleep
         """
-        with suppress(asyncio.TimeoutError):
+        with suppress(TimeoutError):
             await asyncio.wait_for(self._twitch._watching_restart.wait(), timeout=delay)
         self._twitch._watching_restart.clear()
 
@@ -189,20 +216,30 @@ class WatchService:
                 self.stop_watching()
                 continue
 
+            epoch = self.watch_epoch
             stream = channel._stream
             started = monotonic()
             succeeded: bool = await channel.send_watch()
 
-            if not succeeded:
+            if epoch != self.watch_epoch:
+                continue
+            if succeeded and stream is not None and channel._watch_current(stream):
+                self.last_watch_success = (channel.id, stream.broadcast_id, monotonic())
+            elif not succeeded:
+                self.stall.interrupt()
                 logger.log(CALL, f"Watch requested failed for channel: {channel.name}")
 
             # A ten-second poll fits inside Twitch's rolling segment window.
             await self.watch_sleep(max(0, 10 - (monotonic() - started)))
-            if stream is None or not channel._watch_current(stream):
+            if epoch != self.watch_epoch or stream is None or not channel._watch_current(stream):
+                self.stall.interrupt()
                 continue
             if not succeeded:
                 # An ended broadcast fails here even if its stream-down event was lost.
                 channel.check_online()
+            if (previous := self.stall.watch_result(channel, succeeded, monotonic())) is not None:
+                self._twitch.watch(previous)
+                continue
 
             # The dashboard stores total remaining time, not an expiring minute timer.
             if succeeded and monotonic() >= next_progress:
@@ -218,13 +255,15 @@ class WatchService:
                     if isinstance(campaign, RewardCampaign)
                     and campaign.game in self._twitch.wanted_games
                     and campaign.can_earn(channel)
+                    and campaign.can_progress_on(channel)
                 ]
                 rewards_ok = bool(rewards) and await (
                     self._twitch._inventory_service.refresh_reward_progress(
                         rewards, channel, partial(channel._watch_current, stream)
                     )
                 )
-                if not channel._watch_current(stream):
+                if epoch != self.watch_epoch or not channel._watch_current(stream):
+                    self.stall.interrupt()
                     continue
 
                 # Solution 1: use GQL to query for the currently mined drop status
@@ -239,24 +278,25 @@ class WatchService:
                     fallback_campaign.progress_revision if fallback_campaign is not None else None
                 )
                 if rewards_ok and fallback_campaign is None:
+                    self.stall.clear()
                     continue
-                try:
+                drop_data: JsonType | None = None
+                with suppress(RequestException, TimeoutError):
                     context = await asyncio.wait_for(
                         self._twitch.gql_request(
                             GQL_OPERATIONS["CurrentDrop"].with_variables({"channelID": str(channel.id)})
                         ),
                         timeout=5,
                     )
-                    drop_data: JsonType | None = context["data"]["currentUser"][
-                        "dropCurrentSession"
-                    ]
-                except (GQLException, TimeoutError):
-                    drop_data = None
+                    # A missing session (including a null currentUser) is not a flat reading.
+                    with suppress(KeyError, TypeError):
+                        drop_data = context["data"]["currentUser"]["dropCurrentSession"]
 
-                if not channel._watch_current(stream):
+                if epoch != self.watch_epoch or not channel._watch_current(stream):
+                    self.stall.interrupt()
                     continue
 
-                if drop_data is not None:
+                if isinstance(drop_data, dict) and isinstance(drop_data.get("dropID"), str):
                     gql_drop: TimedDrop | None = self._twitch._drops.get(drop_data["dropID"])
                     previous = progress_snapshot.get(drop_data["dropID"])
                     if (
@@ -268,9 +308,21 @@ class WatchService:
                     ):
                         # A newer observation or inventory replaced this request's state.
                         # Do not turn the discarded response into an estimated minute.
+                        self.stall.interrupt()
                         continue
-                    if gql_drop is not None and gql_drop.can_earn(channel):
-                        gql_drop.update_minutes(drop_data["currentMinutesWatched"])
+                    minutes = drop_data.get("currentMinutesWatched")
+                    if (
+                        gql_drop is not None and type(minutes) is int and minutes >= 0
+                        and (gql_drop.can_earn(channel) or gql_drop.completion_reported)
+                    ):
+                        if minutes != gql_drop.real_current_minutes:
+                            self.stall.interrupt()
+                        gql_drop.report_twitch_minutes(minutes)
+                        alternative = self.stall.alternative(channel, gql_drop, minutes, monotonic())
+                        if alternative is not None:
+                            # As in a live channel callback, apply the checked target without
+                            # yielding to a generic selection that could pick another drop.
+                            self._twitch.watch(alternative)
                         drop_text: str = (
                             f"{gql_drop.name} ({gql_drop.campaign.game}, "
                             f"{gql_drop.current_minutes}/{gql_drop.required_minutes})"
@@ -281,6 +333,7 @@ class WatchService:
                 # Solution 2: If GQL fails, figure out which campaign we're most likely mining
                 # right now, and then bump up the minutes on it's drops
                 if not handled:
+                    self.stall.interrupt()
                     active_campaign = self._twitch._inventory_service.get_active_campaign(
                         channel, exclude_rewards=rewards_ok
                     )

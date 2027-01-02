@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
+
+
+# Keep the table's established history; replay merges since just after the last
+# successful pre-policy run to fill in credits missed during the transition.
+CREDIT_SINCE = datetime.fromisoformat("2026-11-30T00:00:00Z")
 
 
 @dataclass(frozen=True)
@@ -59,9 +66,12 @@ class ContributorReadmeUpdater:
         r"^\| \[@(?P<login>[A-Za-z0-9-]+)\]\(https://[^)]+\) \| .+ \|$"
     )
 
-    def update_file(self, readme_path: Path, contribution: PullRequestContribution) -> bool:
-        original = readme_path.read_text(encoding="utf-8")
-        updated = self.update_text(original, contribution)
+    def update_file(self, readme_path: Path, *contributions: PullRequestContribution) -> bool:
+        with readme_path.open(encoding="utf-8", newline="") as readme:
+            original = readme.read()
+        updated = original
+        for contribution in contributions:
+            updated = self.update_text(updated, contribution)
         if updated == original:
             return False
 
@@ -124,28 +134,64 @@ class ContributorReadmeUpdater:
         return updated
 
 
+def merged_contributions(pages: list[list[dict]], repository: str) -> list[PullRequestContribution]:
+    """Read paginated GitHub REST data, never commit subjects or PR body text."""
+    contributions: list[tuple[datetime, int, PullRequestContribution]] = []
+    for page in pages:
+        for pr in page:
+            merged_at = pr["merged_at"]
+            author = pr["user"]
+            if merged_at is None or author is None or author["type"] != "User":
+                continue
+            base = pr["base"]
+            if base["ref"] != "main" or base["repo"]["full_name"].casefold() != repository.casefold():
+                continue
+            merged = datetime.fromisoformat(merged_at)
+            if merged < CREDIT_SINCE:
+                continue
+
+            number = pr["number"]
+            login = author["login"]
+            contribution = PullRequestContribution(
+                login=login,
+                profile_url=f"https://github.com/{login}",
+                pull_request_number=number,
+                pull_request_url=f"https://github.com/{repository}/pull/{number}",
+            )
+            contributions.append((merged, number, contribution))
+    contributions.sort(key=lambda item: item[:2])
+    return [contribution for _, _, contribution in contributions]
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Add a merged pull request contributor to README.md"
     )
     parser.add_argument("--readme", type=Path, required=True)
-    parser.add_argument("--login", required=True)
-    parser.add_argument("--profile-url", required=True)
-    parser.add_argument("--pr-number", type=int, required=True)
-    parser.add_argument("--pr-url", required=True)
+    parser.add_argument("--merged-prs", type=Path, help="JSON pages from the GitHub pull requests API")
+    parser.add_argument("--repository", help="owner/repo for --merged-prs")
+    parser.add_argument("--login")
+    parser.add_argument("--profile-url")
+    parser.add_argument("--pr-number", type=int)
+    parser.add_argument("--pr-url")
     return parser
 
 
 def main() -> None:
-    args = build_parser().parse_args()
-    contribution = PullRequestContribution(
-        login=args.login,
-        profile_url=args.profile_url,
-        pull_request_number=args.pr_number,
-        pull_request_url=args.pr_url,
-    )
-    changed = ContributorReadmeUpdater().update_file(args.readme, contribution)
-    print("Contributor credit added." if changed else "Contributor credit already present.")
+    parser = build_parser()
+    args = parser.parse_args()
+    single_pr = (args.login, args.profile_url, args.pr_number, args.pr_url)
+    if args.merged_prs is not None:
+        if not args.repository or any(value is not None for value in single_pr):
+            parser.error("--merged-prs requires --repository and no individual contributor fields")
+        pages = json.loads(args.merged_prs.read_text(encoding="utf-8"))
+        contributions = merged_contributions(pages, args.repository)
+    else:
+        if args.repository or any(value is None for value in single_pr):
+            parser.error("supply --merged-prs with --repository, or all four individual contributor fields")
+        contributions = [PullRequestContribution(*single_pr)]
+    changed = ContributorReadmeUpdater().update_file(args.readme, *contributions)
+    print("Contributor credits updated." if changed else "No new contributor credits.")
 
 
 if __name__ == "__main__":

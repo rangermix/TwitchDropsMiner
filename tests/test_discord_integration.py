@@ -397,6 +397,21 @@ class TestDiscordMessageEscaping(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("@everyone", field_values["Drop"])
         self.assertNotIn("@here", field_values["Drop"])
 
+    async def test_missing_titles_and_reward_names_keep_readable_escaped_fields(self):
+        self.drop.name = ""
+        unnamed = MagicMock()
+        unnamed.name = ""
+        for benefits, expected in (
+            ([unnamed, *self.drop.benefits, unnamed], "Mask \\`code\\` & Badge"),
+            ([unnamed, unnamed], "Unknown"),
+        ):
+            self.drop.benefits = benefits
+            captured = await self._post_embed()
+            embed = captured["payload"]["embeds"][0]
+            values = {f["name"]: f["value"] for f in embed["fields"]}
+            self.assertEqual(values["Drop"], "Unknown")
+            self.assertEqual(values["Reward"], expected)
+
     async def test_claim_notification_sends_with_twitch_purple_color(self):
         captured = await self._post_embed()
         embed = captured["payload"]["embeds"][0]

@@ -36,5 +36,6 @@ async def test_reward_queries_keep_account_data_out_of_debug_logs(caplog):
     assert "private-account-fixture" not in caplog.text
     assert "private-reading-fixture" not in caplog.text
     assert "RewardCampaignHints" not in caplog.text
+    assert "RewardCampaignArtwork" not in caplog.text
     assert "CompletedRewardCampaigns" not in caplog.text
     assert "PublicFixture" in caplog.text

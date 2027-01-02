@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import re
 from copy import deepcopy
 from dataclasses import dataclass
@@ -10,6 +11,12 @@ from yarl import URL
 from src.config import DEFAULT_LANG, SETTINGS_PATH
 from src.config.reward_priority import RewardPriority
 from src.utils import DropIgnorePolicy, json_load, json_save, merge_json
+
+
+logger = logging.getLogger("TwitchDrops")
+
+CONNECTION_QUALITY_RANGE = (1, 6)
+REFRESH_INTERVAL_MINUTES_RANGE = (1, 1440)
 
 
 class InventoryFilters(TypedDict):
@@ -25,16 +32,30 @@ class InventoryFilters(TypedDict):
     show_upcoming: bool
 
 
+class AutoClaimSettings(TypedDict):
+    enabled: bool
+    games: dict[str, bool]
+    campaigns: dict[str, bool]
+
+
+DEFAULT_AUTO_CLAIM: AutoClaimSettings = {"enabled": True, "games": {}, "campaigns": {}}
+
+
 default_settings = {
     "allow_unlinked_campaigns": False,
+    "auto_claim": DEFAULT_AUTO_CLAIM,
+    "auto_claim_revision": 0,
     "connection_quality": 1,
     "dark_mode": False,
     "discord_webhook_url": "",
     "drop_name_blacklist": [],
+    "excluded_games": [],
+    "excluded_games_revision": 0,
     "games_to_watch": [],
     "language": DEFAULT_LANG,
     "last_notified_releases": {"telegram": "", "discord": ""},
     "prefer_followed_channels": False,
+    "prefer_small_streamers": False,
     "ignored_campaigns": [],
     "priority_list_only": True,
     "reward_priority": [],
@@ -51,6 +72,8 @@ default_settings = {
         "show_upcoming": True,
     },
     "inventory_list_view": False,
+    "inventory_group_by_game": False,
+    "inventory_group_by_game_revision": 0,
     "minimum_refresh_interval_minutes": 30,
     "mining_benefits": {
         "BADGE": True,
@@ -67,12 +90,51 @@ default_settings = {
     "notification_events": {
         "drop_claimed": True,
         "new_release": False,
+        "campaign_ending": False,
+        "mining_problems": False,
     },
     "notification_events_revision": 0,
     "proxy": "",
     "telegram_bot_token": "",
     "telegram_chat_id": "",
 }
+
+
+class AutoClaimPolicy:
+    """Resolve persisted claim preferences and apply sparse dashboard updates."""
+
+    @staticmethod
+    def merge(update: Any, current: AutoClaimSettings | None = None) -> AutoClaimSettings:
+        if not isinstance(update, dict) or set(update) - {"enabled", "games", "campaigns"}:
+            raise ValueError("Invalid auto-claim settings")
+        if current is None:
+            current = DEFAULT_AUTO_CLAIM
+        enabled = update.get("enabled", current["enabled"])
+        if not isinstance(enabled, bool):
+            raise ValueError("Invalid auto-claim setting")
+
+        merged: AutoClaimSettings = {"enabled": enabled, "games": {}, "campaigns": {}}
+        for scope in ("games", "campaigns"):
+            overrides = update.get(scope, {})
+            if not isinstance(overrides, dict):
+                raise ValueError("Invalid auto-claim overrides")
+            merged[scope] = current[scope].copy()
+            for identifier, value in overrides.items():
+                if not isinstance(identifier, str) or not identifier.strip():
+                    raise ValueError("Invalid auto-claim override ID")
+                if value is None:
+                    merged[scope].pop(identifier, None)
+                elif isinstance(value, bool):
+                    merged[scope][identifier] = value
+                else:
+                    raise ValueError("Invalid auto-claim override")
+        return merged
+
+    @staticmethod
+    def enabled_for(settings: AutoClaimSettings, game_id: int, campaign_id: str) -> bool:
+        return settings["campaigns"].get(
+            campaign_id, settings["games"].get(str(game_id), settings["enabled"])
+        )
 
 
 class MiningHoursSettings:
@@ -164,19 +226,26 @@ class InventoryFilterSettings:
 @dataclass
 class Settings:
     allow_unlinked_campaigns: bool
+    auto_claim: AutoClaimSettings
+    auto_claim_revision: int
     connection_quality: int
     dark_mode: bool
     discord_webhook_url: str
     drop_name_blacklist: list[str]
+    excluded_games: list[str]
+    excluded_games_revision: int
     games_to_watch: list[str]
     language: str
     last_notified_releases: dict[str, str]
     reward_priority: list[str]
     prefer_followed_channels: bool
+    prefer_small_streamers: bool
     ignored_campaigns: list[str]
     priority_list_only: bool
     inventory_filters: InventoryFilters
     inventory_list_view: bool
+    inventory_group_by_game: bool
+    inventory_group_by_game_revision: int
     minimum_refresh_interval_minutes: int
     mining_benefits: dict[str, bool]
     mining_hours: dict[str, str]
@@ -191,9 +260,14 @@ class Settings:
         self.load()
 
     def load(self):
-        # TODO: remvoe customized serde in the future
         # Migrate filters before the generic merge discards their previous key.
-        settings = json_load(SETTINGS_PATH, deepcopy(default_settings), merge=False)
+        try:
+            settings = json_load(SETTINGS_PATH, deepcopy(default_settings), merge=False)
+        except (ValueError, TypeError, KeyError, OverflowError):
+            # Never start with a different proxy or claim policy after a failed read.
+            raise ValueError(
+                "Cannot read settings.json. Restore a valid backup or repair the file before startup."
+            ) from None
         filters = settings.get("inventory_filters")
         settings["inventory_filters"] = InventoryFilterSettings.normalize(
             filters if isinstance(filters, dict) else {}
@@ -201,11 +275,28 @@ class Settings:
         if "mining_hours" in settings:
             settings["mining_hours"] = MiningHoursSettings.normalize(settings["mining_hours"])
         settings["reward_priority"] = RewardPriority.normalize(settings.get("reward_priority", []))
+        auto_claim = AutoClaimPolicy.merge(settings.pop("auto_claim", {}))
         # Early builds stored a single release version. Preserve their announce-once behavior.
         last_notified = settings.pop("last_notified_release", None)
         if isinstance(last_notified, str) and "last_notified_releases" not in settings:
             settings["last_notified_releases"] = {"telegram": last_notified, "discord": last_notified}
+        for key, (minimum, maximum) in (
+            ("connection_quality", CONNECTION_QUALITY_RANGE),
+            ("minimum_refresh_interval_minutes", REFRESH_INTERVAL_MINUTES_RANGE),
+        ):
+            if key not in settings:
+                continue
+            value = settings[key]
+            if type(value) is not int:
+                logger.warning("Invalid type for %s in settings.json. Using the default.", key)
+                settings[key] = default_settings[key]
+            elif not minimum <= value <= maximum:
+                clamped = min(max(value, minimum), maximum)
+                logger.warning("Out-of-range %s in settings.json. Using %d.", key, clamped)
+                settings[key] = clamped
         merge_json(settings, default_settings)
+        # Generic merging removes unknown dictionary keys, including Twitch IDs.
+        settings["auto_claim"] = auto_claim
         try:
             settings["ignored_campaigns"] = IgnoredCampaigns.normalize(settings["ignored_campaigns"])
         except ValueError:
@@ -223,6 +314,7 @@ class Settings:
         self.drop_name_blacklist = DropIgnorePolicy.normalize_keywords(
             self.drop_name_blacklist
         )
+        self.excluded_games = DropIgnorePolicy.normalize_keywords(self.excluded_games)
 
     def save(self) -> None:
         self.reward_priority = RewardPriority.normalize(self.reward_priority)
@@ -230,5 +322,6 @@ class Settings:
         self.drop_name_blacklist = DropIgnorePolicy.normalize_keywords(
             self.drop_name_blacklist
         )
+        self.excluded_games = DropIgnorePolicy.normalize_keywords(self.excluded_games)
         values = vars(self).copy()
         json_save(SETTINGS_PATH, values, sort=True)

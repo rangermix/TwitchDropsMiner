@@ -842,9 +842,25 @@ header h1 {
     transform: rotate(45deg); transition: transform .15s;
 }
 .campaign-toggle[aria-expanded="true"] .campaign-chevron { transform: rotate(225deg); }
-.campaign-actions { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; min-width: 0; }
+.campaign-actions { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 6px; min-width: 0; }
 .campaign-actions > button, .campaign-actions > a { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
 .campaign-actions .link-account-btn { width: auto; margin: 0; text-decoration: none; }
+/* In a mixed grid, missing actions reserve exactly the space of their translated
+   labels. No hidden links, fixed line counts or layout reads are needed. */
+.inventory-grid:has(.inventory-add-game + .link-account-btn) .campaign-actions:not(:has(> button))::before {
+    content: attr(data-add-label);
+}
+.inventory-grid:has(.inventory-add-game + .link-account-btn) .campaign-actions:not(:has(> a))::after {
+    content: attr(data-link-label);
+}
+.campaign-actions::before, .campaign-actions::after {
+    visibility: hidden;
+    overflow-wrap: anywhere;
+    padding: 9px 12px;
+    border: 1px solid transparent;
+    font-size: 13px;
+    line-height: 1.4;
+}
 .inventory-add-game {
     padding: 9px 12px; border: 1px solid var(--accent-color); border-radius: 5px;
     background: transparent; color: var(--accent-color); font: inherit; font-size: 13px;
@@ -863,6 +879,32 @@ header h1 {
 .campaign-content { border-top: 1px solid var(--border-color); }
 .campaign-content .campaign-info { padding: 12px 16px 0; background: transparent; }
 .campaign-content .campaign-status { padding: 0; gap: 12px; flex-wrap: wrap; }
+/* Group by game: one card per game, its campaigns nested inside. */
+.campaign-group-items { display: flex; flex-direction: column; gap: 10px; padding: 10px; background: var(--bg-secondary); }
+.campaign-group-items .campaign-card { box-shadow: none; }
+.campaign-group-items .campaign-overview,
+.inventory-grid.list-view .campaign-group-items .campaign-overview { grid-template-rows: auto auto; }
+.campaign-group-items .campaign-game .game-icon, .campaign-group-items .campaign-game-name { display: none; }
+.campaign-group-items .campaign-subtitle { font-size: 14px; }
+/* Nested cards are narrower and no longer repeat the game name, so let the campaign name wrap instead of truncating. */
+.campaign-group-items .campaign-name-text { white-space: normal; overflow-wrap: anywhere; }
+.campaign-claim-modes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+    gap: 8px 12px;
+    padding: 12px 16px 0;
+    font-size: 13px;
+}
+.campaign-claim-modes label { display: grid; gap: 4px; min-width: 0; }
+.campaign-claim-modes select {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font: inherit;
+}
 .inventory-grid.list-view .campaign-overview {
     grid-template-columns: minmax(0, 1fr) auto 180px;
     grid-template-rows: minmax(32px, auto) minmax(60px, auto);
@@ -886,7 +928,7 @@ header h1 {
 }
 @media (max-width: 480px) {
     /* Narrow cards keep the badge top-right with the arrow under it; names use two lines. */
-    /* Rows fit a two-line badge above the arrow and a four-line translated action, so heights stay equal. */
+    /* Rows grow for a two-line badge above the arrow and wrapped stacked actions. */
     .campaign-overview, .inventory-grid.list-view .campaign-overview {
         grid-template-columns: minmax(0, 1fr) 104px;
         grid-template-rows: minmax(84px, auto) minmax(96px, auto);
@@ -1223,6 +1265,15 @@ header h1 {
     font-size: 13px;
     font-style: italic;
     margin-top: 6px;
+}
+
+.drop-claim-link {
+    display: inline-block;
+    margin-top: 6px;
+    color: var(--text-primary);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+    text-decoration: underline;
 }
 
 .drop-item-header {
@@ -2126,6 +2177,10 @@ header h1 {
     justify-content: flex-end;
     gap: 12px;
 }
+.game-choice { max-height: 90vh; overflow: auto; overflow-wrap: anywhere; }
+.game-choice .modal-buttons { flex-direction: column; }
+.game-choice button { min-height: 40px; white-space: normal; overflow-wrap: anywhere; }
+
 :root .browser-login-screen {
     max-width: 1440px;
     padding-bottom: 24px;
@@ -2489,6 +2544,17 @@ header h1 {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+#now-watching-channel[href] {
+    color: var(--text-primary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+#now-watching-channel:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
 }
 
 #wanted-items-list {

@@ -39,19 +39,25 @@ RUN addgroup -g 10001 -S tdm-browser \
 # Copy project metadata and install dependencies
 COPY pyproject.toml .
 
-# Install Python dependencies
+# Install Python dependencies. The base image ships its standard library without bytecode, and
+# PYTHONDONTWRITEBYTECODE keeps it that way, so without this step every start and every health
+# check compiles it again.
 RUN pip install --no-cache-dir . \
-    && pip uninstall --yes pip
+    && pip uninstall --yes pip \
+    && python -m compileall -q -x '/(site-packages|test|idlelib|ensurepip|tkinter|turtledemo|pydoc_data)/' \
+        "$(python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')"
 
 # Copy application code
+COPY LICENSE /app/LICENSE
 COPY main.py ./
 COPY src/ ./src/
 COPY lang/ ./lang/
 COPY icons/ ./icons/
 COPY web/ ./web/
 
-# Create data directory for persistent storage
-RUN mkdir -p /app/data /app/logs && chmod 700 /app/data /app/logs
+# Compile the application, and create the data directory for persistent storage
+RUN python -m compileall -q src \
+    && mkdir -p /app/data /app/logs && chmod 700 /app/data /app/logs
 
 # Expose web port
 EXPOSE 8080

@@ -155,7 +155,9 @@
                         <button id="now-watching-toggle" class="secondary-btn" type="button" aria-pressed="false" aria-controls="now-watching-preview">Show thumbnail</button>
                         <p id="now-watching-off">Thumbnail is off</p>
                         <div id="now-watching-preview" class="now-watching-preview" hidden><div id="now-watching-img"></div></div>
-                        <div class="now-watching-foot" id="now-watching-info"></div>
+                        <div class="now-watching-foot" id="now-watching-info">
+                            <a id="now-watching-channel" target="_blank" rel="noopener noreferrer"></a><span id="now-watching-viewers"></span>
+                        </div>
                     </div>
                     </div>
                 </section>
@@ -217,6 +219,8 @@
                                 <button type="button" id="inventory-view-list" class="inventory-view-btn" aria-pressed="false"
                                     aria-label="List view" title="List view"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="14" height="3" rx="1"/><rect x="1" y="7" width="14" height="3" rx="1"/><rect x="1" y="12" width="14" height="3" rx="1"/></svg></button>
                             </div>
+                            <button type="button" id="inventory-group-by-game" class="inventory-view-btn" aria-pressed="false" disabled
+                                aria-label="Group by game" title="Group by game"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="14" height="3" rx="1"/><rect x="4" y="6" width="11" height="3" rx="1"/><rect x="4" y="11" width="11" height="3" rx="1"/><rect x="1.5" y="4" width="1.5" height="8.5"/></svg></button>
                         </div>
                     </div>
                     <div class="filter-checkboxes">
@@ -308,11 +312,18 @@
                                 title="Test proxy connection">Verify</button>
                         </label>
                         <small class="help-text-inline" style="margin-top: 5px;">Leave empty to disable. Supports
-                            HTTP/HTTPS/SOCKS.</small>
+                            HTTP, HTTPS and SOCKS5 proxies (SOCKS5 without a user name or password).</small>
                         <div id="proxy-verify-result" class="verify-result" style="display: none;"></div>
                     </section>
                 </div>
                 <div id="settings-panel-mining" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-mining" hidden>
+                    <section class="settings-section">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="auto-claim-global" aria-describedby="auto-claim-global-help" checked disabled />
+                            <span id="auto-claim-global-label">Automatically claim rewards</span>
+                        </label>
+                        <p id="auto-claim-global-help" class="help-text">When off, earned rewards can be claimed manually on Twitch. Game and campaign overrides still apply.</p>
+                    </section>
                     <section class="settings-section" id="reward-priority-section">
                         <h2 id="reward-priority-title"></h2>
                         <p id="reward-priority-help" class="help-text"></p>
@@ -364,6 +375,14 @@
                         <p id="prefer-followed-error" class="help-text" role="alert" hidden></p>
                     </section>
                     <section class="settings-section">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="prefer-small-streamers" aria-describedby="prefer-small-help" />
+                            <span id="prefer-small-label">Prefer small streamers</span>
+                        </label>
+                        <p id="prefer-small-help" class="help-text">Among live channels with the same priority, watch the one with the fewest viewers instead of the most.</p>
+                        <p id="prefer-small-error" class="help-text" role="alert" hidden></p>
+                    </section>
+                    <section class="settings-section">
                         <h2 id="settings-drop-blacklist-header">Ignored Drop Keywords</h2>
                         <p id="settings-drop-blacklist-help" class="help-text">Enter one keyword per line. Matching
                             drops and their dependent branches will not be mined.</p>
@@ -410,6 +429,13 @@
                             </div>
                         </div>
                     </section>
+                    <section class="settings-section">
+                        <h2 id="settings-excluded-games-header">Excluded games</h2>
+                        <p id="settings-excluded-games-help" class="help-text">Enter one full game name per line. When
+                            Priority list only is off, these games are not mined automatically. Games in the Mining list
+                            are still mined.</p>
+                        <textarea id="excluded-games" rows="5" disabled aria-labelledby="settings-excluded-games-header" aria-describedby="settings-excluded-games-help"></textarea>
+                    </section>
                 </div>
                 <div id="settings-panel-notifications" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-notifications" hidden>
                     <section class="settings-section" role="group" aria-labelledby="settings-notification-events-header" aria-describedby="settings-notification-events-help">
@@ -422,6 +448,14 @@
                         <label class="checkbox-label">
                             <input type="checkbox" class="notification-event" id="notify-new_release" value="new_release">
                             <span id="settings-notify-new-release-label">New TwitchDropsMiner versions (checked every 6 hours)</span>
+                        </label>
+                        <label class="checkbox-label">
+                            <input type="checkbox" class="notification-event" id="notify-campaign_ending" value="campaign_ending">
+                            <span id="settings-notify-campaign-ending-label">Wanted campaigns ending within 24 hours with unclaimed drops</span>
+                        </label>
+                        <label class="checkbox-label">
+                            <input type="checkbox" class="notification-event" id="notify-mining_problems" value="mining_problems">
+                            <span id="settings-notify-mining-problems-label">Problems: Twitch login needed for 30 minutes, or no successful watch for 15 minutes (and when they clear)</span>
                         </label>
                         <p id="notification-events-error" class="help-text" role="alert" hidden></p>
                     </section>

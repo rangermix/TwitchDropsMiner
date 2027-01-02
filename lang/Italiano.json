@@ -34,6 +34,18 @@
         "no_connection": "Impossibile connettersi a Twitch, riprovo tra {seconds} secondi..."
     },
     "gui": {
+        "auto_claim": {
+            "global": "Riscatta automaticamente le ricompense",
+            "global_help": "Se disattivi questa opzione, puoi riscattare manualmente su Twitch le ricompense ottenute. Le impostazioni per i singoli giochi e le singole campagne continuano ad applicarsi.",
+            "game": "Modalità di riscatto del gioco",
+            "campaign": "Modalità di riscatto della campagna",
+            "inherit": "Eredita ({mode})",
+            "automatic": "Riscatta automaticamente",
+            "manual": "Riscatta manualmente",
+            "held": "Ricompensa da riscattare su Twitch",
+            "waiting": "In attesa del riscatto di una ricompensa necessaria",
+            "save_error": "Impossibile salvare le impostazioni di riscatto. Riprova."
+        },
         "auth": {
             "title": "Password della dashboard",
             "help": "Proteggi la dashboard con una password. Modificarla disconnette le altre sessioni. Disattivare la protezione elimina la password.",
@@ -145,6 +157,7 @@
             "starts": "Inizia: {time}",
             "ends": "Finisce: {time}",
             "no_campaigns": "Nessuna campagna caricata ancora...",
+            "no_matching_campaigns": "Nessuna campagna corrisponde ai filtri attuali.",
             "claimed_drops": "reclamato",
             "ignored_drops": "{count} ignorati",
             "skipped_drops": "{count} saltati",
@@ -179,7 +192,9 @@
             "add_game_error": "Impossibile salvare la lista di mining. Riprova.",
             "link_account": "Collega account",
             "card_view": "Vista a schede",
-            "list_view": "Vista a elenco"
+            "list_view": "Vista a elenco",
+            "group_by_game": "Raggruppa per gioco",
+            "group_campaigns": "{count} campagne"
         },
         "settings": {
             "general": {
@@ -194,6 +209,8 @@
             "games_to_watch": "Lista di mining",
             "games_help": "Seleziona i giochi da guardare. L'ordine è importante - trascina per riordinare la priorità (in alto = priorità massima).",
             "priority_list_only": "Solo lista priorità (mina solo i giochi selezionati)",
+            "excluded_games": "Giochi esclusi",
+            "excluded_games_help": "Inserisci un nome di gioco completo per riga. Quando «Solo lista priorità» è disattivato, questi giochi non vengono minati automaticamente. I giochi nella lista di mining vengono comunque minati.",
             "priority_list_only_save_error": "Impossibile salvare l’opzione di priorità dei giochi. Riprova.",
             "search_games": "Cerca giochi...",
             "select_linked": "Seleziona collegati",
@@ -258,6 +275,9 @@
             "prefer_followed_channels": "Preferisci i canali che seguo",
             "prefer_followed_channels_help": "A parità di priorità e di drop disponibili, vengono preferiti i canali in diretta che segui su Twitch.",
             "prefer_followed_channels_save_error": "Impossibile salvare l'opzione dei canali seguiti. Riprova.",
+            "prefer_small_streamers": "Preferisci streamer piccoli",
+            "prefer_small_streamers_help": "Tra i canali in diretta con la stessa priorità, guarda quello con meno spettatori invece di quello con più.",
+            "prefer_small_streamers_save_error": "Impossibile salvare l'opzione degli streamer piccoli. Riprova.",
             "dump_diagnostics": "Salva dati diagnostici",
             "diagnostics_help": "Salva lo stato deidentificato del miner e le risposte API recenti, ripulite, in data/diagnostics nel volume dati montato.",
             "diagnostics_saving": "Salvataggio dei dati diagnostici…",
@@ -277,6 +297,8 @@
                 "help": "Vale per Discord e Telegram, una volta configurato uno dei due qui sotto.",
                 "drop_claimed": "Drop riscattati",
                 "new_release": "Nuove versioni di TwitchDropsMiner (controllate ogni 6 ore)",
+                "mining_problems": "Problemi: accesso a Twitch necessario da 30 minuti o nessuna visione riuscita da 15 minuti (e quando si risolvono)",
+                "campaign_ending": "Campagne desiderate con drop non riscattati che terminano entro 24 ore",
                 "save_error": "Impossibile salvare le scelte di notifica. Riprova."
             },
             "discord": {

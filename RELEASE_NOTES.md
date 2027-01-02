@@ -1,3 +1,157 @@
+# Release Notes - v2.9.3
+
+### Claims and campaign selection
+
+- If you rank reward types, TDM keeps the next drop's priority while
+  waiting for the automatic claim that unlocks it. This avoids switching
+  to a lower-priority campaign during the wait.
+- If Twitch refuses a claim for a completed regular drop after an inventory
+  refresh, TDM stops watching for that drop and any drops that depend on it.
+  Manual Mode can end if nothing else is available for the selected game.
+- If TDM cannot read Twitch's reply to a regular drop claim, it waits
+  for fresh inventory before deciding whether to try again.
+
+### Dashboard and inventory
+
+- The dashboard blocks early saves that could reset your Mining list,
+  mining hours or reward type order to defaults. If you tried to save
+  too early, try again once your settings appear.
+- If Twitch sends an HTML error page or incomplete JSON during an inventory
+  refresh, TDM keeps the last complete inventory and stays running.
+
+### Installation and login
+
+- Updated the locked versions of FastAPI, Starlette, Pydantic, python-dotenv
+  and related packages used for development and desktop helper builds.
+
+Follow the [Docker update guide](https://github.com/rangermix/TwitchDropsMiner/wiki/Installation)
+and keep your existing data mount. If you use the desktop helper, download
+the matching v2.9.3 archive from this release.
+
+# Release Notes - v2.9.2
+
+### Claims and history
+
+- Manual Mode stays with your game while an automatic claim can unlock the
+  next drop in a chain. If the claim event is missing, TDM still checks
+  inventory after one minute. A failed claim also triggers an inventory check.
+- A missing drop or reward name no longer interrupts claim notifications or
+  hides your history on restart. TDM can read affected entries in the current
+  history file. Previously saved `.bad` backups remain separate.
+
+### Dashboard
+
+- A late claim no longer replaces another drop's progress or brings back
+  a stopped timer. Connection totals now exclude retired sockets.
+- Inventory uses your language for the game search hint and the message
+  shown when no campaigns match your filters.
+- The dashboard has a brief window to receive final console messages
+  before the server closes its connections.
+
+### Installation and login
+
+- The desktop helper allows more time for the browser to release temporary
+  files after it exits. It also includes the truststore 0.10.5 fixes.
+- The Docker image now includes the project's MIT license at `/app/LICENSE`.
+
+Follow the [Docker update guide](https://github.com/rangermix/TwitchDropsMiner/wiki/Installation)
+and keep your existing data mount. If you use the desktop helper, download
+the matching v2.9.2 archive from this release.
+
+# Release Notes - v2.9.1
+
+### Inventory and claims
+
+- When Twitch cannot return a complete inventory, TDM keeps the last good list
+  and retries automatically. A temporary outage no longer clears a healthy
+  channel selection or forces a restart.
+- If Twitch reports full watch time but the claim event is missing, TDM checks
+  inventory again after one minute. It still needs a claim ID from Twitch.
+  Refreshing no longer repeats a confirmed regular claim or its notifications
+  during the same session.
+
+### Dashboard and settings
+
+- A failed sign-in no longer masks the current session renewal status. A closed
+  login viewer no longer hides server errors or offers Retry during verification.
+  Diagnostics distinguish more DNS and browser script failures. Proxy routing
+  has not changed.
+- **Add to mining list** in Inventory now respects the existing option to mine
+  campaigns reported as **Not Linked**. It does not link accounts or change claim
+  eligibility.
+- When only **Path of Exile 2** is available, entering **Path of Exile** lets you
+  choose the original title or the sequel instead of silently adding the sequel.
+- UTF-8 settings files with a byte order mark now load. TDM syncs saves before
+  replacing the previous file. If settings are unreadable, restore or repair
+  them rather than starting with unintended proxy or automatic-claim defaults.
+
+### Updating
+
+Follow the [Docker update guide](https://github.com/rangermix/TwitchDropsMiner/wiki/Installation)
+and reuse your data mount. If you use the optional desktop helper, download the
+matching v2.9.1 archive from this release.
+
+# Release Notes - v2.9.0
+
+### When drop progress stops
+
+If Twitch reports the same watched minutes for a regular drop for ten minutes, TDM
+can try another eligible channel. It keeps your manual picks and only switches if
+the new channel can progress the same drops. Missing readings and local estimates
+do not count. If three consecutive watch attempts fail on the replacement, TDM can
+return to the original broadcast while it is still eligible.
+
+Separately, if TDM reaches its 15-minute estimate limit twice within six hours
+and Twitch still shows no change, it can pause the drop for up to six hours.
+This leaves time for a final attempt when possible.
+
+### New options (off by default)
+
+- **Settings → Mining → Prefer small streamers** favors fewer viewers among otherwise
+  equal candidates. Viewer counts alone do not interrupt the current stream.
+- **Settings → Notifications** can alert you through Telegram or Discord when a wanted
+  campaign with unclaimed drops ends within 24 hours. **Problems** can alert you
+  after 30 minutes logged out or 15 minutes without a successful watch request on
+  the same broadcast during mining hours.
+
+### Other changes
+
+- TDM rechecks known campaign and drop windows between inventory refreshes. Manual
+  Mode looks for another eligible channel in the selected game first.
+- TDM records confirmed claims before sending notifications. Open Reward Campaigns
+  can use alternative artwork when a reward thumbnail is missing.
+- **Settings → General** now supports SOCKS5 proxies without credentials. Include
+  the port and use `socks5://` or `socks5h://`. If your proxy port only accepts HTTP,
+  use `http://` instead. The embedded sign-in browser still uses the container network.
+
+### Updating
+
+Docker is the only supported miner deployment. Follow the
+[update guide](https://github.com/rangermix/TwitchDropsMiner/wiki/Installation)
+and reuse your existing data mount. If you use the optional desktop helper, download
+the matching v2.9.0 archive from this release.
+
+# Release Notes - v2.8.0
+
+This update introduces powerful new granular control over auto-claiming and significantly improves the stability and reliability of the miner. We’ve hardened the system against crashes and errors to ensure your mining runs smoother than ever.
+
+### ⚙️ Auto-Claim Control
+- **Global & Granular Overrides**: You now have full control over auto-claiming! You can toggle auto-claim settings at the global, game, and specific campaign levels, allowing for a more tailored experience.
+
+### 🛡️ Reliability & Stability
+- **Robust Error Handling**: We’ve implemented "guards" throughout the application. If a specific game lookup fails or settings are misconfigured, the miner will now skip the issue and keep running instead of crashing.
+- **Settings Hardening**: Input fields for connection quality and refresh intervals are now automatically clamped to safe, valid ranges. This prevents accidental invalid entries from breaking your configuration.
+- **Smart Recovery**: If your language settings or drop history files become corrupted or unreadable, the app will now gracefully fall back to defaults or quarantine the bad files rather than stopping the mining process.
+
+### 🐛 Bug Fixes
+- **Drop History Protection**: Fixed an issue where corrupted history files could be overwritten or erased; the app now safely moves problematic files to a `.bad` directory for your review.
+- **Startup Resilience**: The miner will no longer hang or crash if it encounters a missing language file or unexpected directory lookup error during startup.
+- **Exit Request Handling**: Resolved an issue where the miner would ignore shutdown requests if they occurred during a lookup process.
+
+### 📚 Under the Hood
+- **Python 3.12 Support**: We’ve officially updated our development targets to Python 3.12, ensuring better performance and compatibility with modern standards.
+- **Contributor Credits**: A big thank you to **rangermix** and **Rotograph** for their contributions to these new features and stability improvements!
+
 # Release Notes - v2.7.1
 
 This patch fixes embedded Twitch sign-in and makes server-side session verification and renewal use the configured proxy.

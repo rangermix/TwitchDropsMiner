@@ -7,32 +7,30 @@ body:
     attributes:
       value: |
         Search existing issues first and read the [troubleshooting guide](https://github.com/rangermix/TwitchDropsMiner/wiki/Troubleshooting).
-        Support is best-effort for personal use on your own hardware and home network; VPS/cloud hosting and services for other users are outside the support scope.
+        Best-effort support covers Docker deployments for personal use on your own hardware and home network. Direct Python runs, VPS/cloud hosting and services for other users are not supported.
         Never share passwords, verification codes, tokens, cookies, browser profiles, authentication files, or an entire data directory. Inspect logs and screenshots before sharing.
   - type: input
     id: app-version
     attributes:
       label: Application version
-      description: Copy the running version from the dashboard or startup log. For source installs, also include the commit. A Docker tag such as latest is not a version.
+      description: Copy the running version from the dashboard or startup log. For a locally built Docker image, also include the source commit. The tag latest is not a version.
       placeholder: "Version number; source commit if applicable"
     validations:
       required: true
   - type: dropdown
     id: installation
     attributes:
-      label: Installation method
+      label: Docker installation method
       options:
         - Official Docker image
         - Locally built Docker image
-        - Python source
-        - Other (describe below)
     validations:
       required: true
   - type: textarea
     id: hosting-environment
     attributes:
       label: Hosting environment
-      description: Include home hardware or hosting provider, host OS/version, CPU architecture, and Docker image tag (digest if available) or Python version. Mention VPN/proxy/tunnel use, configured TZ, and custom image/resource limits. Do not include private addresses or credentials.
+      description: Include your home hardware, host OS/version, CPU architecture, and Docker image tag (digest if available). Mention VPN/proxy/tunnel use, configured TZ, and custom image/resource limits. Do not include private addresses or credentials.
       placeholder: "Home NAS; model; OS/version; amd64 or arm64; Docker image tag; TZ; VPN/proxy/tunnel or none"
     validations:
       required: true

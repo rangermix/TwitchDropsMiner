@@ -79,6 +79,53 @@ process.stdout.write(JSON.stringify({resolved, warnings: warnings.length, before
     assert result["saves"] == 4
 
 
+def test_same_title_prefix_offers_both_names_without_saving_until_chosen():
+    result = run_javascript(["addGameFromSearch"], """
+const state = {settings:{games_to_watch:[]}, translations:{}};
+const availableGames = new Set(['Path of Exile 2']);
+const input = {value:''};
+const document = {getElementById: () => input};
+const writes = [];
+let prompt;
+function renderGamesToWatch() {}
+function renderChannels() {}
+function saveSettings() { writes.push([...state.settings.games_to_watch]); }
+function showConfirmModal(message, typed, choice) { prompt = {message, typed, choice}; }
+function search(name) { input.value=name; prompt=null; addGameFromSearch(); }
+search(' Path of Exile ');
+const labels = [prompt.choice.typed, prompt.choice.match];
+const before = writes.length;
+state.settings.games_to_watch=['Existing'];
+prompt.choice.onMatch();
+search('Path of Exile');
+const alreadySelected = prompt.choice;
+prompt.typed();
+search('path OF EXILE');
+const duplicate = prompt;
+state.settings.games_to_watch=[];
+search('PATH OF EXILE');
+availableGames.clear();availableGames.add('Base: Deluxe');
+search('Base');
+const edition = prompt.choice.match;
+state.settings.games_to_watch=['Base: DELUXE'];
+prompt.choice.onMatch();
+availableGames.clear();availableGames.add('Cost $& II');
+search('Cost $&');
+const literal = prompt.message;
+process.stdout.write(JSON.stringify({labels,before,alreadySelected,duplicate,writes,edition,literal}));
+""")
+    assert result["labels"] == ["Path of Exile", "Path of Exile 2"]
+    assert result["before"] == 0
+    assert result["alreadySelected"] is None and result["duplicate"] is None
+    assert result["writes"] == [
+        ["Existing", "Path of Exile 2"],
+        ["Existing", "Path of Exile 2", "Path of Exile"],
+        ["Path of Exile"],
+    ]
+    assert result["edition"] == "Base: Deluxe"
+    assert "Cost $&" in result["literal"]
+
+
 def test_confirmation_focus_escape_and_single_submission():
     result = run_javascript(["showConfirmModal"], """
 class Element {
@@ -112,12 +159,27 @@ showConfirmModal('second', () => confirmed++);
 const nextAccept = document.body.children[0].children[0].children[1].children[1];
 nextAccept.onclick();
 nextAccept.onclick();
+const choices = [];
+showConfirmModal('choose', () => choices.push('manual'), {
+    typed: '<typed>', match: 'Game 2', onMatch: () => choices.push('catalog')
+});
+const choose = document.body.children[0];
+const [dismiss, manual, match] = choose.children[0].children[1].children;
+const tab = shiftKey => choose.events.keydown({key: 'Tab', shiftKey, preventDefault() {}});
+tab(true);
+const backwards = document.activeElement === match;
+tab(false);
+const wrapped = document.activeElement === dismiss;
+match.onclick();
+manual.onclick();
 process.stdout.write(JSON.stringify({focusedCancel, focusedConfirm, restored, count, confirmed,
+ backwards, wrapped, choices, titles: [manual.textContent, match.textContent],
  role: modal.attrs.role, modal: modal.attrs['aria-modal'], text: modal.children[0].textContent,
  labels: [cancel.textContent, accept.textContent], remaining: document.body.children.length}));
 """)
     assert result == {
         "focusedCancel": True, "focusedConfirm": True, "restored": True,
         "count": 1, "confirmed": 1, "role": "dialog", "modal": "true",
+        "backwards": True, "wrapped": True, "choices": ["catalog"], "titles": ["<typed>", "Game 2"],
         "text": "<img src=x>", "labels": ["取消", "确认"], "remaining": 0,
     }

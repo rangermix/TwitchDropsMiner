@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from src.config.reward_priority import RewardPriority
 from src.config.settings import (
+    AutoClaimPolicy,
     IgnoredCampaigns,
     InventoryFilterSettings,
     MiningHoursSettings,
@@ -57,12 +58,14 @@ class SettingsManager:
         console: ConsoleOutputManager,
         on_change: Callable[[], None] | None = None,
         on_games_change: Callable[[], None] | None = None,
+        on_auto_claim_change: Callable[[], None] | None = None,
     ):
         self._broadcaster = broadcaster
         self._settings = settings
         self._console = console
         self._on_change = on_change
         self._on_games_change = on_games_change
+        self._on_auto_claim_change = on_auto_claim_change
         self._available_games: list[str] = []
         # Console lines and side effects of applied fields, run only after a successful save.
         self._pending_effects: list[Callable[[], None]] = []
@@ -150,6 +153,9 @@ class SettingsManager:
         requested_hours = settings_data.get("mining_hours")
         if requested_hours is not None:
             requested_hours = MiningHoursSettings.normalize(requested_hours)
+        auto_claim = None
+        if "auto_claim" in settings_data:
+            auto_claim = AutoClaimPolicy.merge(settings_data["auto_claim"], self._settings.auto_claim)
         notification_events = settings_data.get("notification_events")
         if notification_events is not None:
             notification_events = NotificationEventSettings.normalize(
@@ -183,6 +189,9 @@ class SettingsManager:
         prefer_followed = settings_data.get("prefer_followed_channels")
         if prefer_followed is not None and not isinstance(prefer_followed, bool):
             raise ValueError("invalid_prefer_followed_channels")
+        prefer_small = settings_data.get("prefer_small_streamers")
+        if prefer_small is not None and not isinstance(prefer_small, bool):
+            raise ValueError("invalid_prefer_small_streamers")
         ignored_campaigns = settings_data.get("ignored_campaigns")
         if ignored_campaigns is not None:
             ignored_campaigns = IgnoredCampaigns.normalize(ignored_campaigns)
@@ -194,6 +203,9 @@ class SettingsManager:
             drop_name_blacklist = DropIgnorePolicy.normalize_keywords(
                 drop_name_blacklist
             )
+        excluded_games = settings_data.get("excluded_games")
+        if excluded_games is not None:
+            excluded_games = DropIgnorePolicy.normalize_keywords(excluded_games)
 
         snapshot = {
             key: copy.deepcopy(value)
@@ -215,6 +227,9 @@ class SettingsManager:
         should_trigger_update |= self.check_and_update_setting(
             "drop_name_blacklist", drop_name_blacklist, True
         )
+        if self.check_and_update_setting("excluded_games", excluded_games, True):
+            self._settings.excluded_games_revision += 1
+            should_trigger_update = True
         should_trigger_update |= self.check_and_update_setting(
             "ignored_campaigns", ignored_campaigns, True
         )
@@ -225,6 +240,10 @@ class SettingsManager:
             "prefer_followed_channels", prefer_followed, True
         )
         should_trigger_update |= follows_changed
+        small_changed = self.check_and_update_setting(
+            "prefer_small_streamers", prefer_small, True
+        )
+        should_trigger_update |= small_changed
         should_trigger_update |= self.check_and_update_setting(
             "language", language, False, self._set_language
         )
@@ -260,6 +279,11 @@ class SettingsManager:
         should_trigger_update |= self.check_and_update_setting(
             "inventory_list_view", settings_data.get("inventory_list_view")
         )
+        # Track ordering across dashboards without restarting the miner for a display change.
+        grouping = settings_data.get("inventory_group_by_game")
+        if isinstance(grouping, bool) and grouping != self._settings.inventory_group_by_game:
+            self.check_and_update_setting("inventory_group_by_game", grouping)
+            self._settings.inventory_group_by_game_revision += 1
         should_trigger_update |= self.check_and_update_setting(
             "mining_benefits", settings_data.get("mining_benefits"), True
         )
@@ -272,7 +296,7 @@ class SettingsManager:
 
         if override_changed and isinstance(requested_allow_unlinked, bool):
             self._settings.allow_unlinked_campaigns = requested_allow_unlinked
-        if override_changed or follows_changed:
+        if override_changed or follows_changed or small_changed:
             self._settings.mining_opt_ins_revision = getattr(
                 self._settings, "mining_opt_ins_revision", 0
             ) + 1
@@ -280,6 +304,12 @@ class SettingsManager:
             self._settings.priority_list_only = requested_priority_list_only
         if requested_reward_priority is not None:
             self._settings.reward_priority = requested_reward_priority
+        auto_claim_changed = auto_claim is not None and auto_claim != self._settings.auto_claim
+        if auto_claim_changed:
+            assert auto_claim is not None
+            self._settings.auto_claim = auto_claim
+            self._settings.auto_claim_revision += 1
+            should_trigger_update = True
         self._settings.discord_webhook_url = new_webhook
         try:
             self._settings.save()
@@ -311,6 +341,8 @@ class SettingsManager:
 
         if should_trigger_update and self._on_change:
             self._on_change()
+        if auto_claim_changed and self._on_auto_claim_change:
+            self._on_auto_claim_change()
 
         return response_settings
 

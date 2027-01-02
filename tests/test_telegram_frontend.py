@@ -27,6 +27,12 @@ def run_javascript(names: list[str], script: str) -> None:
                 names.append(dependency)
     if 'updateSettingsUI' in names and 'reconcileMiningOptIns' not in names:
         names.append('reconcileMiningOptIns')
+    if ('updateSettingsUI' in names or 'saveExcludedGames' in names) and 'acceptExcludedGames' not in names:
+        names.append('acceptExcludedGames')
+    if 'updateSettingsUI' in names and 'acceptInventoryGrouping' not in names:
+        names.append('acceptInventoryGrouping')
+    if ('acceptInventoryGrouping' in names or 'acceptExcludedGames' in names) and 'acceptsSettingsRevision' not in names:
+        names.append('acceptsSettingsRevision')
     if 'updateSettingsUI' in names and 'renderWantedOrderInfo' not in names:
         # Settings tests do not render the Main tab's queue panel.
         functions.append('function renderWantedOrderInfo() {}')

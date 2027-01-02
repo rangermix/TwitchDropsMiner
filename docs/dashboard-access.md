@@ -16,7 +16,7 @@ background.
 The password protects the dashboard, its ordinary API, and live updates. The login
 page, authentication status, and `/healthz` remain available without a password.
 The Twitch browser viewer and login actions use the same dashboard password
-protection. See [Twitch login](authentication.md#dashboard-access-and-source-installations).
+protection. See [Twitch login](authentication.md#dashboard-access-and-container-isolation).
 
 ## Sessions and password changes
 

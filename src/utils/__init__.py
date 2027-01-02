@@ -31,6 +31,9 @@ from .json_utils import (
     merge_json,
 )
 
+# Proxy routing
+from .proxy import proxy_connector, request_proxy, socks_proxy
+
 # Rate limiting
 from .rate_limiter import RateLimiter
 
@@ -73,6 +76,10 @@ __all__ = [
     "task_wrapper",
     "invalidate_cache",
     "AwaitableValue",
+    # Proxy routing
+    "proxy_connector",
+    "request_proxy",
+    "socks_proxy",
     # Rate limiting
     "RateLimiter",
     # Schedule helpers
