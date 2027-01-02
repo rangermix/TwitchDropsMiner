@@ -331,6 +331,9 @@ class NativeChrome:
     LOGIN_URL = "https://www.twitch.tv/login"
     LOGIN_MESSAGE = "login"
     LOGIN_MISSING_CODE = "HELPER_LOGIN_MISSING"
+    # About 10 seconds at .25 each: on Windows the children of a killed browser
+    # can keep profile files locked after the process we waited for is gone.
+    PROFILE_ATTEMPTS = 40
 
     def __init__(self, executable: Path | None = None, *, startup_timeout: float = 30):
         self.executable = executable
@@ -605,7 +608,7 @@ class NativeChrome:
     async def _remove_profile(self) -> None:
         if self.profile is not None:
             profile = self.profile
-            for attempt in range(4):
+            for attempt in range(self.PROFILE_ATTEMPTS):
                 try:
                     # Python 3.12 is required; the repository's Mypy target is still 3.10.
                     shutil.rmtree(profile, onexc=self._remove_readonly)  # type: ignore[call-arg]
@@ -616,7 +619,7 @@ class NativeChrome:
                     if not profile.exists():
                         self.profile = None
                         break
-                    if attempt == 3:
+                    if attempt == self.PROFILE_ATTEMPTS - 1:
                         raise SessionError("HELPER_PROFILE_CLEANUP") from None
                     await asyncio.sleep(.25)
 

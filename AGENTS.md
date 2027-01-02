@@ -145,7 +145,6 @@ lang/                # Translation JSON files (20 languages)
 
 **src/__main__.py** - Entry point:
 
-- Parses command-line arguments
 - Initializes Settings, Twitch client, and WebGUIManager
 - Starts the FastAPI web server (uvicorn on port 8080)
 - Runs the main asyncio event loop
@@ -265,10 +264,16 @@ lang/                # Translation JSON files (20 languages)
 
 - REST API endpoints: `/api/status`, `/api/channels`, `/api/campaigns`, `/api/settings`, `/api/session`, `/api/session/finish`, `/api/session/retry`, `/api/session/logout`, `/api/session/vnc`, `/api/reload`, `/api/cache/clear`, `/api/close`, `/api/version`, `/api/history`, `/api/history/export.csv`, `/api/history/stats`
 - Socket.IO server for real-time bi-directional communication
+- Keep the short grace period for queued console lines before Uvicorn closes dashboard
+  connections on both miner and signal exits. Cancellation must still close connections.
 - The dashboard replaces its channel list on Socket.IO reconnect and batch updates.
   Idle cleanup with no wanted games cancels retired channels' delayed online checks
   before clearing the list. REST and reconnect snapshots derive the watching flag
   from the manager's current watched channel ID.
+  Match delayed claims by campaign and drop IDs before clearing dashboard progress.
+  Retire socket status before pool index reuse so late callbacks cannot change totals.
+  The pool owns retiring sockets until their callbacks drain, including after cancellation.
+  See `tests/test_dashboard_events.py`.
 - Serves static web frontend from `web/` directory
 - Integrates with WebGUIManager via `set_managers()`
 - The Settings **Clear All Cache** action discards local campaign, channel, and other
@@ -334,6 +339,9 @@ lang/                # Translation JSON files (20 languages)
 
 **src/config/settings.py** - Application settings:
 
+- Wait for the saved Mining list before queueing dashboard autosaves. Mining hours
+  and reward order each require their own loaded value. If a user tries to save
+  too early, show an error even while translations are loading.
 - Games to watch list (auto-populated from available campaigns if empty)
 - Available from v2.3.0, `priority_list_only` defaults to true. Disable it to append
   other eligible games to the runtime wanted queue without changing saved Mining list. Both modes use
@@ -424,7 +432,6 @@ lang/                # Translation JSON files (20 languages)
   the persistence and maintenance-timer regressions.
 - Language selection
 - Proxy support (including verification)
-- Logging and dump flags from command-line arguments
 - Persistence to JSON file (`settings.json`) in DATA_DIR. Read UTF-8 with or without a BOM.
   Flush and fsync the temporary file before replacement. Missing files use defaults;
   unreadable settings must not be overwritten, moved, or silently reset. Preserve
@@ -470,6 +477,10 @@ lang/                # Translation JSON files (20 languages)
 - Inventory filters (Status, Benefit Type, Game Search); Active/Upcoming/Expired use
   OR semantics; All / Linked / Not Linked narrows the result using Twitch-reported
   linkage, independently of mining eligibility. Finished opts claimed campaigns in.
+  Keep `gui.inventory.no_campaigns` for an empty inventory and
+  `gui.inventory.no_matching_campaigns` for campaigns hidden by filters.
+  Apply `gui.inventory.filters.search_placeholder` to `inventory-game-search`
+  and `gui.settings.search_games` to `games-filter` in Settings.
   Persist `inventory_filters.link_status`; migrate the previous `show_only_not_linked`
   checkbox before merging defaults. The older `show_not_linked` key stays ignored.
 - `allow_unlinked_campaigns` defaults false. Only explicit boolean true bypasses the
@@ -490,7 +501,20 @@ lang/                # Translation JSON files (20 languages)
   readings start the 60-second wait for a missing claim event. A later correction,
   real claim ID, sign-out or shutdown cancels it. Request fresh inventory, never
   construct a claim ID from minutes. Estimates, siblings and repeatable reward
-  grants are not proof of completion. See `tests/test_drop_claim_correctness.py`.
+  grants are not proof of completion. During the event wait and the in-flight
+  automatic claim, keep the campaign eligible if a successor would open
+  (`claim_unlocks_next`). Rank the successor (`opens_after_claim`) by its own type
+  and deadline. Exclude the pending prerequisite (`automatic_claim_expected`) even
+  if receiving its claim ID makes `can_earn()` true again. To preserve Manual Mode,
+  defer the games update until claim confirmation. If the claim fails, reload
+  inventory, which retries the claim, instead of resuming watching. If Twitch refuses
+  that retry, the drop and the drops behind it stop counting as earnable or wanted
+  (`claim_refused`) until a later claim succeeds or inventory reloads. Refresh the
+  inventory cards and wanted items when that flag changes. Keep the event refusal
+  time in the shared ledger so a fetch already in progress cannot count as a
+  fresh read. Only a returned claim status can establish refusal. Missing, malformed,
+  PENDING and UNKNOWN results require a newer inventory read before another attempt.
+  See `tests/test_drop_claim_correctness.py`.
 - Auto-claim defaults on. Resolve the campaign override first, then the game
   override, then the global setting. An explicit false overrides true. Key
   overrides by Twitch IDs and remove them when the user selects Inherit.
@@ -836,6 +860,9 @@ progress to an ignored drop while the miner intentionally targets another reward
   as the default. On macOS, users must quit the helper-owned browser instance to flush
   its profile. Keep the release-ready README, installation examples, login guide, and
   generated release-note instructions consistent with these behaviors.
+- Desktop helper cleanup waits for browser children to release temporary profile
+  files. Keep retries bounded and cancellation-safe. Report `HELPER_PROFILE_CLEANUP`
+  if the profile remains, without exposing its path. See `tests/test_login_helper.py`.
 - The helper's optional `--ca-file PATH` adds CA certificates for its TDM connection
   only, through `HelperHTTP.trust()`: system trust via truststore plus the file's
   certificates. Verification and hostname checks stay on. It is mutually exclusive
@@ -1054,6 +1081,11 @@ Keep artwork separate from progress and catalog reads. Match by campaign, group 
 reward ID; prefer public Twitch CDN thumbnails, then banners, then campaign images.
 Artwork failures must not remove campaigns. These operations have no persisted hashes.
 
+Treat an empty or undecodable claim reply as uncertain until a newer inventory
+read reconciles it. Direct HTTP reports `GQLException` and WEB sessions can report
+`SessionError` with REQUEST or RESPONSE. A duplicate event or an earlier read must
+not replay the claim or stop the miner.
+
 Regular inventory reads are all-or-nothing. A failed required read or details batch
 keeps the last complete snapshot and healthy channel, or waits in IDLE on first load.
 Maintenance retries after two minutes, doubling to the configured refresh interval.
@@ -1171,12 +1203,6 @@ source env/bin/activate
 ```bash
 # Run locally for development only (activate venv first!)
 source env/bin/activate && python main.py
-
-# With verbose logging (stackable: -vv, -vvv)
-source env/bin/activate && python main.py -v
-
-# Create data dump for debugging
-source env/bin/activate && python main.py --dump
 
 # Access the web interface at http://localhost:8080
 ```
@@ -1299,7 +1325,9 @@ protocol rejection; preserve rejection and target-cleanup assertions.
   outside Git, the Docker build context, and the wiki publication surface.
 - `.github/workflows/version-release.yml` is the release entry point. It must provision
   `uv`, update `src/version.py`, `pyproject.toml`, and `uv.lock` together, and validate all
-  three before creating a release branch or tag. Release notes read `GEMINI_API_KEY`
+  three before creating a release branch or tag. The version bump runs `uv lock`.
+  Compare the released dependency versions with the reviewed lockfile when shipping
+  dependency fixes. Release notes read `GEMINI_API_KEY`
   from the step environment and send it as a header, never as an argument or URL.
   Keep data preservation and session recovery instructions in the current installation
   and authentication guides. Prepare versioned frontend cache keys through the
@@ -1325,9 +1353,8 @@ protocol rejection; preserve rejection and target-cleanup assertions.
 
 ### Manual Testing
 
-1. Run with `-vvv` for maximum verbosity (levels: -v, -vv, -vvv, -vvvv)
-2. Check log files in `./logs/` directory
-3. Monitor web GUI console output and browser developer tools
+1. Check log files in `./logs/` directory
+2. Monitor web GUI console output and browser developer tools
 
 ## Web GUI Architecture
 
@@ -1397,6 +1424,9 @@ The application uses a web-based interface accessible via browser:
   pull current base images and bypass cached package-install layers.
   Copy noVNC browser assets from a separate stage; the application's authenticated VNC
   proxy replaces websockify, so its unused server dependencies stay out of the runtime.
+- Copy the repository `LICENSE` to `/app/LICENSE` in the runtime image. Keep the same
+  notice in native helper archives. Helper builds use the locked truststore version,
+  so check the lock as well as the image when updating TLS dependencies.
 - Installs dependencies from `pyproject.toml`, then removes installed pip and its vendored
   modules; Python's bundled `ensurepip` bootstrap wheel remains. Dependency changes
   require rebuilding the image.
@@ -1455,6 +1485,9 @@ by drop ID. The History tab provides game/date filters, pagination, statistics, 
 and confirmed local deletion. Date-only filters mean midnight UTC; aware timestamps
 preserve their instant. CSV attachment names use UTF-8 percent encoding with an ASCII
 fallback. History text is defined in `gui.history` for every locale and rendered as text.
+Validate new entries before appending them. A missing Twitch reward name must not
+interrupt announcements or change eligibility. In v1 history, read null drop titles
+as empty strings and omit null reward names, keeping claim IDs and named rewards.
 The loader accepts UTF-8 with a BOM and preserves invalid or unsupported files as
 `.bad` backups with unique names. A failed read or backup disables writes for that
 run and leaves the original in place. Writes flush and sync a temporary snapshot
