@@ -69,6 +69,7 @@ class WebGUIManager:
             on_ignored_campaigns_change=self._refresh_ignored_campaigns,
             on_idle_change=lambda: self._twitch._watch_service.idle.wake(),
             current_user=lambda: IdleEvents.current_user(self._twitch),
+            server_instance=getattr(twitch, "_pause_instance_id", None),
         )
 
         # Selected channel tracking (set by web client)

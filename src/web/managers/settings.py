@@ -11,13 +11,13 @@ from typing import TYPE_CHECKING, Any
 from src.config.reward_priority import RewardPriority
 from src.config.settings import (
     AutoClaimPolicy,
-    IdleActionSettings,
     IdleChannelSettings,
     IgnoredCampaigns,
     InventoryFilterSettings,
     MiningHoursSettings,
     NotificationEventSettings,
     PredictionPolicy,
+    Settings,
     default_settings,
 )
 from src.i18n.translator import _
@@ -42,7 +42,6 @@ def _format_mining_hours(value: Any) -> str:
 
 
 if TYPE_CHECKING:
-    from src.config.settings import Settings
     from src.web.managers.broadcaster import WebSocketBroadcaster
     from src.web.managers.console import ConsoleOutputManager
 
@@ -65,6 +64,7 @@ class SettingsManager:
         on_ignored_campaigns_change: Callable[[set[str]], None] | None = None,
         on_idle_change: Callable[[], None] | None = None,
         current_user: Callable[[], int | None] | None = None,
+        server_instance: str | None = None,
     ):
         self._broadcaster = broadcaster
         self._settings = settings
@@ -75,6 +75,7 @@ class SettingsManager:
         self._on_ignored_campaigns_change = on_ignored_campaigns_change
         self._on_idle_change = on_idle_change
         self._current_user = current_user
+        self._server_instance = server_instance
         self._available_games: list[str] = []
         # Console lines and side effects of applied fields, run only after a successful save.
         self._pending_effects: list[Callable[[], None]] = []
@@ -97,7 +98,7 @@ class SettingsManager:
             saved = settings["predictions"]
             user_id = self._current_user() if self._current_user else None
             settings["predictions"] = {
-                **saved, "user_id": user_id or 0,
+                **saved, "user_id": user_id or 0, "instance_id": self._server_instance,
                 "enabled": saved["enabled"] and saved["user_id"] == user_id,
             }
         settings.pop("last_notified_releases", None)
@@ -232,13 +233,20 @@ class SettingsManager:
                 raise ValueError(f"invalid_{key}")
         predictions = None
         if "predictions" in settings_data:
-            predictions = PredictionPolicy.validate(settings_data["predictions"])
+            submitted = settings_data["predictions"]
+            # A restored backup can repeat an old revision on a different server run.
+            if (not isinstance(submitted, dict) or not self._server_instance
+                    or submitted.get("instance_id") != self._server_instance):
+                raise ValueError("stale_predictions")
+            predictions = PredictionPolicy.validate({
+                key: value for key, value in submitted.items() if key != "instance_id"
+            })
             user_id = self._current_user() if self._current_user else None
             if (not user_id or predictions["user_id"] != user_id
                     or predictions["revision"] != self._settings.predictions["revision"]):
                 raise ValueError("stale_predictions")
             predictions["revision"] += 1
-            if predictions["enabled"] and not IdleActionSettings.valid_revision(predictions["revision"]):
+            if predictions["enabled"] and not Settings.valid_revision(predictions["revision"]):
                 raise ValueError("invalid_predictions")
 
         snapshot = {

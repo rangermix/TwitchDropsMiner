@@ -9,7 +9,7 @@ from tests.test_telegram_frontend import run_javascript
 
 
 ROOT = Path(__file__).resolve().parents[1]
-FUNCTIONS = ["renderPredictions", "syncPredictionUser", "savePredictions", "predictionError"]
+FUNCTIONS = ["acceptPredictionServer", "renderPredictions", "syncPredictionUser", "savePredictions", "predictionError"]
 SETUP = r"""
 const assert = require('node:assert/strict');
 const elements = {};
@@ -23,7 +23,7 @@ const document = {getElementById(id) {
 const find=id=>document.getElementById(id);
 const state = {login:{user_id:42},translations:{gui:{settings:{predictions:{save_error:'Verify settings'}}}}};
 const toggle=find('predictions-enabled'), percent=find('prediction-percent'), maximum=find('prediction-maximum');
-const initial={enabled:false, strategy:'most_voted', percent:1, maximum:100, revision:0, user_id:42};
+const initial={enabled:false, strategy:'most_voted', percent:1, maximum:100, revision:0, user_id:42, instance_id:'A'};
 renderPredictions(initial);
 assert.equal(toggle.checked,false);
 assert.equal(percent.value,1);
@@ -107,5 +107,29 @@ def test_replacement_account_never_inherits_settings_or_late_success():
     state.login={user_id:null};
     await syncPredictionUser();
     assert.ok(!toggle.checked && find('prediction-settings').disabled);
+})().catch(error=>{console.error(error);process.exitCode=1;});
+""")
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is required for frontend tests")
+def test_restore_with_lower_revision_replaces_screen_and_blocks_old_response():
+    run_javascript(FUNCTIONS, SETUP + r"""
+(async()=>{
+    renderPredictions({...initial,revision:4});
+    toggle.checked=true;
+    const stale=savePredictions();
+    const restored={...initial,instance_id:'B',revision:1,enabled:true,percent:9};
+    acceptPredictionServer(restored);
+    renderPredictions(restored);
+    assert.ok(toggle.checked && percent.disabled && percent.value===9);
+    toggle.checked=false;
+    const stop=savePredictions();
+    replies[0]({success:true,settings:{predictions:{...initial,enabled:true,revision:5}}});
+    await stale;
+    assert.equal(state.predictions.instance_id,'B');
+    assert.ok(find('prediction-settings').disabled);
+    replies[1]({success:true,settings:{predictions:{...restored,enabled:false,revision:2}}});
+    await stop;
+    assert.ok(!toggle.checked && !percent.disabled && !find('prediction-settings').disabled);
 })().catch(error=>{console.error(error);process.exitCode=1;});
 """)

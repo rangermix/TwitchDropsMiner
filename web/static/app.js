@@ -250,6 +250,7 @@ socket.on('initial_state', (data) => {
         }
     }
 
+    if (data.settings?.predictions) acceptPredictionServer(data.settings.predictions);
     if (data.settings) updateSettingsUI(data.settings, true);
     if (data.login) updateLoginStatus(data.login);
     if (data.manual_mode) updateManualModeUI(data.manual_mode);
@@ -3330,10 +3331,19 @@ function onPreferSmallChange() {
         'Could not save the small streamers option. Please try again.');
 }
 
+function acceptPredictionServer(snapshot) {
+    // Only the reconnect snapshot can replace the server that owns the current revision.
+    if (state.predictions?.instance_id !== snapshot.instance_id) {
+        state.predictions = snapshot;
+        state.predictionSaving = null;
+    }
+}
+
 function renderPredictions(snapshot) {
     const previous = state.predictions;
     const user = state.login?.user_id;
-    if (snapshot && (!user || user === snapshot.user_id)
+    if (snapshot && (!previous || snapshot.instance_id === previous.instance_id)
+        && (!user || user === snapshot.user_id)
         && (!previous || previous.user_id !== user || snapshot.revision > previous.revision)) {
         state.predictions = snapshot;
     }
@@ -3345,7 +3355,7 @@ function renderPredictions(snapshot) {
     toggle.checked = Boolean(activeUser && saved.enabled);
     if (!activeUser) return;
     // Keep unsaved limits while off, even if another tab saves an unrelated setting.
-    const version = `${user}-${saved.revision}`;
+    const version = `${saved.instance_id}-${user}-${saved.revision}`;
     for (const key of ['strategy', 'percent', 'maximum']) {
         const input = document.getElementById(`prediction-${key}`);
         if (group.dataset.version !== version) input.value = saved[key];
@@ -3397,7 +3407,7 @@ async function savePredictions() {
             next[key] = input.valueAsNumber;
         }
     }
-    state.predictionSaving = true;
+    state.predictionSaving = next;
     document.getElementById('prediction-settings').disabled = true;
     document.getElementById('prediction-error').hidden = true;
     try {
@@ -3418,8 +3428,10 @@ async function savePredictions() {
             predictionError();
         }
     } finally {
-        state.predictionSaving = false;
-        renderPredictions();
+        if (state.predictionSaving === next) {
+            state.predictionSaving = null;
+            renderPredictions();
+        }
     }
 }
 

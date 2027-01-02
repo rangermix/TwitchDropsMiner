@@ -58,7 +58,7 @@ class PredictionPolicy:
             and type(value["enabled"]) is bool
             and type(value["user_id"]) is int and 0 <= value["user_id"] < 2**53
             and (not value["enabled"] or value["user_id"] > 0)
-            and IdleActionSettings.valid_revision(value["revision"])
+            and Settings.valid_revision(value["revision"])
             and isinstance(value["strategy"], str) and value["strategy"] in cls.STRATEGIES
             and type(value["percent"]) is int and 1 <= value["percent"] <= 100
             and type(value["maximum"]) is int and cls.MINIMUM <= value["maximum"] <= 250_000

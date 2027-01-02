@@ -18,6 +18,10 @@ def policy(**kwargs):
     return {**PredictionPolicy.DEFAULT, "user_id": 42, "enabled": True, **kwargs}
 
 
+def submitted(**kwargs):
+    return {**policy(**kwargs), "instance_id": "server-a"}
+
+
 @pytest.fixture
 def path(monkeypatch, tmp_path):
     target = tmp_path / "settings.json"
@@ -32,12 +36,15 @@ async def test_explicit_account_opt_in_round_trip_and_stale_requests(path, monke
     wake = MagicMock()
     user = 42
     events = AsyncMock()
-    manager = SettingsManager(events, settings, MagicMock(), on_idle_change=wake, current_user=lambda: user)
+    manager = SettingsManager(
+        events, settings, MagicMock(), on_idle_change=wake, current_user=lambda: user, server_instance="server-a"
+    )
     monkeypatch.setattr(web_app, "gui_manager", SimpleNamespace(settings=manager))
-    request = SettingsUpdate(predictions=policy(strategy="most_points", percent=4, maximum=250))
+    request = SettingsUpdate(predictions=submitted(strategy="most_points", percent=4, maximum=250))
     response = await web_app.update_settings(request)
     saved = {**request.predictions, "revision": 1}
-    assert response["settings"]["predictions"] == saved == Settings().predictions
+    assert response["settings"]["predictions"] == saved
+    assert Settings().predictions == {key: value for key, value in saved.items() if key != "instance_id"}
     assert Settings().predictions_enabled
     wake.assert_called_once_with()
     await asyncio.sleep(0)
@@ -49,10 +56,10 @@ async def test_explicit_account_opt_in_round_trip_and_stale_requests(path, monke
             assert public["percent"] == 4 and "42" not in json.dumps(public)
         with pytest.raises(HTTPException) as exc:
             await web_app.update_settings(SettingsUpdate(
-                predictions=policy(revision=0 if user == 42 else 1), dark_mode=True,
+                predictions=submitted(revision=0 if user == 42 else 1), dark_mode=True,
             ))
         assert exc.value.status_code == 422 and exc.value.detail == "invalid_settings"
-        assert settings.predictions == saved and not settings.dark_mode
+        assert settings.predictions == Settings().predictions and not settings.dark_mode
     user = 42
     manager.update_settings({"predictions": {**saved, "enabled": False}})
     assert not Settings().predictions_enabled and Settings().predictions["revision"] == 2
@@ -63,10 +70,12 @@ async def test_explicit_account_opt_in_round_trip_and_stale_requests(path, monke
 async def test_save_failure_does_not_authorize_spending(path):
     settings = Settings()
     wake = MagicMock()
-    manager = SettingsManager(AsyncMock(), settings, MagicMock(), on_idle_change=wake, current_user=lambda: 42)
+    manager = SettingsManager(
+        AsyncMock(), settings, MagicMock(), on_idle_change=wake, current_user=lambda: 42, server_instance="server-a"
+    )
     settings.save = MagicMock(side_effect=OSError("disk full"))
     with pytest.raises(OSError):
-        manager.update_settings({"predictions": policy(), "dark_mode": True})
+        manager.update_settings({"predictions": submitted(), "dark_mode": True})
     assert settings.predictions == PredictionPolicy.DEFAULT and not settings.dark_mode
     assert not path.exists()
     wake.assert_not_called()
@@ -83,16 +92,27 @@ def test_bad_file_or_update_never_enables_fallback_spending(path, bad):
     path.write_text(json.dumps({"predictions": bad, "dark_mode": True}), encoding="utf-8")
     settings = Settings()
     assert settings.predictions == PredictionPolicy.DEFAULT and settings.dark_mode
-    manager = SettingsManager(AsyncMock(), settings, MagicMock(), current_user=lambda: 42)
+    manager = SettingsManager(AsyncMock(), settings, MagicMock(), current_user=lambda: 42, server_instance="server-a")
     with pytest.raises(ValueError):
-        manager.update_settings({"predictions": bad, "dark_mode": False})
+        posted = {**bad, "instance_id": "server-a"} if isinstance(bad, dict) else bad
+        manager.update_settings({"predictions": posted, "dark_mode": False})
     assert settings.predictions == PredictionPolicy.DEFAULT and settings.dark_mode
 
 
 def test_out_of_range_next_revision_cannot_enable_an_uneditable_policy(path):
     settings = Settings()
     settings.predictions["revision"] = 2**52 - 1
-    manager = SettingsManager(AsyncMock(), settings, MagicMock(), current_user=lambda: 42)
+    manager = SettingsManager(AsyncMock(), settings, MagicMock(), current_user=lambda: 42, server_instance="server-a")
     with pytest.raises(ValueError):
-        manager.update_settings({"predictions": policy(revision=2**52 - 1)})
+        manager.update_settings({"predictions": submitted(revision=2**52 - 1)})
+    assert not settings.predictions_enabled and not path.exists()
+
+
+def test_late_enable_after_restart_does_not_apply_to_same_revision(path):
+    settings = Settings()
+    manager = SettingsManager(AsyncMock(), settings, MagicMock(), current_user=lambda: 42, server_instance="server-b")
+    stale = submitted()
+    assert manager.get_settings()["predictions"]["revision"] == stale["revision"]
+    with pytest.raises(ValueError):
+        manager.update_settings({"predictions": stale})
     assert not settings.predictions_enabled and not path.exists()
