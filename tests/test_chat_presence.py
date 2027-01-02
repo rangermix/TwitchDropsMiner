@@ -424,6 +424,63 @@ async def test_idle_setting_writes_from_the_previous_process_are_rejected(tmp_pa
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is required for frontend tests")
+def test_list_settings_restore_on_new_instance_without_replaying_pending_edits():
+    run_javascript(
+        ["updateSettingsUI", "toggleMiningHoursRange", "saveListSetting", "parseDropNameBlacklist"],
+        PRIORITY_SETUP + r"""
+const keys = ['idle_channels', 'excluded_games', 'preferred_channels', 'preferred_stream_tags'];
+const box = key => document.getElementById(key.replaceAll('_', '-'));
+const a = 'a'.repeat(32), b = 'b'.repeat(32);
+const snapshot = (id, name, revision) => ({games_to_watch:[], idle_instance_id:id,
+    ...Object.fromEntries(keys.flatMap(key => [[key,[name]], [`${key}_revision`,revision]]))});
+const writes = [];
+global.fetch = (url, options) => new Promise(resolve => writes.push({
+    request:JSON.parse(options.body),
+    finish:settings => resolve({ok:true,json:async()=>({success:true,settings})})
+}));
+(async () => {
+    state.pauseInstance = a;
+    updateSettingsUI(snapshot(a,'running',51),true);
+    for (const key of keys) box(key).value = 'typing';
+    updateSettingsUI(snapshot(a,'newer',52),true);
+    for (const key of keys) {
+        assert.equal(box(key).value,'typing');
+        assert.deepEqual(state.settings[key],['newer']);
+    }
+    const old = saveListSetting('idle_channels');
+    await Promise.resolve();
+    box('idle_channels').value = 'queued';
+    const queued = saveListSetting('idle_channels');
+    state.pauseInstance = b;
+    updateSettingsUI(snapshot(b,'restored',0),true);
+    updateSettingsUI(snapshot(a,'stale',99),true);
+    for (const key of keys) {
+        assert.equal(box(key).value,'restored');
+        assert.deepEqual(state.settings[key],['restored']);
+        assert.equal(state.settings[`${key}_revision`],0);
+    }
+    box('idle_channels').value = 'current';
+    const current = saveListSetting('idle_channels');
+    await Promise.resolve();
+    assert.equal(writes.length,2);
+    assert.equal(writes[0].request.idle_instance_id,a);
+    assert.deepEqual(writes[1].request,{idle_channels:['current'],idle_instance_id:b});
+    writes[0].finish(snapshot(a,'late',53));
+    await old;
+    assert.equal(writes.length,2);
+    await queued;
+    assert.equal(box('idle_channels').value,'current');
+    assert.equal(state.settings.idle_channels_revision,0);
+    writes[1].finish(snapshot(b,'saved',1));
+    await current;
+    assert.equal(box('idle_channels').value,'saved');
+    assert.equal(state.settings.idle_channels_revision,1);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+""",
+    )
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is required for frontend tests")
 def test_reconnect_to_restored_settings_replaces_old_revision_and_in_flight_save():
     source = APP_JS.read_text(encoding="utf-8")
     start = source.index("socket.on('initial_state'")
