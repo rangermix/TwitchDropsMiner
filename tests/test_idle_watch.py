@@ -43,6 +43,8 @@ class Miner:
         self.rows = {"one": user(1), "two": user(2), "three": user(3)}
         self.sent, self.status, self.lines = [], ["Idle"], []
         self.settings = SimpleNamespace(idle_channels=logins)
+        self.channels = {}
+        self._manual_target_channel = None
         self.watching_channel = AwaitableValue()
         self.mining_time = self._inventory_loaded = True
         self._state_change = asyncio.Event()
@@ -509,6 +511,91 @@ async def test_ban_and_lift_cross_only_matching_idle_and_drop_channels(monkeypat
         assert await idle([ban_reply(None)]) == [1, 2]
         assert [ch.id for ch in service.banned_channels] == [3]
         assert await drops(TimeoutError()) == [1]
+
+
+@pytest.mark.asyncio
+async def test_idle_ban_blocks_real_online_callback_and_lift_restores_it(tmp_path, monkeypatch):
+    client = real_miner(tmp_path, monkeypatch)
+    client.settings = MagicMock(
+        games_to_watch=[], priority_list_only=True, excluded_games=[], reward_priority=[],
+        prefer_followed_channels=False, prefer_small_streamers=False, mining_hours={"mode": "always"},
+        idle_channels=["one", "two"],
+    )
+    _campaign(client, TEST_GAME, acl=False)
+    client.gui.channels.get_selection.return_value = None
+    tracked = _channel(client, TEST_GAME, id=1)
+    unrelated = _channel(client, TEST_GAME, id=3)
+    client.channels.update({1: tracked, 3: unrelated})
+    assert client.can_watch(tracked)
+    client.gql_request = AsyncMock(side_effect=[
+        [user(1), user(2)], [ban_reply({"isPermanent": True}), ban_reply({"isPermanent": True}, "2")],
+        [user(1), user(2)], [ban_reply(None)],
+    ])
+    idle = client._watch_service.idle
+    assert await idle._live_channels(["one", "two"], []) == []
+    client.on_channel_update(tracked, None, tracked._stream)
+    assert not client.watching_channel.has_value() and not client.can_watch(tracked)
+    assert client.can_watch(unrelated) and set(client.channels) == {1, 3}
+    assert [ch.id for ch in await idle._live_channels(["one", "two"], [])] == [1]
+    client.on_channel_update(tracked, None, tracked._stream)
+    assert client.watching_channel.get_with_default(None) is tracked
+
+
+@pytest.mark.asyncio
+async def test_idle_ban_syncs_retained_objects_even_when_not_tracked(tmp_path, monkeypatch):
+    client = real_miner(tmp_path, monkeypatch)
+    client.settings.idle_channels = ["one"]
+    watched = _channel(client, TEST_GAME, id=1)
+    manual = _channel(client, TEST_GAME, id=1)
+    client.watching_channel.set(watched)
+    client._manual_target_channel = manual
+    client.gql_request = AsyncMock(side_effect=[
+        [user(1)], [ban_reply({"isPermanent": True})],
+        [user(1)], TimeoutError(),
+        [user(1)], [ban_reply(None)],
+    ])
+    for expected in (True, True, False):
+        await client._watch_service.idle._live_channels(["one"], [])
+        assert watched.banned is manual.banned is expected
+        assert not client.channels
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("first", ["idle", "drops"])
+async def test_late_lift_cannot_override_a_newer_ban_for_the_same_id(monkeypatch, first):
+    miner = Miner(monkeypatch, ["one", "two"])
+    service = miner._channel_service
+    entered, release = asyncio.Event(), asyncio.Event()
+    candidate = Channel(miner, id=1, login="one")
+
+    async def answer(ops):
+        if "query" not in ops[0]:
+            return await miner.answer(ops)
+        if not entered.is_set():
+            entered.set()
+            await release.wait()
+            return [ban_reply(None), ban_reply({"isPermanent": True}, "2")]
+        return [ban_reply({"isPermanent": True})]
+
+    miner.gql_request.side_effect = answer
+
+    async def check(source, both):
+        if source == "idle":
+            miner.settings.idle_channels = ["one", "two"] if both else ["one"]
+            return await miner.idle._live_channels(miner.settings.idle_channels, [])
+        channels = [candidate, Channel(miner, id=2, login="two")] if both else [candidate]
+        return await service.filter_banned_channels(channels)
+
+    old = asyncio.create_task(check(first, True))
+    try:
+        await asyncio.wait_for(entered.wait(), 2)
+        assert await check("drops" if first == "idle" else "idle", False) == []
+    finally:
+        release.set()
+    assert await old == []  # ID 2 from the old batch still applies, its stale lift of ID 1 does not.
+    assert candidate.banned
+    miner.gql_request.side_effect = TimeoutError
+    assert await service.filter_banned_channels([Channel(miner, id=1, login="one")]) == []
 
 
 @pytest.mark.asyncio
