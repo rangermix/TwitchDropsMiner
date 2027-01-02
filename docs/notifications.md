@@ -71,18 +71,27 @@ missing; the absence of a Telegram message does not mean a claim failed.
 
 ## Discord webhook setup
 
+Sending alerts to an existing thread requires a Docker image built from the latest source.
+
 1. In your Discord server, open the target channel's **Edit Channel → Integrations →
    Webhooks** settings and create a webhook. You need permission to manage webhooks.
 2. Copy its URL and enter it in **Settings → Notifications → Discord Notifications**. TDM accepts
-   `https://discord.com/api/webhooks/ID/TOKEN` URLs; extra query parameters, alternate
-   hosts and redirects are rejected. The URL contains a secret: keep it private.
+   `https://discord.com/api/webhooks/ID/TOKEN` URLs. For a forum or media channel,
+   append `?thread_id=THREAD_ID`. Replace `THREAD_ID` with the numeric ID of an
+   existing post in that channel. Use only digits, with no leading zeros. TDM does
+   not create threads. It rejects other parameters, alternate hosts and redirects.
+   Keep the full URL private.
 3. Select **Test Connection** to send one test message and save the URL, or **Save
    Settings** to save without sending a message. A failed save remains an error even
    when the test message was delivered.
 
 Leave the URL blank to reuse the saved webhook. The browser receives only a masked
-placeholder. **Remove Webhook** deletes the saved URL and disables Discord alerts;
-enter a new URL to enable them again. This does not delete the webhook in Discord.
+placeholder. **Remove Webhook** deletes the saved URL and disables Discord alerts.
+Enter a new URL to enable them again. This does not delete the webhook in Discord.
+To change threads, enter the complete URL with the new thread ID. The destination
+applies to connection tests and all enabled Discord alerts.
+If saving fails, the dashboard keeps the URL in the input so you can retry. After
+signing out or reconnecting, paste the URL again before testing a new destination.
 
 Discord alerts cover live-event, startup and inventory claims just like Telegram.
 Claim embeds include the first available public Twitch reward image. Bundles still
