@@ -542,6 +542,32 @@ class Twitch:
         if topics_to_remove:
             self.websocket.remove_topics(topics_to_remove)
 
+    def _limit_tracked_channels(
+        self, ordered: list[Channel], named: set[Channel], watching: Channel | None,
+    ) -> list[Channel]:
+        """Keep the current stream and best eligible choice before reserving named channels."""
+        if len(ordered) <= MAX_CHANNELS:
+            return ordered
+        best = next((ch for ch in ordered if self.can_keep_watching(ch)), None)
+        if self.is_manual_mode():
+            best = next((
+                ch for ch in ordered if ch == self._manual_target_channel and self.can_keep_watching(ch)
+            ), best)
+            if best is None:  # CHANNEL_SWITCH will leave manual mode.
+                best = next((ch for ch in ordered if self.can_watch(ch)), None)
+
+        def retention_rank(channel: Channel) -> int:
+            if channel == watching and self.can_keep_watching(channel):
+                return 0
+            if channel == best:
+                return 1
+            return 2 if channel in named else 3
+
+        removed = set(sorted(ordered, key=retention_rank)[MAX_CHANNELS:])
+        self._remove_channel_topics(removed)
+        # Subscription priority must not change the selection or dashboard order.
+        return [channel for channel in ordered if channel not in removed]
+
     async def run(self) -> None:
         """Main entry point for the miner - handles exit requests."""
         self.diagnostics.start_logs()
@@ -798,21 +824,27 @@ class Twitch:
                 no_acl: set[Game] = set()
                 flagless: set[Game] = set()
                 acl_channels: set[Channel] = set()
+                reward_channels: set[Channel] = set()
                 next_hour = datetime.now(UTC) + MINING_LOOKAHEAD
                 for campaign in self.inventory:
                     if campaign.game in self.wanted_games and campaign.can_earn_within(next_hour):
                         if campaign.allowed_channels:
-                            acl_channels.update(campaign.allowed_channels)
-                        elif isinstance(campaign, RewardCampaign):
+                            (
+                                reward_channels if isinstance(campaign, RewardCampaign) else acl_channels
+                            ).update(campaign.allowed_channels)
+                        elif isinstance(campaign, RewardCampaign) and campaign.sitewide:
                             flagless.add(campaign.game)
                         else:
-                            # Only regular campaigns need the drops-enabled lookup.
+                            # Regular and game-specific reward campaigns need drops enabled.
                             no_acl.add(campaign.game)
+                # A set keeps the first of equal channels: a regular campaign's one assumes drops.
+                acl_channels.update(reward_channels)
                 # remove all ACL channels that already exist from the other set
                 acl_channels.difference_update(new_channels)
                 # use the other set to set them online if possible
                 try:
                     await self.bulk_check_online(acl_channels)
+                    await self._channel_service.verify_reward_channels(acl_channels)
                 except (RequestException, aiohttp.ClientError, TimeoutError):
                     # A scheduled campaign boundary can coincide with an inventory outage.
                     # Keep tracking these channels for later stream updates.
@@ -835,7 +867,7 @@ class Twitch:
                             old._stream.drops_enabled = True
                     new_channels.update(found)
                 for game in flagless:
-                    # Reward campaigns progress on any live channel in the category. Added
+                    # Sitewide reward campaigns progress on any live channel in the category. Added
                     # after the lookup above, so a drops-enabled Channel is kept (set.update
                     # leaves an equal existing element in place).
                     new_channels.update(await self._discover_game_channels(game, drops_enabled=False))
@@ -860,20 +892,7 @@ class Twitch:
                     channel.remove()
                 ordered_channels = self._channel_service.order_for_selection(unbanned_channels)
                 watching_channel = self.watching_channel.get_with_default(None)
-                to_remove_channels = ordered_channels[MAX_CHANNELS:]
-                del ordered_channels[MAX_CHANNELS:]
-                if watching_channel is not None:
-                    # Keep the currently watched stream subscribed even when it
-                    # falls below the cap. Do not promote it in the selection order.
-                    for index, candidate in enumerate(to_remove_channels):
-                        if candidate.id == watching_channel.id and self.can_keep_watching(candidate):
-                            ordered_channels[-1], to_remove_channels[index] = candidate, ordered_channels[-1]
-                            break
-                if to_remove_channels:
-                    # tracked channels and gui were cleared earlier, so no need to do it here
-                    # just make sure to unsubscribe from their topics
-                    self._remove_channel_topics(to_remove_channels)
-                    del to_remove_channels
+                ordered_channels = self._limit_tracked_channels(ordered_channels, reward_channels, watching_channel)
                 # set our new channel list and update GUI in one batch
                 for channel in ordered_channels:
                     channels[channel.id] = channel

@@ -95,6 +95,8 @@ class Stream:
             viewers=stream["viewersCount"],
             title=settings["title"],
         )
+        # A channel whose flag is verified has none until Twitch confirms it.
+        result.drops_enabled = not channel._verify_drops
         if channel._stream is not None and result == channel._stream:
             result._stream_url = channel._stream._stream_url
         return result
@@ -460,7 +462,18 @@ class Channel:
         stream = copy(channel._stream)
         if stream is not None:
             stream.channel = self
-            if stream == self._stream and not channel._verify_drops:
+            if self.acl_based and self._verify_drops and not channel._verify_drops:
+                # A directory channel can become a named reward channel during a reload.
+                # Its flag only transfers to the same game and broadcast. Regular ACL
+                # channels assume Drops, so they provide no independent confirmation.
+                stream.drops_enabled = (
+                    stream == self._stream and stream.game == self.game
+                    and (self.drops_enabled or (not channel.acl_based and stream.drops_enabled))
+                )
+            elif stream == self._stream and (
+                not channel._verify_drops
+                or channel.acl_based and self.drops_enabled and stream.game == self.game
+            ):
                 # Preserve drop eligibility of the discovered copy for this broadcast.
                 stream.drops_enabled = self.drops_enabled
         self._set_stream(stream)
@@ -488,8 +501,23 @@ class Channel:
         if channel_data["stream"] is None:
             return None
         stream = Stream.from_get_stream(self, channel_data)
-        if self._verify_drops or not stream.drops_enabled:
-            stream.drops_enabled = await self.fetch_drops_enabled(stream.game)
+        if self._verify_drops:
+            try:
+                # GQL repeats some errors without a cap: leave time to keep the stream.
+                stream.drops_enabled = await asyncio.wait_for(
+                    self.fetch_drops_enabled(stream.game),
+                    timeout=STREAM_CHECK_TIMEOUT / 2 if self.acl_based else None,
+                )
+            except ExitRequest:
+                raise
+            except (MinerException, aiohttp.ClientError, TimeoutError, KeyError, TypeError):
+                if not self.acl_based:
+                    raise
+                # The reward that names this channel does not need the flag: keep the stream.
+                stream.drops_enabled = False
+            if self.acl_based and stream == self._stream and stream.game == self.game:
+                # AvailableDrops lists regular campaigns only: keep a flag confirmed for this broadcast.
+                stream.drops_enabled = stream.drops_enabled or self.drops_enabled
         return stream
 
     async def fetch_drops_enabled(self, game: Game | None) -> bool:
