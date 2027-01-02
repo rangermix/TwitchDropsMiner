@@ -56,11 +56,13 @@ async def test_service_error_retries_are_bounded():
 def _inventory_twitch(responses):
     twitch = SimpleNamespace(
         gui=MagicMock(), get_auth=AsyncMock(return_value=SimpleNamespace(user_id="uid")),
-        _drops={}, inventory=[], _campaigns={}, _mnt_triggers=deque(), _mnt_task=None,
+        _state=State.INVENTORY_FETCH, _drops={}, inventory=[], _campaigns={},
+        _mnt_triggers=deque(), _mnt_task=None,
         _maintenance_service=SimpleNamespace(run_maintenance_task=AsyncMock()),
         gql_request=AsyncMock(side_effect=responses),
         settings=SimpleNamespace(minimum_refresh_interval_minutes=30),
     )
+    twitch.gui.inv.finalize_batch = AsyncMock()
     return twitch
 
 

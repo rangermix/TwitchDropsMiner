@@ -256,6 +256,7 @@ class AuthSocketServer(socketio.AsyncServer):
         self.auth = auth
         self.tokens: dict[str, str] = {}
         self.expirations: dict[str, asyncio.TimerHandle] = {}
+        self._emit_lock = asyncio.Lock()
 
     def register(self, sid: str, scope: Scope) -> bool:
         token = self.auth.token(scope)
@@ -275,22 +276,36 @@ class AuthSocketServer(socketio.AsyncServer):
         if timer:
             timer.cancel()
 
+    def _allowed(self, sid: str) -> bool:
+        return sid in self.tokens and self.auth.allowed(self.tokens[sid])
+
     async def authorize(self, sid: str) -> bool:
-        if sid in self.tokens and self.auth.allowed(self.tokens[sid]):
+        if self._allowed(sid):
             return True
         await self.disconnect(sid)
         return False
 
-    async def prune(self) -> None:
+    def _unauthorized(self) -> set[str]:
         # Socket.IO creates a provisional room before running its connect handler.
         # Include those participants so a rejected handshake cannot receive a broadcast.
         participants = {sid for sid, _ in self.manager.get_participants("/", None)}
-        for sid in participants | self.tokens.keys():
-            await self.authorize(sid)
+        return {sid for sid in participants | self.tokens.keys() if not self._allowed(sid)}
 
-    async def emit(self, event, data=None, *args, **kwargs):
-        await self.prune()
-        return await super().emit(event, data, *args, **kwargs)
+    async def prune(self) -> None:
+        for sid in self._unauthorized():
+            await self.disconnect(sid)
+
+    async def emit(self, event, data=None, to=None, room=None, skip_sid=None, *args, **kwargs):
+        # Serialize packet enqueueing only. A disconnect can take time, and Socket.IO
+        # still includes the closing client in its rooms while sending DISCONNECT.
+        async with self._emit_lock:
+            blocked = self._unauthorized()
+            if blocked:
+                skipped = [skip_sid] if isinstance(skip_sid, str) else skip_sid or []
+                skip_sid = [*blocked, *skipped]
+            await super().emit(event, data, to, room, skip_sid, *args, **kwargs)
+        if blocked:
+            await self.prune()
 
 
 class AuthAPI:

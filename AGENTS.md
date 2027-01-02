@@ -272,7 +272,10 @@ lang/                # Translation JSON files (20 languages)
   pauses or stale display updates. Keep coverage in `tests/test_status_api.py`.
 - Keep the short grace period for queued console lines before Uvicorn closes dashboard
   connections on both miner and signal exits. Cancellation must still close connections.
-- The dashboard replaces its channel list on Socket.IO reconnect and batch updates.
+- The dashboard replaces channels and campaigns on Socket.IO reconnect and batch
+  updates, including empty snapshots. Refresh game link badges after replacing campaigns.
+  Keep the cancellation checkpoint before inventory batch cleanup. Cancellation during
+  progress updates must leave the serialized campaigns visible and single adds working.
   Idle cleanup with no wanted games cancels retired channels' delayed online checks
   before clearing the list. REST and reconnect snapshots derive the watching flag
   from the manager's current watched channel ID.
@@ -280,6 +283,8 @@ lang/                # Translation JSON files (20 languages)
   Retire socket status before pool index reuse so late callbacks cannot change totals.
   The pool owns retiring sockets until their callbacks drain, including after cancellation.
   See `tests/test_dashboard_events.py`.
+  Changes of only the viewer count wait up to 5 seconds and go out together as
+  `channel_viewers`; every other channel change goes out at once.
 - Serves static web frontend from `web/` directory
 - Integrates with WebGUIManager via `set_managers()`
 - The Settings **Clear All Cache** action discards local campaign, channel, and other
@@ -930,6 +935,9 @@ progress to an ignored drop while the miner intentionally targets another reward
 - `AuthSocketServer` rechecks authorization on events and broadcasts, disconnects revoked
   sessions, and schedules idle connections to close at expiry. Enabling auth must evict
   already connected anonymous clients before subsequent private broadcasts.
+  Exclude unauthorized sockets before sending, including those still disconnecting.
+  Keep packet enqueueing ordered and release the send lock before disconnecting clients
+  so a slow disconnect cannot delay inventory or channel updates for valid sessions.
 - `web/static/auth.js` owns login/settings behavior and adds the same-origin write header.
   A failed initial auth-status request must leave login available for retry without a
   reload; settings controls stay disabled until auth state is known.
@@ -1430,7 +1438,7 @@ The application uses a web-based interface accessible via browser:
 - `console_output` - New log lines
 - `channel_add/update/remove` - Channel list changes
 - `drop_progress` - Drop mining progress
-- `campaign_add` - New campaign added
+- `inventory_clear`, `inventory_batch_update` - Inventory reload: one clear, then every campaign in one event
 - `login_required` - Prompt for credentials
 - `settings_updated` - Settings changed
 
