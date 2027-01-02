@@ -544,6 +544,9 @@ function renderChannels() {
     // Get the games to watch list from settings
     const gamesToWatch = state.settings.games_to_watch || [];
     const gamesToWatchSet = new Set(gamesToWatch.map(g => g.toLowerCase()));
+    if (state.settings.cross_game_rewards?.length) {
+        for (const game of lastWantedTree) gamesToWatchSet.add(game.game_name.toLowerCase());
+    }
 
     // Only an explicit opt-in exposes fallback games. Keep the watched channel
     // visible while a settings update changes the selected-game filter.
@@ -1885,6 +1888,11 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
         settings = {...settings, mining_benefits: state.settings.mining_benefits};
     }
     settings = reconcileMiningOptIns(settings, authoritative, changedFields);
+    if (!acceptsSettingsRevision(settings, 'cross_game_rewards_revision', authoritative)
+        || !Array.isArray(settings.cross_game_rewards)) {
+        settings = {...settings, cross_game_rewards:state.settings.cross_game_rewards,
+            cross_game_rewards_revision:state.settings.cross_game_rewards_revision};
+    }
     settings = {...settings, ...acceptExcludedGames(settings, authoritative), ...acceptInventoryGrouping(settings, authoritative)};
     if (settings.auto_claim || state.settings.auto_claim) {
         settings = {...settings, ...acceptAutoClaimSettings(settings)};
@@ -2868,6 +2876,58 @@ function parseDropNameBlacklist(value) {
 const rewardTypes = ['BADGE', 'EMOTE', 'DIRECT_ENTITLEMENT', 'UNKNOWN'];
 const rewardLabelKeys = {BADGE: 'badge', EMOTE: 'emote', DIRECT_ENTITLEMENT: 'item', UNKNOWN: 'other'};
 let rewardPrioritySaving = false;
+function renderCrossGameRewards() {
+    const group = document.getElementById('cross-game-rewards');
+    const settings = state.settings;
+    const t = state.translations.gui?.settings || {};
+    const labels = state.translations.gui?.inventory?.filters || {};
+    document.getElementById('cross-game-rewards-title').textContent = t.cross_game_rewards_title || '';
+    document.getElementById('cross-game-rewards-help').textContent = t.cross_game_rewards_help || '';
+    const error = document.getElementById('cross-game-rewards-error');
+    if (!error.hidden && t.cross_game_rewards_error) error.textContent = t.cross_game_rewards_error;
+    group.disabled = !Array.isArray(settings.cross_game_rewards) || settings.priority_list_only === false
+        || state.crossGameSaving === true;
+    for (const box of group.querySelectorAll('input')) {
+        box.nextElementSibling.textContent = labels[rewardLabelKeys[box.value]] || box.value;
+        box.disabled = settings.mining_benefits?.[box.value] !== true;
+        if (!state.crossGameSaving) box.checked = settings.cross_game_rewards?.includes(box.value) === true;
+    }
+}
+
+async function onCrossGameRewardsChange() {
+    const group = document.getElementById('cross-game-rewards');
+    if (group.disabled) return;
+    const requested = [...group.querySelectorAll('input')].filter(box => box.checked).map(box => box.value);
+    const error = document.getElementById('cross-game-rewards-error');
+    error.hidden = true;
+    state.crossGameSaving = true;
+    group.disabled = true;
+    try {
+        const response = await fetch('/api/settings', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({cross_game_rewards: requested}),
+        });
+        if (!response.ok) throw new Error();
+        const {success, settings} = await response.json();
+        if (success !== true || JSON.stringify(settings?.cross_game_rewards) !== JSON.stringify(requested)) {
+            throw new Error();
+        }
+        if (acceptsSettingsRevision(settings, 'cross_game_rewards_revision', true)) {
+            state.settings.cross_game_rewards = settings.cross_game_rewards;
+            state.settings.cross_game_rewards_revision = settings.cross_game_rewards_revision;
+            renderChannels();
+            renderWantedOrderInfo();
+        }
+    } catch {
+        reportSettingsError(error, state.translations.gui?.settings?.cross_game_rewards_error ||
+            'Could not save rewards outside the Mining list. Try again.');
+        error.hidden = false;
+    } finally {
+        state.crossGameSaving = false;
+        renderCrossGameRewards();
+    }
+}
+
 function displayedRewardOrder() {
     const order = state.settings.reward_priority || [];
     return order.length ? [...order] : [...rewardTypes];
@@ -2877,6 +2937,7 @@ function renderRewardPriority(order = state.settings.reward_priority || []) {
     const labels = state.translations.gui?.inventory?.filters || {};
     const enabled = document.getElementById('reward-priority-enabled');
     if (!enabled) return;
+    if (typeof renderCrossGameRewards === 'function') renderCrossGameRewards();
     enabled.checked = order.length > 0;
     enabled.disabled = rewardPrioritySaving;
     for (const [id, key] of Object.entries({'reward-priority-title': 'reward_priority_title',
@@ -2915,6 +2976,7 @@ function renderRewardPriority(order = state.settings.reward_priority || []) {
         checkbox.addEventListener('change', () => {
             // Keep re-renders consistent while the generic settings save is queued.
             state.settings.mining_benefits = { ...state.settings.mining_benefits, [type]: checkbox.checked };
+            if (typeof renderCrossGameRewards === 'function') renderCrossGameRewards();
             status.textContent = checkbox.checked ? '' : (t.reward_priority_not_mined || 'Not mined');
             row.classList.toggle('excluded', !checkbox.checked);
             saveSettings();
@@ -3940,6 +4002,7 @@ document.addEventListener('DOMContentLoaded', () => {
         setInventoryGroupMode(!inventoryGroupingEnabled()));
     document.getElementById('reward-priority-enabled').addEventListener('change', event =>
         saveRewardPriority(event.target.checked ? displayedRewardOrder() : []));
+    document.getElementById('cross-game-rewards').addEventListener('change', onCrossGameRewardsChange);
     document.getElementById('priority-list-only').addEventListener('change', onPriorityModeChange);
     document.getElementById('language').addEventListener('change', saveSettings);
     document.getElementById('connection-quality').addEventListener('change', saveSettings);
@@ -4107,7 +4170,7 @@ function renderWantedOrderInfo() {
     lines.push(Array.isArray(settings.reward_priority) && settings.reward_priority.length
         ? wantedText('order_reward_types', 'Games in your Mining list are sorted by reward type, then by the earliest deadline for that type, then by saved list order. Change this in Settings → Mining → Reward types.')
         : wantedText('order_mining_list', 'Games in your Mining list follow its saved order.'));
-    if (settings.priority_list_only === false) {
+    if (settings.priority_list_only === false || settings.cross_game_rewards?.length) {
         lines.push(wantedText('order_fallback', 'Other eligible games are placed after Mining list games in the default order.'));
     }
     panel.replaceChildren(...lines.map(text => makeElement('p', {}, text)));
@@ -4309,6 +4372,7 @@ function renderWantedItems(tree) {
         return;
     }
     lastWantedTree = Array.isArray(tree) ? tree : [];
+    if (state.settings?.cross_game_rewards?.length) renderChannels();
 
     container.innerHTML = '';
 

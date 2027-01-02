@@ -1612,6 +1612,13 @@ offsets, and translated UI behavior.
 
 - Keep the public reward-type and ordering guide in `docs/usage.md#reward-types`,
   within the existing eight-guide wiki publication surface.
+- `cross_game_rewards` defaults to an empty set of exceptions. With strict list mode
+  on, intersect enabled BADGE, EMOTE and UNKNOWN choices with `mining_benefits`
+  for unlisted, non-excluded games only. Keep explicit games ahead of these games.
+  `DropsCampaign.mining_targets` narrows selection to eligible reward branches and
+  their unclaimed prerequisites. Keep inventory and actual claims independent.
+  Save the choices separately and use `cross_game_rewards_revision` to discard
+  stale replies. See `tests/test_cross_game_rewards.py` and its frontend companion.
 - `reward_priority` defaults to `[]` (disabled); enabled values must be an exact
   permutation of BADGE, EMOTE, DIRECT_ENTITLEMENT, UNKNOWN. `RewardPriority` owns
   normalization and shared type/deadline ranking. Preserve selected-game precedence

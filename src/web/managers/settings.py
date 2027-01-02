@@ -8,7 +8,7 @@ import logging
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from src.config.reward_priority import RewardPriority
+from src.config.reward_priority import CrossGameRewards, RewardPriority
 from src.config.settings import (
     AutoClaimPolicy,
     InventoryFilterSettings,
@@ -143,6 +143,9 @@ class SettingsManager:
         requested_reward_priority = settings_data.get("reward_priority")
         if requested_reward_priority is not None:
             requested_reward_priority = RewardPriority.normalize(requested_reward_priority)
+        cross_game_rewards = settings_data.get("cross_game_rewards")
+        if cross_game_rewards is not None:
+            cross_game_rewards = CrossGameRewards.normalize(cross_game_rewards)
         previous_priority_list_only = getattr(self._settings, "priority_list_only", True)
         requested_priority_list_only = settings_data.get("priority_list_only")
         priority_mode_changed = (
@@ -280,6 +283,9 @@ class SettingsManager:
         should_trigger_update |= self.check_and_update_setting(
             "mining_benefits", settings_data.get("mining_benefits"), True
         )
+        if self.check_and_update_setting("cross_game_rewards", cross_game_rewards, True):
+            self._settings.cross_game_rewards_revision += 1
+            should_trigger_update = True
         should_trigger_update |= self.check_and_update_setting(
             "mining_hours",
             requested_hours,

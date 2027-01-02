@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from dateutil.parser import isoparse
 
 from src.config.constants import MINING_LOOKAHEAD, State
-from src.config.reward_priority import RewardPriority
+from src.config.reward_priority import CrossGameRewards, RewardPriority
 from src.models.channel import Channel
 from src.models.drop import TimedDrop
 from src.models.game import Game
@@ -105,6 +105,29 @@ class DropsCampaign:
         """Return watch drops that the miner still needs for useful branches."""
         mineable_ids = self.mineable_drop_ids
         return tuple(drop for drop in self.watch_drops if drop.id in mineable_ids)
+
+    @property
+    def mining_targets(self) -> tuple[TimedDrop, ...]:
+        """Limit a strict list exception to matching rewards and their prerequisites."""
+        drops = self.mineable_watch_drops
+        allowed = CrossGameRewards.restriction(self._twitch.settings, self.game.name)
+        if allowed is None:
+            return drops
+
+        now = datetime.now(UTC)
+        available = {
+            drop.id for drop in drops
+            if drop.ends_at > now and drop.starts_at < self.ends_at
+            and not (drop.awaiting_account_link or drop.claim_held or drop.claim_refused)
+        }
+        branches = self._drop_ignore_evaluation().branches
+        targets: set[str] = set()
+        for drop in drops:
+            if (branch := branches.get(drop.id)) and branch <= available and any(
+                benefit.is_wanted(allowed) for benefit in drop.benefits
+            ):
+                targets.update(branch)
+        return tuple(drop for drop in drops if drop.id in targets)
 
     def get_drop_ignore_reason(self, drop_id: str) -> DropIgnoreReason | None:
         """Return the ignore reason for a drop, if one applies."""
@@ -220,7 +243,7 @@ class DropsCampaign:
     @property
     def first_drop(self) -> TimedDrop | None:
         drops: list[TimedDrop] = sorted(
-            (drop for drop in self.watch_drops if drop.can_earn()),
+            (drop for drop in self.mining_targets if drop.can_earn()),
             key=lambda d: d.remaining_minutes,
         )
         policy = RewardPriority(self._twitch.settings)
@@ -284,7 +307,7 @@ class DropsCampaign:
         # True if any of the containing drops can be earned, or a claim is about to open one:
         # leaving in those seconds would end Manual Mode and switch game.
         return self._base_can_earn(channel, ignore_channel_status) and any(
-            drop._base_can_earn() or drop.claim_unlocks_next for drop in self.drops
+            drop._base_can_earn() or drop.claim_unlocks_next for drop in self.mining_targets
         )
 
     def can_earn_within(self, stamp: datetime) -> bool:
@@ -296,7 +319,7 @@ class DropsCampaign:
             and self.ends_at > datetime.now(UTC)
             and self.starts_at < stamp
             and any(
-                drop._can_earn_within(stamp) or drop.claim_unlocks_next for drop in self.drops
+                drop._can_earn_within(stamp) or drop.claim_unlocks_next for drop in self.mining_targets
             )
         )
 

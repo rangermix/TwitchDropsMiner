@@ -18,7 +18,7 @@ import aiohttp
 from src.api.gql_client import private_gql_discovery
 from src.config import GQL_OPERATIONS, MAX_INT, GQLRawQuery
 from src.config.operations import FOLLOWED_LIVE_QUERY
-from src.config.reward_priority import RewardPriority
+from src.config.reward_priority import CrossGameRewards, RewardPriority
 from src.exceptions import ExitRequest, GQLException, MinerException
 from src.models.channel import Channel
 from src.models.reward_campaign import RewardCampaign
@@ -193,7 +193,7 @@ class ChannelService:
             for campaign in self._twitch.inventory
             if campaign.game in self._twitch.wanted_games
             and campaign.can_progress_on(channel)
-            for drop in campaign.mineable_watch_drops
+            for drop in campaign.mining_targets
             if drop.can_earn(channel)
         )
 
@@ -312,7 +312,7 @@ class ChannelService:
         priority = self.get_priority(channel)
         settings = getattr(self._twitch, "settings", None)
         policy = RewardPriority(settings)
-        fallback = settings is not None and getattr(settings, "priority_list_only", True) is False
+        fallback = getattr(settings, "priority_list_only", True) is False or CrossGameRewards.active(settings)
         if not fallback and not policy.enabled:
             return (0, priority)
         selected_names = {name.lower() for name in getattr(settings, "games_to_watch", [])}

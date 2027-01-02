@@ -46,6 +46,7 @@ class DropIgnoreEvaluation:
 
     reasons: dict[str, DropIgnoreReason]
     mineable_ids: frozenset[str]
+    branches: dict[str, frozenset[str]]
 
 
 class DropIgnorePolicy:
@@ -141,6 +142,7 @@ class DropIgnorePolicy:
             return branch
 
         mineable_ids: set[str] = set()
+        branches: dict[str, frozenset[str]] = {}
         for drop in drops:
             if (
                 drop.is_claimed
@@ -151,5 +153,6 @@ class DropIgnorePolicy:
                 continue
             if (branch := collect_branch(drop.id, frozenset())) is not None:
                 mineable_ids.update(branch)
+                branches[drop.id] = frozenset(branch)
 
-        return DropIgnoreEvaluation(reasons, frozenset(mineable_ids))
+        return DropIgnoreEvaluation(reasons, frozenset(mineable_ids), branches)

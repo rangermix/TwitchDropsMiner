@@ -15,6 +15,7 @@ from time import monotonic
 from typing import TYPE_CHECKING, NoReturn
 
 from src.config import CALL, GQL_OPERATIONS, WATCH_INTERVAL
+from src.config.reward_priority import CrossGameRewards
 from src.exceptions import RequestException
 from src.i18n import _
 from src.models import RewardCampaign
@@ -85,6 +86,8 @@ class WatchService:
         if drop is not None:
             # A refresh can replace a displayed drop with a new object under the same ID.
             if self._twitch._drops.get(drop.id) is not drop:
+                return False
+            if CrossGameRewards.active(self._twitch.settings) and drop not in drop.campaign.mining_targets:
                 return False
             campaigns = [drop.campaign]
 

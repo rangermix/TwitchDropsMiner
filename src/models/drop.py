@@ -499,10 +499,10 @@ class TimedDrop(BaseDrop):
 
     @property
     def claim_unlocks_next(self) -> bool:
-        """Whether a pending automatic claim opens another drop in this campaign."""
+        """Whether a pending automatic claim opens another mining target."""
         return self.automatic_claim_expected and any(
             self.id in drop.precondition_drops and drop.opens_after_claim
-            for drop in self.campaign.watch_drops
+            for drop in self.campaign.mining_targets
         )
 
     @property

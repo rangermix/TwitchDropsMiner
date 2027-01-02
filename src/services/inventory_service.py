@@ -30,7 +30,7 @@ from src.config.operations import (
     REWARD_HINTS_QUERY,
     REWARD_PROGRESS_QUERY,
 )
-from src.config.reward_priority import RewardPriority
+from src.config.reward_priority import CrossGameRewards, RewardPriority
 from src.exceptions import (
     ExitRequest,
     GQLException,
@@ -701,6 +701,9 @@ class InventoryService:
                 campaigns.sort(key=lambda campaign: (
                     0 if campaign.game.name.lower() in selected else 1, policy.campaign_key(campaign),
                     self._twitch.wanted_games.index(campaign.game), campaign.remaining_minutes))
+            elif CrossGameRewards.active(self._twitch.settings):
+                selected = {name.lower() for name in self._twitch.settings.games_to_watch}
+                campaigns.sort(key=lambda campaign: campaign.game.name.lower() not in selected)
             if not campaigns:
                 return None
             order = getattr(self._twitch, "game_order", None)
