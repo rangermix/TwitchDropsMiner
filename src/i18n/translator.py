@@ -367,6 +367,8 @@ class GUISettings(TypedDict):
     advanced_save_error: str
     join_chat: str
     join_chat_help: str
+    join_raids: str
+    join_raids_help: str
     search_games: str
     add_game: str
     add_game_hint: str

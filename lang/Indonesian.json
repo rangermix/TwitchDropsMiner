@@ -222,6 +222,8 @@
             "advanced_save_error": "Pengaturan ini tidak dapat disimpan. Coba lagi.",
             "join_chat": "Gabung ke obrolan saat menonton dalam mode siaga",
             "join_chat_help": "Nama Anda mungkin muncul di daftar obrolan kanal yang ditonton dalam mode siaga. TDM menerima pesan obrolan, tetapi tidak pernah menyimpan atau mengirim pesan.",
+            "join_raids": "Ikut raid saat menonton dalam mode siaga",
+            "join_raids_help": "Akun Anda otomatis mengikuti raid dari saluran yang ditonton saat siaga. Pengguna lain mungkin dapat melihat keikutsertaan Anda. TDM tidak berpindah ke saluran tujuan.",
             "priority_list_only_save_error": "Opsi prioritas game tidak dapat disimpan. Silakan coba lagi.",
             "search_games": "Cari game...",
             "select_linked": "Pilih yang Tertaut",

@@ -16,6 +16,7 @@ from src.exceptions import ExitRequest, MinerException
 from src.i18n import _
 from src.models.channel import Channel
 from src.services.chat_presence import ChatPresence
+from src.services.idle_events import IdleEvents
 from src.utils import task_wrapper
 
 
@@ -51,16 +52,19 @@ class IdleWatch:
         self._status: str | None = None
         self._wake = asyncio.Event()
         self._chat = ChatPresence(twitch, self)
+        self._events = IdleEvents(twitch, self)
 
     def reset(self) -> None:
         """Forget account-owned activity after the watch loop drains."""
         self._chat.reset()
+        self._events.cancel()
 
     def wake(self) -> None:
         """Recheck the idle policy before acting again, even during an in-flight request."""
         self._wake.set()
         self._show(None)
         self._chat.cancel()
+        self._events.cancel()
 
     async def until_drops(self) -> Channel:
         """Wait for a channel to mine, and watch listed channels in the meantime."""
@@ -112,7 +116,10 @@ class IdleWatch:
 
     async def _follow(self, channel: IdleChannel | None) -> None:
         self._show(channel)
-        await self._chat.follow(channel)
+        try:
+            await self._events.follow(channel)
+        finally:
+            await self._chat.follow(channel)
 
     @task_wrapper
     async def _run(self) -> None:

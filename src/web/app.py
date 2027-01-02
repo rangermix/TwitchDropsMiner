@@ -103,6 +103,7 @@ class SettingsUpdate(BaseModel):
     excluded_games: list[str] | None = None
     idle_channels: list[str] | None = None
     join_chat: StrictBool | None = None
+    join_raids: StrictBool | None = None
     idle_instance_id: str | None = None
     dark_mode: bool | None = None
     language: str | None = None

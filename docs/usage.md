@@ -255,6 +255,23 @@ TDM leaves when you switch channels, pause, leave mining hours, sign out or
 start watching for drops. Turn the option off to leave chat and keep idle watching.
 The setting stays saved if you change accounts.
 
+### Join raids while idle watching
+
+In builds from source, set up **Idle watching**, then open **Settings → Mining →
+Advanced** and enable **Join raids while idle watching**. This is off by default.
+When the current idle streamer starts a raid, TDM joins it with your account.
+Others may see you participate. TDM does not follow the destination channel,
+switch to it or send a chat message. Chat presence is a separate option.
+
+TDM stops listening when idle watching ends or you turn this off. Drops always
+get the available connection slots first. A raid can be missed if there is no
+free slot, the connection changes or fails, or Twitch declines the request.
+
+The setting stays saved across sign-ins. Keep `data/idle-actions.sqlite3` with
+your other data. It records a fingerprint of each attempt for that account.
+TDM skips the action if it cannot save the record. It never retries the same
+raid after a lost reply, even after restarting.
+
 ### Special Events and IRL campaigns
 
 Include the campaign's category in **Mining list**. These campaigns can progress

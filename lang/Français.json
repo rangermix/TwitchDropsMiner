@@ -223,6 +223,8 @@
             "advanced_save_error": "Impossible d’enregistrer ce réglage. Réessayez.",
             "join_chat": "Rejoindre le chat lors du visionnage en période d’inactivité",
             "join_chat_help": "Votre nom peut apparaître dans la liste du chat de la chaîne regardée en période d’inactivité. TDM reçoit les messages du chat, mais ne les conserve pas et ne publie rien.",
+            "join_raids": "Rejoindre les raids lors du visionnage en période d’inactivité",
+            "join_raids_help": "Votre compte rejoint automatiquement les raids de la chaîne regardée en veille. Les autres utilisateurs peuvent voir votre participation. TDM ne passe pas à la chaîne de destination.",
             "priority_list_only_save_error": "Impossible d’enregistrer l’option de priorité des jeux. Veuillez réessayer.",
             "search_games": "Rechercher des jeux...",
             "select_linked": "Sélectionner les liés",

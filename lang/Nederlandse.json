@@ -222,6 +222,8 @@
             "advanced_save_error": "Kan deze instelling niet opslaan. Probeer het opnieuw.",
             "join_chat": "Deelnemen aan de chat tijdens inactief kijken",
             "join_chat_help": "Je naam kan verschijnen in de chatlijst van het kanaal dat je tijdens inactiviteit bekijkt. TDM ontvangt chatberichten, maar slaat ze nooit op en plaatst geen berichten in de chat.",
+            "join_raids": "Meedoen aan raids tijdens inactief kijken",
+            "join_raids_help": "Je account doet automatisch mee aan raids van het kanaal dat je tijdens inactiviteit bekijkt. Anderen kunnen je deelname mogelijk zien. TDM schakelt niet over naar het doelkanaal.",
             "priority_list_only_save_error": "De spelprioriteitsoptie kon niet worden opgeslagen. Probeer het opnieuw.",
             "search_games": "Zoek games...",
             "select_linked": "Gekoppelde selecteren",

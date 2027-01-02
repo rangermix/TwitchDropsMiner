@@ -222,6 +222,8 @@
             "advanced_save_error": "無法儲存此設定，請再試一次。",
             "join_chat": "閒置觀看時加入聊天室",
             "join_chat_help": "你的名稱可能會出現在閒置觀看頻道的聊天室成員名單中。TDM 會接收聊天訊息，不會儲存或傳送訊息。",
+            "join_raids": "閒置觀看時自動加入揪團",
+            "join_raids_help": "目前閒置觀看的實況主發起揪團時，你的帳號會自動加入。其他人可能會看到你參加。TDM 不會切換到目標頻道。",
             "priority_list_only_save_error": "無法儲存遊戲優先順序選項，請重試。",
             "search_games": "搜尋遊戲...",
             "select_linked": "選擇已連結",

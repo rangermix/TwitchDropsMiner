@@ -227,8 +227,10 @@ class SettingsManager:
             idle_channels = ChannelLoginSettings.normalize(idle_channels)
         if "idle_instance_id" in settings_data and settings_data["idle_instance_id"] != self._instance_id:
             raise ValueError("stale_idle_settings")
-        if "join_chat" in settings_data and not isinstance(settings_data["join_chat"], bool):
-            raise ValueError("invalid_join_chat")
+        idle_actions = ("join_chat", "join_raids")
+        for key in idle_actions:
+            if key in settings_data and not isinstance(settings_data[key], bool):
+                raise ValueError(f"invalid_{key}")
 
         snapshot = {
             key: copy.deepcopy(value)
@@ -266,9 +268,11 @@ class SettingsManager:
             self._settings.idle_channels_revision += 1
             idle_changed = True
             should_trigger_update = True
-        if self.check_and_update_setting("join_chat", settings_data.get("join_chat"), True):
-            self._settings.join_chat_revision += 1
-            idle_changed = True
+        for key in idle_actions:
+            if self.check_and_update_setting(key, settings_data.get(key), True):
+                revision = f"{key}_revision"
+                setattr(self._settings, revision, getattr(self._settings, revision) + 1)
+                idle_changed = True
         ignored_changed = self.check_and_update_setting(
             "ignored_campaigns", ignored_campaigns, True, log_formatter=lambda ids: str(len(ids))
         )

@@ -223,6 +223,8 @@
             "advanced_save_error": "Diese Einstellung konnte nicht gespeichert werden. Versuche es erneut.",
             "join_chat": "Beim Zuschauen im Leerlauf dem Chat beitreten",
             "join_chat_help": "Dein Name kann in der Chatliste des Kanals erscheinen, dem du im Leerlauf zusiehst. TDM empfängt Chatnachrichten, speichert sie aber nie und schreibt nichts in den Chat.",
+            "join_raids": "Beim Zuschauen im Leerlauf an Raids teilnehmen",
+            "join_raids_help": "Dein Konto nimmt automatisch an Raids des im Leerlauf angesehenen Kanals teil. Andere können deine Teilnahme eventuell sehen. TDM wechselt nicht zum Zielkanal.",
             "priority_list_only_save_error": "Die Spielpriorität konnte nicht gespeichert werden. Bitte erneut versuchen.",
             "search_games": "Spiele suchen...",
             "select_linked": "Verknüpfte auswählen",

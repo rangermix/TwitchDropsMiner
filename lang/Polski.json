@@ -222,6 +222,8 @@
             "advanced_save_error": "Nie udało się zapisać tego ustawienia. Spróbuj ponownie.",
             "join_chat": "Dołączaj do czatu podczas oglądania w trybie bezczynności",
             "join_chat_help": "Twoja nazwa może pojawić się na liście uczestników czatu kanału oglądanego w trybie bezczynności. TDM odbiera wiadomości z czatu, ale ich nie zapisuje i nic nie wysyła.",
+            "join_raids": "Dołączaj do rajdów podczas oglądania w trybie bezczynności",
+            "join_raids_help": "Twoje konto automatycznie dołącza do rajdów z kanału oglądanego w trybie bezczynności. Inni mogą zobaczyć Twój udział. TDM nie przełącza się na kanał docelowy.",
             "priority_list_only_save_error": "Nie udało się zapisać opcji priorytetu gier. Spróbuj ponownie.",
             "search_games": "Szukaj gier...",
             "select_linked": "Zaznacz połączone",

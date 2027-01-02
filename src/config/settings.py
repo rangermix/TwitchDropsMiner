@@ -56,6 +56,8 @@ default_settings = {
     "idle_channels_revision": 0,
     "join_chat": False,
     "join_chat_revision": 0,
+    "join_raids": False,
+    "join_raids_revision": 0,
     "language": DEFAULT_LANG,
     "last_notified_releases": {"telegram": "", "discord": ""},
     "preferred_channels": [],
@@ -296,6 +298,8 @@ class Settings:
     idle_channels_revision: int
     join_chat: bool
     join_chat_revision: int
+    join_raids: bool
+    join_raids_revision: int
     language: str
     last_notified_releases: dict[str, str]
     reward_priority: list[str]
@@ -379,6 +383,7 @@ class Settings:
             logger.warning("Invalid idle_channels in settings.json. Idle watching is off.")
             settings["idle_channels"] = []
         IdleActionSettings.normalize_opt_in(settings, "join_chat")
+        IdleActionSettings.normalize_opt_in(settings, "join_raids")
         merge_json(settings, default_settings)
         # Invalid revisions would leave saved lists invisible and disabled in the dashboard.
         for revision in (

@@ -222,6 +222,8 @@
             "advanced_save_error": "Nastavení se nepodařilo uložit. Zkuste to znovu.",
             "join_chat": "Připojit se k chatu při sledování v době nečinnosti",
             "join_chat_help": "Vaše jméno se může zobrazit v seznamu účastníků chatu kanálu, který sledujete v době nečinnosti. TDM zprávy chatu přijímá, ale neukládá je ani do chatu nepíše.",
+            "join_raids": "Připojit se k raidům při sledování v době nečinnosti",
+            "join_raids_help": "Váš účet se automaticky připojí k raidům z kanálu sledovaného v nečinnosti. Ostatní mohou vidět vaši účast. TDM na cílový kanál nepřepne.",
             "priority_list_only_save_error": "Nastavení priority her se nepodařilo uložit. Zkuste to znovu.",
             "search_games": "Hledat hry...",
             "select_linked": "Vybrat propojené",

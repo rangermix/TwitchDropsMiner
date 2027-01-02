@@ -1979,7 +1979,8 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
         settings = {...settings, mining_benefits: state.settings.mining_benefits};
     }
     settings = reconcileMiningOptIns(settings, authoritative, changedFields);
-    settings = {...settings, ...acceptAdvancedSetting('join_chat', settings, authoritative)};
+    settings = {...settings, ...acceptAdvancedSetting('join_chat', settings, authoritative),
+        ...acceptAdvancedSetting('join_raids', settings, authoritative)};
     if (!acceptsSettingsRevision(settings, 'cross_game_rewards_revision', authoritative)
         || !Array.isArray(settings.cross_game_rewards)) {
         settings = {...settings, cross_game_rewards:state.settings.cross_game_rewards,
@@ -3697,12 +3698,15 @@ function applyTranslations(t) {
         if (idleChannelsHelp) idleChannelsHelp.textContent = t.gui.settings.idle_channels_help;
         const advanced = document.getElementById('settings-advanced-header');
         if (advanced) advanced.textContent = t.gui.settings.advanced;
-        const joinChat = document.getElementById('join-chat-label');
-        if (joinChat) joinChat.textContent = t.gui.settings.join_chat;
-        const chatHelp = document.getElementById('join-chat-help');
-        if (chatHelp) chatHelp.textContent = t.gui.settings.join_chat_help;
-        const chatError = document.getElementById('join-chat-error');
-        if (chatError && !chatError.hidden) chatError.textContent = t.gui.settings.advanced_save_error;
+        for (const key of ['join_chat', 'join_raids']) {
+            const id = key.replaceAll('_', '-');
+            const label = document.getElementById(`${id}-label`);
+            if (label) label.textContent = t.gui.settings[key];
+            const help = document.getElementById(`${id}-help`);
+            if (help) help.textContent = t.gui.settings[`${key}_help`];
+            const error = document.getElementById(`${id}-error`);
+            if (error && !error.hidden) error.textContent = t.gui.settings.advanced_save_error;
+        }
 
         const gamesHeader = document.getElementById('settings-games-header');
         if (gamesHeader) gamesHeader.textContent = t.gui.settings.games_to_watch;
@@ -4263,6 +4267,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('allow-unlinked-campaigns').addEventListener('change', onUnlinkedMiningChange);
     document.getElementById('prefer-followed-channels').addEventListener('change', onPreferFollowedChange);
     document.getElementById('join-chat').addEventListener('change', () => saveAdvancedSetting('join_chat'));
+    document.getElementById('join-raids').addEventListener('change', () => saveAdvancedSetting('join_raids'));
     document.getElementById('prefer-small-streamers').addEventListener('change', onPreferSmallChange);
     document.querySelectorAll('.notification-event')
         .forEach(input => input.addEventListener('change', onNotificationEventChange));
