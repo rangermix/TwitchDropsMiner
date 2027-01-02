@@ -52,6 +52,10 @@ class IdleWatch:
         self._wake = asyncio.Event()
         self._chat = ChatPresence(twitch, self)
 
+    def reset(self) -> None:
+        """Forget account-owned activity after the watch loop drains."""
+        self._chat.reset()
+
     def wake(self) -> None:
         """Recheck the idle policy before acting again, even during an in-flight request."""
         self._chat.cancel()
@@ -100,6 +104,7 @@ class IdleWatch:
         return (
             getattr(self._twitch.settings, setting, False) is True
             and channel is self.channel
+            and channel.online
             and not self._twitch._changing_auth
             and self._twitch._auth_state.logged_in
             and self.may_watch(channel)
