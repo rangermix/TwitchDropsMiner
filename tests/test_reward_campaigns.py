@@ -79,6 +79,7 @@ def _twitch(**settings):
         change_state=MagicMock(),
     )
     twitch.gui.broadcast_wanted_items_now = AsyncMock()
+    twitch.gui.inv.finalize_batch = AsyncMock()
     return twitch
 
 

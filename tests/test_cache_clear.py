@@ -125,7 +125,10 @@ async def test_inventory_replacement_removes_stale_campaign_lookup_entries():
         _state=State.IDLE,
         gui=SimpleNamespace(
             status=SimpleNamespace(update=MagicMock()),
-            inv=SimpleNamespace(clear=MagicMock(), add_campaign=AsyncMock()),
+            inv=SimpleNamespace(
+                clear=MagicMock(), start_batch=MagicMock(), add_campaign=AsyncMock(),
+                finalize_batch=AsyncMock(),
+            ),
         ),
         gql_request=AsyncMock(
             side_effect=[

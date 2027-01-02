@@ -225,12 +225,10 @@ socket.on('initial_state', (data) => {
         replaceChannels(data.channels);
     }
 
-    // Batch update campaigns to prevent UI freezing
+    // Reconnect replaces missed inventory events, including a now-empty inventory.
     if (data.campaigns) {
-        data.campaigns.forEach(camp => {
-            state.campaigns[camp.id] = camp;
-        });
-        renderInventory();
+        // updateSettingsUI below redraws both inventory and game badges with new filters.
+        replaceCampaigns(data.campaigns, !data.settings);
     }
 
     // Batch update console logs
@@ -284,6 +282,10 @@ socket.on('channel_update', (data) => {
     updateChannel(data);
 });
 
+socket.on('channel_viewers', (data) => {
+    updateViewers(data);
+});
+
 socket.on('channel_remove', (data) => {
     removeChannel(data.id);
 });
@@ -317,17 +319,11 @@ socket.on('campaign_add', (data) => {
 });
 
 socket.on('inventory_clear', () => {
-    clearInventory();
+    replaceCampaigns([]);
 });
 
 socket.on('inventory_batch_update', (data) => {
-    // Replace all campaigns atomically to prevent flickering
-    state.campaigns = {};
-    data.campaigns.forEach(camp => {
-        state.campaigns[camp.id] = camp;
-    });
-    renderInventory();
-    refreshGamesIfLinkStatusChanged();
+    replaceCampaigns(data.campaigns);
 });
 
 socket.on('drop_update', (data) => {
@@ -427,6 +423,13 @@ function addConsoleLineRaw(line) {
 
 function updateChannel(channelData) {
     state.channels[channelData.id] = channelData;
+    renderChannels();
+}
+
+function updateViewers(viewers) {
+    for (const [id, count] of Object.entries(viewers)) {
+        if (state.channels[id]) state.channels[id].viewers = count;
+    }
     renderChannels();
 }
 
@@ -716,10 +719,12 @@ function addCampaign(campaignData) {
     refreshGamesIfLinkStatusChanged();
 }
 
-function clearInventory() {
-    state.campaigns = {};
-    renderInventory();
-    refreshGamesIfLinkStatusChanged();
+function replaceCampaigns(campaigns, redraw = true) {
+    state.campaigns = Object.fromEntries(campaigns.map(campaign => [campaign.id, campaign]));
+    if (redraw) {
+        renderInventory();
+        refreshGamesIfLinkStatusChanged();
+    }
 }
 
 function updateDrop(campaignId, dropData, campaignData = {}, dropsData = null) {
@@ -823,9 +828,8 @@ function campaignMatchesFilters(campaign, filters) {
 
 
 function onInventoryFilterChange() {
-    // Save filter state to settings and re-render inventory
+    // Saving also re-renders the inventory
     saveSettings();
-    renderInventory();
 }
 
 function clearInventoryFilters() {
@@ -847,9 +851,7 @@ function clearInventoryFilters() {
     selectedInventoryGames = [];
     updateGameTagsDisplay();
 
-    // Save and re-render
     saveSettings();
-    renderInventory();
 }
 
 
@@ -934,7 +936,6 @@ function toggleGameSelection(gameName) {
     updateGameTagsDisplay();
     renderGameDropdown(document.getElementById('inventory-game-search').value);
     saveSettings();
-    renderInventory();
 }
 
 function removeGameTag(gameName) {
@@ -944,7 +945,6 @@ function removeGameTag(gameName) {
         updateGameTagsDisplay();
         renderGameDropdown(document.getElementById('inventory-game-search').value);
         saveSettings();
-        renderInventory();
     }
 }
 
@@ -1113,21 +1113,26 @@ function reconcileGameWatchSettings(settings) {
 
 function queueSettingsWrite(settings, appendGame = null) {
     // Before the first settings load the controls hold defaults. Saving them would clear the Mining list.
-    if (gameWatchWrites.confirmed === null) throw new Error('settings_not_loaded');
+    if (gameWatchWrites.confirmed === null) {
+        renderGamesToWatch();
+        renderChannels();
+        renderInventory();
+        throw new Error('settings_not_loaded');
+    }
     const edit = { before: [...gameWatchWrites.draft],
         after: [...(settings.games_to_watch || gameWatchWrites.draft)], append: appendGame };
     gameWatchWrites.pending.push(edit);
-    const refresh = () => {
+    const refresh = edited => {
         gameWatchWrites.draft = gameWatchWrites.pending.reduce(
             (games, pending) => applyGameWatchEdit(pending, games), gameWatchWrites.confirmed);
-        if (JSON.stringify(state.settings.games_to_watch) !== JSON.stringify(gameWatchWrites.draft)) {
-            state.settings.games_to_watch = [...gameWatchWrites.draft];
-        }
+        const changed = JSON.stringify(state.settings.games_to_watch) !== JSON.stringify(gameWatchWrites.draft);
+        if (!edited && !changed) return; // the edit itself is already shown
+        if (changed) state.settings.games_to_watch = [...gameWatchWrites.draft];
         renderGamesToWatch();
         renderChannels();
         renderInventory();
     };
-    refresh();
+    refresh(true);
     const operation = gameWatchWrites.tail.then(async () => {
         try {
             const games = applyGameWatchEdit(edit, gameWatchWrites.confirmed);
@@ -2032,8 +2037,6 @@ function selectLinkedGames() {
     if (newGames.length === 0) return;
 
     state.settings.games_to_watch = [...existing, ...newGames];
-    renderGamesToWatch();
-    renderChannels();
     saveSettings();
 }
 
@@ -2248,13 +2251,6 @@ function handleDragEnd(e) {
 
     state.settings.games_to_watch = newOrder;
 
-    // Re-render to update priority numbers
-    renderSelectedGames(newOrder);
-
-    // Re-render channels list to apply updated filter
-    renderChannels();
-
-    // Save settings
     saveSettings();
 }
 
@@ -2271,8 +2267,6 @@ function toggleGameWatch(gameName, checked) {
     }
 
     state.settings.games_to_watch = games;
-    renderGamesToWatch();
-    renderChannels();
     saveSettings();
 }
 
@@ -2289,8 +2283,6 @@ function changeGamePriority(gameName, newIndex) {
         games.splice(newIndex, 0, gameName);
 
         state.settings.games_to_watch = games;
-        renderGamesToWatch();
-        renderChannels();
         saveSettings();
     }
 }
@@ -2301,8 +2293,6 @@ function removeGameFromWatch(gameName) {
     if (index > -1) {
         games.splice(index, 1);
         state.settings.games_to_watch = games;
-        renderGamesToWatch();
-        renderChannels();
         saveSettings();
     }
 }
@@ -2318,8 +2308,6 @@ function selectAllGames() {
     });
     
     state.settings.games_to_watch = [...existing, ...newGames];
-    renderGamesToWatch();
-    renderChannels();
     saveSettings();
 }
 
@@ -2333,8 +2321,6 @@ function deselectAllGames() {
     
     showConfirmModal(msg, () => {
         state.settings.games_to_watch = [];
-        renderGamesToWatch();
-        renderChannels();
         saveSettings();
     });
 }
@@ -2394,8 +2380,6 @@ function addGameFromSearch() {
 
         // Clear search and update UI
         searchInput.value = '';
-        renderGamesToWatch();
-        renderChannels();
         saveSettings();
     };
 

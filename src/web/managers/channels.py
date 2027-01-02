@@ -11,6 +11,9 @@ if TYPE_CHECKING:
     from src.web.managers.broadcaster import WebSocketBroadcaster
 
 
+# Twitch sends every channel's viewer count twice a minute; the page gets them in one go.
+VIEWERS_SECONDS = 5
+
 class ChannelListManager:
     """Manages the list of available channels in the web interface.
 
@@ -24,6 +27,7 @@ class ChannelListManager:
         self._channels: dict[int, dict[str, Any]] = {}
         self._watching_id: int | None = None
         self._selected_id: int | None = None
+        self._new_viewers: set[int] = set()
         self._gui_manager = gui_manager
 
     def display(self, channel: Channel, *, add: bool = False):
@@ -31,13 +35,28 @@ class ChannelListManager:
 
         Args:
             channel: The channel to display
-            add: If True, emit channel_add event; otherwise emit channel_update
+            add: If True, emit channel_add event; otherwise emit channel_update,
+                or let a change of only the viewers wait for the next channel_viewers
         """
         channel_data = self._channel_data(channel)
+        shown = self._channels.get(channel.id)
         self._channels[channel.id] = channel_data
+        if not add and shown and {**shown, "viewers": channel_data["viewers"]} == channel_data:
+            if not self._new_viewers:
+                asyncio.create_task(self._send_viewers())
+            self._new_viewers.add(channel.id)
+            return
         asyncio.create_task(
             self._broadcaster.emit("channel_update" if not add else "channel_add", channel_data)
         )
+
+    async def _send_viewers(self) -> None:
+        await asyncio.sleep(VIEWERS_SECONDS)
+        changed, self._new_viewers = self._new_viewers, set()
+        viewers = {id: self._channels[id]["viewers"] for id in changed if id in self._channels}
+        if viewers:
+            # queued like the other channel events, so it cannot overtake one with an older count
+            asyncio.create_task(self._broadcaster.emit("channel_viewers", viewers))
 
     def _channel_data(self, channel: Channel) -> dict[str, Any]:
         """Use the same public identity in incremental, batch and reconnect state."""
