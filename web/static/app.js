@@ -770,8 +770,8 @@ function campaignMatchesFilters(campaign, filters) {
     if (!filters.show_finished && isFinished) return false;
 
     // Link state narrows the status result instead of joining its OR group.
-    if (filters.link_status === 'linked' && !campaign.linked) return false;
-    if (filters.link_status === 'not_linked' && campaign.linked) return false;
+    if (filters.link_status === 'linked' && campaign.linked !== true) return false;
+    if (filters.link_status === 'not_linked' && campaign.linked !== false) return false;
 
     // Active, upcoming, and expired remain OR-based status filters.
     const hasStatusFilters = filters.show_active || filters.show_upcoming || filters.show_expired;
@@ -1254,9 +1254,13 @@ function makeClaimModeSelect(campaign, scope, policy) {
     return label;
 }
 
+function inventoryLinkAllowsMining(campaign) {
+    // Open rewards (null) do not require a linked game account.
+    return campaign?.linked === null || campaign?.linked === true || state.settings.allow_unlinked_campaigns === true;
+}
+
 function canAddInventoryGame(campaign) {
-    const linkAllowsMining = campaign?.linked === true || state.settings.allow_unlinked_campaigns === true;
-    return linkAllowsMining && typeof campaign?.game_name === 'string'
+    return inventoryLinkAllowsMining(campaign) && typeof campaign?.game_name === 'string'
         && campaign.game_name.trim().length > 0
         && Array.isArray(state.settings.games_to_watch)
         && !state.settings.games_to_watch.some(
@@ -1266,7 +1270,7 @@ function canAddInventoryGame(campaign) {
 // The campaign's game is being added to the Mining list, so its add button shows "Adding…".
 function isInventoryAddPending(campaign) {
     return inventoryWatchPendingGame !== null
-        && (campaign.linked === true || state.settings.allow_unlinked_campaigns === true)
+        && inventoryLinkAllowsMining(campaign)
         && campaign.game_name === inventoryWatchPendingGame;
 }
 
@@ -1440,18 +1444,23 @@ function buildCampaignGroupCard(group, t, claimPolicy, focusedId = null) {
             label.replace('{time}', soonestEnd.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))));
     }
 
-    const unlinked = group.filter(c => !c.linked);
-    const badgeText = unlinked.length === 0 ? (labels.linked || 'Linked')
-        : unlinked.length === group.length ? (labels.not_linked || 'Not Linked')
-            : `${labels.not_linked || 'Not Linked'} (${unlinked.length}/${group.length})`;
-    const badge = makeElement('span', { class: `campaign-badge ${unlinked.length ? 'not-linked' : 'linked'}` }, badgeText);
+    // Open rewards count toward the group but do not report game account linking.
+    const knownLinks = group.filter(c => typeof c.linked === 'boolean');
+    const unlinked = knownLinks.filter(c => !c.linked);
 
     const toggle = makeElement('button', { type: 'button', class: 'campaign-toggle',
         id: `inventory-group-toggle-${key}`, 'aria-expanded': expanded, 'aria-controls': contentId });
     toggle.setAttribute('aria-label', `${first.game_name} — ${(inv.group_campaigns || '{count} campaigns').replace('{count}', String(group.length))}`);
     toggle.appendChild(makeElement('span', { class: 'campaign-chevron', 'aria-hidden': 'true' }));
     const controls = makeElement('div', { class: 'campaign-controls' });
-    controls.appendChild(badge);
+    if (knownLinks.length) {
+        const badgeText = unlinked.length === 0 ? (labels.linked || 'Linked')
+            : unlinked.length === knownLinks.length ? (labels.not_linked || 'Not Linked')
+                : `${labels.not_linked || 'Not Linked'} (${unlinked.length}/${knownLinks.length})`;
+        controls.appendChild(makeElement('span', {
+            class: `campaign-badge ${unlinked.length ? 'not-linked' : 'linked'}`
+        }, badgeText));
+    }
     controls.appendChild(toggle);
 
     const addLabel = inv.add_game || 'Add to mining list';
@@ -1601,11 +1610,6 @@ function buildCampaignCard(campaign, t, claimPolicy) {
         el.appendChild(makeElement('span', { class: 'external-link-icon' }, '🔗'));
     });
 
-    const linkStatusBadge = makeElement('span', {
-        class: `campaign-badge ${campaign.linked ? 'linked' : 'not-linked'}`
-    }, campaign.linked ? (t.gui?.inventory?.filters?.linked || 'Linked')
-        : (t.gui?.inventory?.filters?.not_linked || 'Not Linked'));
-
     const campaignGameDiv = makeElement('span', { class: 'campaign-game' }, '', el => {
         if (campaign.game_box_art_url) {
             const iconUrl = campaign.game_box_art_url.replace('{width}', '52').replace('{height}', '70');
@@ -1635,7 +1639,12 @@ function buildCampaignCard(campaign, t, claimPolicy) {
     overview.appendChild(dates);
     toggle.appendChild(makeElement('span', { class: 'campaign-chevron', 'aria-hidden': 'true' }));
     const controls = makeElement('div', { class: 'campaign-controls' });
-    controls.appendChild(linkStatusBadge);
+    if (typeof campaign.linked === 'boolean') {
+        controls.appendChild(makeElement('span', {
+            class: `campaign-badge ${campaign.linked ? 'linked' : 'not-linked'}`
+        }, campaign.linked ? (t.gui?.inventory?.filters?.linked || 'Linked')
+            : (t.gui?.inventory?.filters?.not_linked || 'Not Linked')));
+    }
     controls.appendChild(toggle);
     overview.appendChild(controls);
     const addLabel = t.gui?.inventory?.add_game || 'Add to mining list';
@@ -1652,7 +1661,7 @@ function buildCampaignCard(campaign, t, claimPolicy) {
         add.addEventListener('click', () => addInventoryGame(campaign.id, add));
         actions.appendChild(add);
     }
-    if (!campaign.linked && campaign.link_url) {
+    if (campaign.linked === false && campaign.link_url) {
         const link = makeElement('a', { id: `inventory-link-${encodeURIComponent(campaign.id)}`, href: campaign.link_url, target: '_blank', rel: 'noopener noreferrer', class: 'link-account-btn' },
             linkLabel);
         actions.appendChild(link);
@@ -1975,11 +1984,11 @@ socket.on('games_available', (data) => {
 });
 
 // Account linking is per game, so a game counts as linked if any of its campaigns is.
-// Games without a known campaign are absent from the map (status unknown).
+// Skip campaigns that supply no account-link information.
 function getGameLinkStatus() {
     const status = new Map();
     Object.values(state.campaigns).forEach(campaign => {
-        if (!campaign.game_name) return;
+        if (!campaign.game_name || typeof campaign.linked !== 'boolean') return;
         const key = campaign.game_name.toLowerCase();
         status.set(key, status.get(key) === true || campaign.linked === true);
     });

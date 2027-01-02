@@ -85,7 +85,8 @@ const content=id=>document.getElementById('inventory-rewards-'+id);
 def run_inventory(body, with_settings=False):
     source = APP_JS.read_text(encoding='utf-8')
     names = (
-        'makeElement', 'dropPercent', 'makeDropProgressBar', 'canAddInventoryGame', 'renderInventory', 'applyGameWatchEdit',
+        'makeElement', 'dropPercent', 'makeDropProgressBar', 'inventoryLinkAllowsMining',
+        'canAddInventoryGame', 'renderInventory', 'applyGameWatchEdit',
         'groupCampaignsByGame', 'buildCampaignGroupCard', 'buildCampaignCard', 'idBelongsToCampaign', 'setInventoryGroupMode',
         'inventoryGameKey', 'isInventoryAddPending',
         'reconcileGameWatchSettings', 'queueSettingsWrite', 'parseDropNameBlacklist',
@@ -698,6 +699,37 @@ state.settings.inventory_group_by_game=true;
 const groupToggle=()=>document.getElementById('inventory-group-toggle-123');
 const groupItems=()=>document.getElementById('inventory-group-items-123');
 """
+
+
+def test_group_only_counts_campaigns_with_known_link_status_and_keeps_open_rewards_mineable():
+    run_inventory(GROUP_SETUP + r"""
+const game_id='123';
+const groupAdd=()=>document.getElementById('inventory-group-add-123');
+const groupLink=()=>document.getElementById('inventory-group-link-123');
+state.campaigns={one:campaign('one',{game_id,linked:null}),two:campaign('two',{game_id,linked:null})};
+renderInventory();
+assert.equal(document.querySelectorAll('.campaign-badge').length,0);
+assert.equal(document.querySelectorAll('.link-account-btn').length,0);
+assert.ok(groupAdd());
+state.campaigns.two.linked=false;
+state.campaigns.two.link_url='https://example.test/regular';
+renderInventory();
+assert.equal(groupToggle().parentElement.children[0].textContent,'Not linked');
+assert.equal(groupLink().attrs.href,'https://example.test/regular');
+assert.ok(groupAdd(),'an open reward is eligible even when a regular campaign is unlinked');
+state.campaigns.three=campaign('three',{game_id,linked:true});
+renderInventory();
+assert.equal(groupToggle().parentElement.children[0].textContent,'Not linked (1/2)');
+state.campaigns.two.linked=null;
+renderInventory();
+assert.equal(groupToggle().parentElement.children[0].textContent,'Linked');
+assert.equal(groupLink(),null);
+delete state.campaigns.three;
+inventoryWatchSavePending=true;inventoryWatchPendingGame=state.campaigns.one.game_name;
+state.settings.games_to_watch.push(inventoryWatchPendingGame);
+renderInventory();
+assert.equal(groupAdd().textContent,'Adding');assert.equal(groupAdd().disabled,true);
+""")
 
 
 def test_group_card_summarizes_link_state_and_keeps_expansion():

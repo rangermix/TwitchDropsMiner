@@ -984,7 +984,7 @@ progress to an ignored drop while the miner intentionally targets another reward
   Playlist/transport, lifecycle, and controlled-clock regressions live in
   `tests/test_playlist_watch.py`, `tests/test_watch_transport.py`, and
   `tests/test_watch_poll_cadence.py`.
-- Since v2.7.0, a sitewide watch-based Open Reward Campaign maps one group to a drop in `RewardCampaign`.
+- Since v2.7.0, a watch-based Open Reward Campaign maps one group to a drop in `RewardCampaign`.
   An actionable `CLAIMABLE` group takes priority. Other started groups are ranked by availability: mineable now,
   then waiting for the next window, then at the goal inside an open window; then unstarted
   groups that can be mined, then finished ones (`CLAIMED`/`FULFILLED`). Twitch grants a reached goal and keeps it `IN_PROGRESS`, so it
@@ -1063,7 +1063,28 @@ progress to an ignored drop while the miner intentionally targets another reward
   Recheck the watched broadcast before applying each reward reading after an awaited
   notification.
   Inventory shows Twitch's `grantCount` as "Times earned" (`reward_grants`; no total is available).
-  Regression coverage: `tests/test_reward_campaigns.py`, `tests/test_reward_channel_choice.py`
+  A game-specific campaign (`isSitewide` is `false`; any other non-boolean value is skipped)
+  uses the same model. Twitch has no usable channel field for it: `summary` names the channel as
+  `/login` when only one streamer counts (`RewardCampaign.named_channels`). Such a campaign gets
+  `allowed_channels` and uses the ACL path without the drops flag. An unresolved name, a
+  missing or blank summary, or text that only looks like a channel (`UNREAD_CHANNEL`) skips
+  the campaign. A nonempty summary without a name requires a drops-enabled channel
+  (`skips_drops_flag`), as a regular campaign does. Game-specific Open Rewards expose
+  `linked: null` in Inventory. Keep unknown account linking out of link badges, filters and
+  game status calculations without changing mining eligibility.
+  Resolved logins stay in `InventoryService._reward_channels` until the cache is cleared, so a
+  reload sends no lookup. Named channels use `Channel(verify_drops=True)`: a stream check cannot
+  see the flag, and assuming it would prefer the streamer for another game's drops, so
+  `AvailableDrops` is asked when the streamer is live. A failed check never takes the channel
+  offline, and an empty answer keeps a flag the directory confirmed for the same broadcast and
+  game, including when a watched directory channel becomes a named channel. Keep subscriptions
+  within `MAX_CHANNELS` even when more streamers are named. Reserve the watchable current stream
+  and the best eligible choice (honoring manual targeting), then named streamers in selection
+  order, then other channels. Preserve the original ranking of retained channels. A regular
+  campaign's object for the same channel wins in CHANNELS_FETCH. A live named channel ranks
+  as ACL only while it can earn its reward (`ChannelService._ranks_as_acl`).
+  Regression coverage: `tests/test_reward_campaigns.py`, `tests/test_game_reward_campaigns.py`,
+  `tests/test_reward_channel_choice.py`
   and `tests/test_reward_grants_frontend.py`.
 
 ### GraphQL Operations
@@ -1080,10 +1101,10 @@ Persisted operations are defined in `src/config/operations.py` as `GQL_OPERATION
 - **AvailableDrops** - Check which campaigns a channel qualifies for (badge validation)
 - **NotificationsDelete** - Delete Twitch notifications
 
-Open Reward Campaigns use five raw `GQLRawQuery` operations, `REWARD_CAMPAIGNS_QUERY`,
+Open Reward Campaigns use six raw `GQLRawQuery` operations, `REWARD_CAMPAIGNS_QUERY`,
 `REWARD_PROGRESS_QUERY`, `REWARD_HINTS_QUERY` (optional window and badge hints),
-`REWARD_COMPLETED_QUERY` (optional completed list) and `REWARD_ARTWORK_QUERY` (only for
-missing artwork). Run the optional queries concurrently with individual 5 s timeouts.
+`REWARD_COMPLETED_QUERY` (optional completed list), `REWARD_ARTWORK_QUERY` (only for
+missing artwork) and `REWARD_CHANNELS_QUERY` (only for named channels not resolved yet). Run the optional queries concurrently with individual 5 s timeouts.
 Keep artwork separate from progress and catalog reads. Match by campaign, group and
 reward ID; prefer public Twitch CDN thumbnails, then banners, then campaign images.
 Artwork failures must not remove campaigns. These operations have no persisted hashes.
@@ -1562,6 +1583,9 @@ offsets, and translated UI behavior.
   `gui.inventory.no_matching_campaigns`. Keep the grouping preference independent
   of card/list view. Before the first settings snapshot, changing grouping must
   never send a write with a default or locally edited Mining list.
+  Group badges and account links count only campaigns with boolean `linked`.
+  Open rewards with `linked: null` still count toward totals and may be added
+  while another campaign of that game requires an account link.
 
 - Keep the public reward-type and ordering guide in `docs/usage.md#reward-types`,
   within the existing eight-guide wiki publication surface.

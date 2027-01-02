@@ -177,8 +177,10 @@ remembers your choice. Games stay in the order of their first matching campaign.
 A single matching campaign keeps its usual card.
 
 The group shows campaign counts by status and the earliest end time for an active
-campaign. **Not Linked (2/5)** means two of five campaigns still need an account
-link. **Link account** opens the first available link for an unlinked campaign.
+campaign. **Not Linked (2/5)** means two of the five campaigns with known link
+status still need an account link. Open rewards without link information count
+toward the group total only. **Link account** opens the first available link for
+an unlinked campaign.
 Expand the group to see each campaign's rewards and actions. Use **Active** and
 **Not Linked** together to find running campaigns that need an account link.
 
@@ -314,8 +316,8 @@ filter. Twitch rewards and local recovery backups remain available.
 On startup, TDM moves an invalid or unsupported history file to
 `data/drop_history.json.bad` or the next numbered backup and starts an empty history.
 Keep the backup for recovery. If TDM cannot read or move the file, it leaves the
-original in place and disables history writes until restart. Alerts for sitewide
-rewards earned during that period can be skipped. A failed **Clear** keeps the
+original in place and disables history writes until restart. Alerts for Open
+Reward Campaign rewards earned during that period can be skipped. A failed **Clear** keeps the
 current history available.
 
 ## Refreshing and clearing cache

@@ -247,6 +247,7 @@ class WatchService:
                     if isinstance(campaign, RewardCampaign)
                     and campaign.game in self._twitch.wanted_games
                     and campaign.can_earn(channel)
+                    and campaign.can_progress_on(channel)
                 ]
                 rewards_ok = bool(rewards) and await (
                     self._twitch._inventory_service.refresh_reward_progress(
