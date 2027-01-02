@@ -42,6 +42,7 @@ from src.i18n import _
 from src.models import DropsCampaign, RewardCampaign
 from src.models.reward_campaign import RewardLedger
 from src.services.game_order import TemporaryGameOrder
+from src.services.manual_channels import ManualChannels
 from src.utils import chunk
 
 
@@ -131,7 +132,10 @@ class InventoryService:
         self._twitch.gui.channels.clear()
         self._twitch.gui.clear_channel_selection()
 
-        self._twitch.clear_manual_mode("Local cache cleared")
+        had_choices = bool(self._twitch.manual_channels.games)
+        self._twitch.manual_channels.games.clear()
+        if not self._twitch.clear_manual_mode("Local cache cleared") and had_choices:
+            self._twitch.gui.broadcast_manual_mode_change(self._twitch.get_manual_mode_info())
         self._twitch.wanted_games.clear()
         self._clear_inventory_state()
         self._twitch.gui.set_games(set())
@@ -675,18 +679,16 @@ class InventoryService:
         Returns:
             The active DropsCampaign, or None if no campaign can be earned
         """
-        if not self._twitch.wanted_games:
-            return None
-
         watching_channel = self._twitch.watching_channel.get_with_default(channel)
         if watching_channel is None:
             # if we aren't watching anything, we can't earn any drops
             return None
 
+        wanted_games, inventory = ManualChannels.watch_inventory(self._twitch, watching_channel)
         campaigns: list[DropsCampaign] = []
-        for campaign in self._twitch.inventory:
+        for campaign in inventory:
             if (
-                campaign.game in self._twitch.wanted_games
+                campaign.game in wanted_games
                 and campaign.can_earn(watching_channel)
                 and campaign.can_progress_on(watching_channel)
                 and not (exclude_rewards and isinstance(campaign, RewardCampaign))
@@ -700,7 +702,7 @@ class InventoryService:
                 selected = {name.lower() for name in self._twitch.settings.games_to_watch}
                 campaigns.sort(key=lambda campaign: (
                     0 if campaign.game.name.lower() in selected else 1, policy.campaign_key(campaign),
-                    self._twitch.wanted_games.index(campaign.game), campaign.remaining_minutes))
+                    wanted_games.index(campaign.game), campaign.remaining_minutes))
             elif CrossGameRewards.active(self._twitch.settings):
                 selected = {name.lower() for name in self._twitch.settings.games_to_watch}
                 campaigns.sort(key=lambda campaign: campaign.game.name.lower() not in selected)

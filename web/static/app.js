@@ -2075,7 +2075,67 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
     renderWantedOrderInfo();
 }
 
+function showManualGames(games) {
+    const picker = document.getElementById('manual-picker');
+    const game = document.getElementById('manual-game');
+    const t = state.translations.gui?.channels || {};
+    state.manualGames = [...games];
+    picker.hidden = !games.length || state.paused === true;
+    document.getElementById('manual-label').textContent = t.manual_excluded || 'Watch an excluded game once';
+    game.replaceChildren(new Option(state.translations.gui?.history?.game || 'Game', ''),
+        ...games.map(item => new Option(item.name, item.id)));
+    game.disabled = false;
+    document.getElementById('manual-choice').hidden = true;
+    document.getElementById('manual-channel').setAttribute('aria-label', t.name || 'Channels');
+    document.getElementById('manual-watch').textContent = t.manual_watch || 'Watch';
+    document.getElementById('manual-result').textContent = '';
+}
+
+async function requestManualChannels(pick) {
+    const game = document.getElementById('manual-game');
+    const channel = document.getElementById('manual-channel');
+    const choice = document.getElementById('manual-choice');
+    const message = document.getElementById('manual-result');
+    const t = state.translations.gui?.channels || {};
+    const games = state.manualGames;
+    if (game.disabled) return;
+    const body = {game_id: Number(game.value)};
+    if (pick) body.channel_id = Number(channel.value);
+    choice.hidden = true;
+    message.textContent = '';
+    if (!game.value) return;
+    game.disabled = true;
+    message.textContent = '…';
+    try {
+        const response = await fetch('/api/channels/manual', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(body)
+        });
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (games !== state.manualGames) return;
+        message.textContent = '';
+        if (pick) {
+            game.value = '';
+        } else if (data.channels.length) {
+            channel.replaceChildren(...data.channels.map(item => new Option(item.name, item.id)));
+            choice.hidden = false;
+        } else {
+            game.value = '';
+            message.textContent = t.no_channels_for_games || 'No channels found for selected games...';
+        }
+    } catch {
+        if (games !== state.manualGames) return;
+        game.value = '';
+        message.textContent = t.manual_unavailable || 'Channel unavailable. Check mining hours and pause, then retry.';
+    } finally {
+        if (games === state.manualGames) game.disabled = false;
+    }
+}
+
 function updateManualModeUI(manualModeInfo) {
+    showManualGames(manualModeInfo.excluded_games || []);
     const manualBadge = document.getElementById('manual-mode-badge');
     const autoBadge = document.getElementById('auto-mode-badge');
     const manualGameName = document.getElementById('manual-game-name');
@@ -2602,6 +2662,7 @@ function updatePauseUI(paused, revision, initial = false, instance) {
     }
     state.pauseRevision = (state.pauseRevision || 0) + 1;
     state.paused = paused;
+    if (state.manualGames?.length) showManualGames(state.manualGames);
     const button = document.getElementById('pause-btn');
     const t = state.translations.gui?.status || {};
     button.textContent = paused ? (t.resume || 'Resume') : `${t.pause || 'Pause'} ▾`;
@@ -3498,6 +3559,7 @@ function applyTranslations(t) {
         // ID: channels-header
         const channelsHeader = document.getElementById('channels-header');
         if (channelsHeader) channelsHeader.textContent = t.gui.channels.name;
+        if (state.manualGames) showManualGames(state.manualGames);
         // Channel list will re-render with translated empty messages
         renderChannels();
     }
@@ -4212,6 +4274,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Manual mode controls
+    document.getElementById('manual-game').addEventListener('change', () => requestManualChannels(false));
+    document.getElementById('manual-watch').addEventListener('click', () => requestManualChannels(true));
     const exitManualBtn = document.getElementById('exit-manual-btn');
     if (exitManualBtn) {
         exitManualBtn.addEventListener('click', exitManualMode);

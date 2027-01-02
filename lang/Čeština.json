@@ -131,6 +131,9 @@
             "manual_mode_info": "Ruční režim: Těžba"
         },
         "channels": {
+            "manual_excluded": "Jednorázově sledovat vyloučenou hru",
+            "manual_watch": "Sledovat",
+            "manual_unavailable": "Kanál není dostupný. Zkontrolujte časový plán těžby a pozastavení a zkuste to znovu.",
             "name": "Název",
             "online": "ONLINE  ✔",
             "pending": "PRŮBĚH ⏳",

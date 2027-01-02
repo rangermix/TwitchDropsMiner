@@ -57,6 +57,28 @@ def configure(client, action="enable", current="", password=PASSWORD, confirm=No
                        "password": password, "confirm_password": password if confirm is None else confirm})
 
 
+def test_manual_channel_preview_requires_auth_origin_and_valid_ids(protected, monkeypatch):
+    path = "/api/channels/manual"
+    body = {"game_id": 7}
+    lookup = AsyncMock(return_value=[SimpleNamespace(id=1, name="Sample", private="secret")])
+    monkeypatch.setattr(web, "gui_manager", MagicMock())
+    monkeypatch.setattr(web, "twitch_client", SimpleNamespace(manual_channels=SimpleNamespace(lookup=lookup)))
+    assert protected.post(path, json=body).status_code == 401
+    assert login(protected).status_code == 200
+    for headers in ({"Origin": "https://foreign.test"}, {"X-TDM-Request": ""}):
+        assert protected.post(path, headers=headers, json=body).status_code == 403
+    for invalid in (True, 0, 2**53, "secret", None):
+        response = protected.post(path, json={"game_id": invalid})
+        assert response.status_code == 422 and response.json() == {"detail": "invalid_request"}
+    lookup.assert_not_awaited()
+    assert protected.post(path, json=body).json() == {"channels": [{"id": 1, "name": "Sample"}]}
+    lookup.return_value = None
+    assert protected.post(path, json={**body, "channel_id": 3}).status_code == 409
+    lookup.side_effect = TimeoutError("secret")
+    response = protected.post(path, json=body)
+    assert response.status_code == 503 and "secret" not in response.text
+
+
 class TestDashboardAuth:
     def test_disabled_by_default_and_login_redirects(self, client):
         assert client.get("/").status_code == 200

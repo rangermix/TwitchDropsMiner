@@ -169,12 +169,16 @@ class ChannelLoginSettings:
 
     MAX_CHANNELS = 20
 
+    @staticmethod
+    def valid_login(login: object) -> bool:
+        return isinstance(login, str) and re.fullmatch(r"[A-Za-z0-9_]{1,25}", login) is not None
+
     @classmethod
     def normalize(cls, value: Any) -> list[str]:
         if not isinstance(value, list) or not all(isinstance(login, str) for login in value):
             raise ValueError("Invalid channel list")
         logins = [login.strip() for login in value]
-        if any(re.fullmatch(r"[A-Za-z0-9_]{1,25}", login) is None for login in logins):
+        if any(not cls.valid_login(login) for login in logins):
             raise ValueError("Invalid channel login")
         logins = list(dict.fromkeys(login.lower() for login in logins))
         if len(logins) > cls.MAX_CHANNELS:

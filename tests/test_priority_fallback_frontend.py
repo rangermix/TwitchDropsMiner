@@ -82,6 +82,53 @@ assert.equal(container.children.length, 4, 'an empty selected list keeps the exi
     )
 
 
+def test_manual_game_preview_requires_explicit_channel_and_ignores_stale_results():
+    run_javascript(["showManualGames", "requestManualChannels"], DOM + r"""
+const elements = {};
+const document = {getElementById: id => elements[id] ||= new Element('select')};
+function Option(text, value) { this.textContent = String(text); this.value = String(value); }
+const state = {translations: {gui: {channels: {manual_excluded: 'Choose once', manual_unavailable: 'Try again'}}}};
+const calls = [];
+const games = [{id: 3, name: '<img src=x>'}];
+let fetch = async (path, options) => {
+    assert.equal(path, '/api/channels/manual');
+    calls.push(JSON.parse(options.body));
+    return {ok: true, json: async () => ({channels: [{id: 5, name: '<b>Example</b>'}]})};
+};
+(async () => {
+    showManualGames([]);
+    assert.equal(elements['manual-picker'].hidden, true);
+    showManualGames(games);
+    const game = elements['manual-game'], channel = elements['manual-channel'];
+    assert.equal(game.children[1].textContent, games[0].name);
+    assert.equal(elements['manual-label'].textContent, 'Choose once');
+    assert.deepEqual(calls, []);
+    game.value = '3';
+    await requestManualChannels(false);
+    assert.deepEqual(calls, [{game_id: 3}]);
+    assert.equal(channel.children[0].textContent, '<b>Example</b>');
+    assert.equal(elements['manual-choice'].hidden, false);
+    channel.value = '5';
+    await requestManualChannels(true);
+    assert.deepEqual(calls[1], {game_id: 3, channel_id: 5});
+    assert.equal(game.value, '');
+    assert.equal(elements['manual-choice'].hidden, true);
+    game.value = '3';
+    const pending = requestManualChannels(false);
+    showManualGames([]);
+    await pending;
+    assert.equal(elements['manual-picker'].hidden, true);
+    assert.equal(elements['manual-choice'].hidden, true);
+    showManualGames(games);
+    game.value = '3';
+    fetch = async () => { throw Error('secret'); };
+    await requestManualChannels(false);
+    assert.equal(elements['manual-result'].textContent, 'Try again');
+    assert.equal(game.disabled, false);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+""")
+
+
 def test_autosave_sends_bounded_numbers_and_leaves_empty_fields_alone():
     run_javascript(
         ["saveSettings"],

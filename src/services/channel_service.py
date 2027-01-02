@@ -61,6 +61,7 @@ class ChannelService:
         """
         self._twitch = twitch
         self._banned_channels: dict[int, Channel] = {}
+        self._ban_checks = asyncio.Lock()
         self._idle_bans: dict[int, Channel] = {}
         self._ban_requests: dict[str, object] = {}
         self._ban_refresh: asyncio.TimerHandle | None = None
@@ -578,6 +579,14 @@ class ChannelService:
         self, channels: abc.Iterable[Channel], *, retained_channels: abc.Iterable[Channel] = (),
     ) -> list[Channel]:
         """Filter discovery candidates and synchronize retained same-account objects."""
+        # An on-demand preview and ordinary discovery can overlap. Serialize updates
+        # to the account's known bans so a later reply cannot discard a newer ban.
+        async with self._ban_checks:
+            return await self._filter_banned_channels(channels, retained_channels)
+
+    async def _filter_banned_channels(
+        self, channels: abc.Iterable[Channel], retained_channels: abc.Iterable[Channel],
+    ) -> list[Channel]:
         channel_list = list(channels)
         by_id: dict[str, list[Channel]] = {}
         for channel in (*channel_list, *retained_channels, *self.banned_channels):

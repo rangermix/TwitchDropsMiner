@@ -131,6 +131,9 @@
             "manual_mode_info": "Modalità manuale: Mining"
         },
         "channels": {
+            "manual_excluded": "Guarda un gioco escluso una sola volta",
+            "manual_watch": "Guarda",
+            "manual_unavailable": "Canale non disponibile. Controlla gli orari di mining e lo stato della pausa, poi riprova.",
             "name": "Canali",
             "online": "ONLINE  ✔",
             "pending": "OFFLINE ⏳",

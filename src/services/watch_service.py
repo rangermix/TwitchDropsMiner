@@ -21,6 +21,7 @@ from src.i18n import _
 from src.models import RewardCampaign
 from src.services.drop_stall import DropStall
 from src.services.idle_watch import IdleWatch
+from src.services.manual_channels import ManualChannels
 from src.utils import task_wrapper
 
 
@@ -80,14 +81,13 @@ class WatchService:
         Returns:
             True if the channel can be watched, False otherwise
         """
-        wanted_games = self._twitch.wanted_games
+        wanted_games, campaigns = ManualChannels.watch_inventory(self._twitch, channel)
         if not wanted_games or not channel.online or channel.banned:
             return False
 
-        campaigns = self._twitch.inventory
         if drop is not None:
             # A refresh can replace a displayed drop with a new object under the same ID.
-            if self._twitch._drops.get(drop.id) is not drop:
+            if self._twitch._drops.get(drop.id) is not drop or drop.campaign not in campaigns:
                 return False
             if CrossGameRewards.active(self._twitch.settings) and drop not in drop.campaign.mining_targets:
                 return False
@@ -255,11 +255,12 @@ class WatchService:
 
                 # Reward campaigns are read from their own progress query, so the
                 # CurrentDrop fallback skips them while that query works.
+                wanted_games, campaigns = ManualChannels.watch_inventory(self._twitch, channel)
                 rewards = [
                     campaign
-                    for campaign in self._twitch.inventory
+                    for campaign in campaigns
                     if isinstance(campaign, RewardCampaign)
-                    and campaign.game in self._twitch.wanted_games
+                    and campaign.game in wanted_games
                     and campaign.can_earn(channel)
                     and campaign.can_progress_on(channel)
                 ]

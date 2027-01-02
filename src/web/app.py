@@ -26,6 +26,7 @@ from src.config.settings import (
     MiningHoursSettings,
 )
 from src.services.game_order import TemporaryGameOrder
+from src.services.inventory_service import REWARD_ERRORS
 from src.version import __version__
 from src.web.auth import AuthAPI, AuthMiddleware, AuthSocketServer, WebAuth
 from src.web.diagnostics_api import DiagnosticsAPI
@@ -59,6 +60,7 @@ socket_app = AuthMiddleware(socketio.ASGIApp(sio, app), web_auth)
 async def validation_error(request, exc):
     if request.url.path.startswith((
         "/api/auth/", "/api/diagnostics", "/api/settings", "/api/wanted-order", "/api/campaigns/ignore",
+        "/api/channels/manual",
     )):
         return JSONResponse({"detail": "invalid_request"}, status_code=422)
     return await request_validation_exception_handler(request, exc)
@@ -86,6 +88,11 @@ def set_managers(gui: WebGUIManager, twitch: Twitch):
 # Pydantic models for API
 class ChannelSelectRequest(BaseModel):
     channel_id: int
+
+
+class ManualChannelRequest(BaseModel, extra="forbid"):
+    game_id: StrictInt = Field(gt=0, le=2**53 - 1)
+    channel_id: StrictInt | None = Field(default=None, gt=0, le=2**53 - 1)
 
 
 class SettingsUpdate(BaseModel):
@@ -220,6 +227,20 @@ async def get_channels():
     return {"channels": gui_manager.channels.get_channels()}
 
 
+@app.post("/api/channels/manual")
+async def manual_channels(request: ManualChannelRequest):
+    """Preview one excluded game, or explicitly select one of its eligible channels."""
+    if not gui_manager or not twitch_client:
+        raise HTTPException(status_code=503, detail="unavailable")
+    try:
+        channels = await twitch_client.manual_channels.lookup(request.game_id, request.channel_id)
+    except REWARD_ERRORS:
+        raise HTTPException(status_code=503, detail="unavailable") from None
+    if channels is None:
+        raise HTTPException(status_code=409, detail="unavailable")
+    return {"channels": [{"id": channel.id, "name": channel.name} for channel in channels]}
+
+
 @app.post("/api/channels/select")
 async def select_channel(request: ChannelSelectRequest):
     """Select a channel to watch"""
@@ -232,13 +253,16 @@ async def select_channel(request: ChannelSelectRequest):
         raise HTTPException(status_code=404, detail="Channel not found")
 
     # Validate channel has a game
-    if not channel.game:
+    if not channel.game and not (
+        twitch_client._manual_excluded_game is not None and twitch_client.can_keep_watching(channel)
+    ):
         raise HTTPException(status_code=400, detail="Channel is not playing any game")
 
     # Warn if channel has no drops (shouldn't happen if GUI is filtering correctly)
     if not any(campaign.can_earn(channel) for campaign in twitch_client.inventory):
         logger.warning(f"User selected channel {channel.name} but it has no available drops")
 
+    twitch_client.manual_channels.invalidate()
     gui_manager.select_channel(request.channel_id)
 
     # Trigger channel switch to apply the selection

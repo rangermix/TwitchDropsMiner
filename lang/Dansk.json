@@ -131,6 +131,9 @@
             "manual_mode_info": "Manuel tilstand: Samler"
         },
         "channels": {
+            "manual_excluded": "Se et udelukket spil én gang",
+            "manual_watch": "Se",
+            "manual_unavailable": "Kanalen er ikke tilgængelig. Tjek tidsplanen og pausestatus, og prøv igen.",
             "name": "Kanaler",
             "online": "ONLINE  ✔",
             "pending": "OFFLINE ⏳",
