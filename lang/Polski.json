@@ -203,6 +203,8 @@
             "games_to_watch": "Lista wydobywania",
             "games_help": "Wybierz gry do oglądania. Kolejność ma znaczenie - przeciągnij, aby zmienić priorytet (góra = najwyższy priorytet).",
             "priority_list_only": "Tylko lista priorytetów (wydobywaj tylko wybrane gry)",
+            "excluded_games": "Wykluczone gry",
+            "excluded_games_help": "Wpisz jedną pełną nazwę gry w każdym wierszu. Gdy opcja „Tylko lista priorytetów” jest wyłączona, te gry nie są wydobywane automatycznie. Gry z listy wydobywania są nadal wydobywane.",
             "priority_list_only_save_error": "Nie udało się zapisać opcji priorytetu gier. Spróbuj ponownie.",
             "search_games": "Szukaj gier...",
             "select_linked": "Zaznacz połączone",

@@ -203,6 +203,8 @@
             "games_to_watch": "Seznam těžby",
             "games_help": "Vyberte hry ke sledování. Záleží na pořadí - přetáhněte pro změnu priority (nahoře = nejvyšší priorita).",
             "priority_list_only": "Pouze seznam priorit (těžit pouze vybrané hry)",
+            "excluded_games": "Vyloučené hry",
+            "excluded_games_help": "Zadejte jeden celý název hry na řádek. Když je volba „Pouze seznam priorit“ vypnutá, tyto hry se netěží automaticky. Hry v seznamu těžby se těží dál.",
             "priority_list_only_save_error": "Nastavení priority her se nepodařilo uložit. Zkuste to znovu.",
             "search_games": "Hledat hry...",
             "select_linked": "Vybrat propojené",
