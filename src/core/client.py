@@ -894,6 +894,7 @@ class Twitch:
                 if (watched := self.watching_channel.get_with_default(None)) is not None:
                     known_ids.add(watched.id)
                 new_channels.update(await self._channel_service.get_followed_live_channels(known_ids))
+                new_channels.update(await self._channel_service.get_preferred_live_channels(new_channels))
                 if self._manual_excluded_game is not None and self._manual_target_channel is not None:
                     # The one picked stream participates in normal ban checks, the
                     # tracking limit and websocket updates. No sibling is discovered.
@@ -912,6 +913,7 @@ class Twitch:
                 self._remove_channel_topics(set(banned_channels))
                 for channel in banned_channels:
                     channel.remove()
+                await self._channel_service.load_stream_tags(unbanned_channels)
                 ordered_channels = self._channel_service.order_for_selection(unbanned_channels)
                 watching_channel = self.watching_channel.get_with_default(None)
                 ordered_channels = self._limit_tracked_channels(ordered_channels, reward_channels, watching_channel)

@@ -54,6 +54,10 @@ default_settings = {
     "games_to_watch": [],
     "language": DEFAULT_LANG,
     "last_notified_releases": {"telegram": "", "discord": ""},
+    "preferred_channels": [],
+    "preferred_channels_revision": 0,
+    "preferred_stream_tags": [],
+    "preferred_stream_tags_revision": 0,
     "prefer_followed_channels": False,
     "prefer_small_streamers": False,
     "priority_list_only": True,
@@ -155,6 +159,24 @@ class MiningHoursSettings:
         return dict(value)
 
 
+class ChannelLoginSettings:
+    """Validate a single batch of Twitch logins in priority order."""
+
+    MAX_CHANNELS = 20
+
+    @classmethod
+    def normalize(cls, value: Any) -> list[str]:
+        if not isinstance(value, list) or not all(isinstance(login, str) for login in value):
+            raise ValueError("Invalid channel list")
+        logins = [login.strip() for login in value]
+        if any(re.fullmatch(r"[A-Za-z0-9_]{1,25}", login) is None for login in logins):
+            raise ValueError("Invalid channel login")
+        logins = list(dict.fromkeys(login.lower() for login in logins))
+        if len(logins) > cls.MAX_CHANNELS:
+            raise ValueError("Too many channels")
+        return logins
+
+
 class NotificationEventSettings:
     """Validate which events send Discord and Telegram notifications."""
 
@@ -217,6 +239,10 @@ class Settings:
     language: str
     last_notified_releases: dict[str, str]
     reward_priority: list[str]
+    preferred_channels: list[str]
+    preferred_channels_revision: int
+    preferred_stream_tags: list[str]
+    preferred_stream_tags_revision: int
     prefer_followed_channels: bool
     prefer_small_streamers: bool
     priority_list_only: bool
@@ -272,6 +298,12 @@ class Settings:
                 clamped = min(max(value, minimum), maximum)
                 logger.warning("Out-of-range %s in settings.json. Using %d.", key, clamped)
                 settings[key] = clamped
+        try:
+            settings["preferred_channels"] = ChannelLoginSettings.normalize(settings.get("preferred_channels", []))
+        except ValueError:
+            logger.warning("Invalid preferred channels in settings.json. Using the default.")
+            settings["preferred_channels"] = []
+        settings["preferred_stream_tags"] = DropIgnorePolicy.normalize_keywords(settings.get("preferred_stream_tags"))
         merge_json(settings, default_settings)
         # Generic merging removes unknown dictionary keys, including Twitch IDs.
         settings["auto_claim"] = auto_claim

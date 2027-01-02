@@ -1394,6 +1394,27 @@ header h1 {
     margin-left: 10px;
 }
 
+.channel-preferences {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    gap: 16px;
+}
+
+.channel-preferences > div {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.channel-preferences h2 label {
+    display: inline;
+    margin: 0;
+}
+
+.channel-preferences textarea {
+    margin-top: auto;
+}
+
 .settings-section textarea {
     width: 100%;
     min-height: 110px;

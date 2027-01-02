@@ -10,17 +10,17 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import abc, defaultdict
-from time import time
+from time import monotonic, time
 from typing import TYPE_CHECKING
 
 import aiohttp
 
 from src.api.gql_client import private_gql_discovery
-from src.config import GQL_OPERATIONS, MAX_INT, GQLRawQuery
-from src.config.operations import FOLLOWED_LIVE_QUERY
+from src.config import GQL_OPERATIONS, MAX_CHANNELS, MAX_INT, GQLRawQuery
+from src.config.operations import FOLLOWED_LIVE_QUERY, REWARD_CHANNELS_QUERY, STREAM_TAGS_QUERY
 from src.config.reward_priority import RewardPriority
 from src.exceptions import ExitRequest, GQLException, MinerException
-from src.models.channel import Channel
+from src.models.channel import Channel, Stream
 from src.models.reward_campaign import RewardCampaign
 from src.services.game_order import TemporaryGameOrder
 from src.utils import chunk
@@ -49,6 +49,8 @@ class ChannelService:
 
     # Bound for the whole optional follows lookup, AvailableDrops checks included.
     FOLLOW_LOOKUP_TIMEOUT = 30
+    PREFERENCE_TIMEOUT = 8
+    PREFERENCE_RETRY = 300
 
     def __init__(self, twitch: Twitch) -> None:
         """
@@ -63,8 +65,9 @@ class ChannelService:
         self._ban_refresh: asyncio.TimerHandle | None = None
         # IDs of live channels the account follows, from the last discovery.
         self._followed_ids: set[int] = set()
-        self._follow_generation = 0
-        # The channel the user last picked by hand; the follow tie-break never undoes it.
+        self._discovery_generation = 0
+        self._preferred_retry_at = self._tags_retry_at = 0.0
+        # Never let a channel preference undo a manual pick.
         self.picked_channel_id: int | None = None
 
     @property
@@ -77,7 +80,8 @@ class ChannelService:
             self._ban_refresh.cancel()
             self._ban_refresh = None
         self._banned_channels.clear()
-        self._follow_generation += 1
+        self._discovery_generation += 1
+        self._preferred_retry_at = self._tags_retry_at = 0.0
         self._followed_ids.clear()
         self.picked_channel_id = None
 
@@ -156,33 +160,54 @@ class ChannelService:
             for campaign in self._twitch.inventory
         ))
 
-    def prioritize_followed(self, channels: list[Channel]) -> None:
-        """Promote follows within matching priority, ACL and eligible-drop groups."""
-        if not self._follow_tie_break():
+    @staticmethod
+    def _login(channel: Channel) -> str:
+        return channel.login.lower() if isinstance(channel.login, str) else ""
+
+    def _preferences(self, key: str) -> list[str]:
+        values = getattr(getattr(self._twitch, "settings", None), key, None)
+        return values if isinstance(values, list) else []
+
+    def _preference_key(self) -> abc.Callable[[Channel], tuple[int, bool, bool]] | None:
+        """User picks win. Otherwise prefer ranked logins, a language/tag match, then a follow."""
+        ranks = {login: index for index, login in enumerate(self._preferences("preferred_channels"))}
+        tags = {tag.casefold() for tag in self._preferences("preferred_stream_tags")}
+        followed = self._followed_ids if self._prefer_followed() else set()
+        if not (ranks or tags or followed) or not self._automatic_selection():
+            return None
+
+        def rank(channel: Channel) -> tuple[int, bool, bool]:
+            login = ranks.get(self._login(channel), len(ranks)) if ranks else 0
+            matches = bool(tags and channel._stream and not tags.isdisjoint(channel._stream.tags))
+            return login, not matches, channel.id not in followed
+
+        return rank
+
+    def prioritize_channels(self, channels: list[Channel]) -> None:
+        """Only reorder slots with the same priority, ACL status and exact earnable drops."""
+        rank = self._preference_key()
+        if rank is None:
             return
-        by_priority: dict[tuple[tuple[float, ...], bool], list[int]] = defaultdict(list)
+        by_priority: dict[tuple[tuple[float, ...], bool, int], list[int]] = defaultdict(list)
         for index, channel in enumerate(channels):
             if channel.online and not channel.banned:
-                by_priority[(self.get_mining_priority(channel), self._ranks_as_acl(channel))].append(index)
+                by_priority[self.get_selection_priority(channel)].append(index)
         for indices in by_priority.values():
-            if len({channels[index].id in self._followed_ids for index in indices}) < 2:
+            if len({rank(channels[index]) for index in indices}) < 2:
                 continue
             by_drops: dict[frozenset[tuple[str, str]], list[int]] = defaultdict(list)
             for index in indices:
                 if drops := self.mineable_drops(channels[index]):
                     by_drops[drops].append(index)
             for matching in by_drops.values():
-                ranked = sorted(
-                    (channels[index] for index in matching),
-                    key=lambda channel: channel.id not in self._followed_ids,
-                )
+                ranked = sorted((channels[index] for index in matching), key=rank)
                 for index, channel in zip(matching, ranked, strict=True):
                     channels[index] = channel
 
-    def prefer_followed_switch(self, candidate: Channel, current: Channel) -> bool:
+    def prefer_channel_switch(self, candidate: Channel, current: Channel) -> bool:
         """Break an existing automatic selection tie for the same eligible drops."""
-        if (not self._follow_tie_break() or candidate.id not in self._followed_ids
-                or current.id in self._followed_ids):
+        rank = self._preference_key()
+        if rank is None or rank(candidate) >= rank(current):
             return False
         drops = self.mineable_drops(candidate)
         return bool(drops) and drops == self.mineable_drops(current)
@@ -208,12 +233,9 @@ class ChannelService:
     def _prefer_followed(self) -> bool:
         return getattr(getattr(self._twitch, "settings", None), "prefer_followed_channels", False) is True
 
-    def _follow_tie_break(self) -> bool:
+    def _automatic_selection(self) -> bool:
         """Off while a hand-picked channel (manual mode or a same-game click) is watched."""
-        if (
-            not self._prefer_followed() or not self._followed_ids
-            or getattr(self._twitch, "_manual_target_channel", None) is not None
-        ):
+        if getattr(self._twitch, "_manual_target_channel", None) is not None:
             return False
         watching = getattr(self._twitch, "watching_channel", None)
         watched = watching.get_with_default(None) if watching is not None else None
@@ -230,7 +252,7 @@ class ChannelService:
         if not self._prefer_followed():
             self._followed_ids.clear()
             return set()
-        generation = self._follow_generation
+        generation = self._discovery_generation
         try:
             with private_gql_discovery():
                 followed, found = await asyncio.wait_for(
@@ -246,7 +268,7 @@ class ChannelService:
         if not self._prefer_followed():
             self._followed_ids.clear()
             return set()
-        if self._follow_generation != generation:
+        if self._discovery_generation != generation:
             return set()
         self._followed_ids = followed
         logger.info(f"Followed channels: {len(followed)} live, {len(found)} new with drops")
@@ -263,7 +285,10 @@ class ChannelService:
         if any(channel_id <= 0 or not isinstance(login, str) or not login
                for channel_id, login in logins.items()):
             raise MinerException("Invalid followed channel response")
-        followed = set(logins)
+        return set(logins), await self._verified_channels(logins, known_ids)
+
+    async def _verified_channels(self, logins: dict[int, str], known_ids: abc.Set[int]) -> set[Channel]:
+        """Confirm that an off-directory candidate is live on a wanted game with drops."""
         candidates = [
             Channel(self._twitch, id=channel_id, login=login, verify_drops=True)
             for channel_id, login in logins.items() if channel_id not in known_ids
@@ -272,7 +297,89 @@ class ChannelService:
         wanted = [channel for channel in candidates
                   if channel.online and channel.game in self._twitch.wanted_games]
         await self._confirm_drops(wanted)
-        return followed, {channel for channel in wanted if channel.drops_enabled}
+        return {channel for channel in wanted if channel.drops_enabled}
+
+    async def get_preferred_live_channels(self, channels: set[Channel]) -> set[Channel]:
+        """Check one batch of missing logins without displacing any existing channel object."""
+        preferences = self._preferences("preferred_channels")
+        if not preferences or not self._automatic_selection() or monotonic() < self._preferred_retry_at:
+            return set()
+        known = {channel.id: self._login(channel) for channel in channels}
+        if (watched := self._twitch.watching_channel.get_with_default(None)) is not None:
+            known[watched.id] = self._login(watched)
+        missing = [login for login in preferences if login not in known.values()]
+        if not missing:
+            return set()
+        generation = self._discovery_generation
+        try:
+            async with asyncio.timeout(self.PREFERENCE_TIMEOUT):
+                with private_gql_discovery():
+                    users = await self._users_by_login(REWARD_CHANNELS_QUERY, missing)
+                    if (generation != self._discovery_generation
+                            or preferences != self._preferences("preferred_channels")):
+                        return set()
+                    logins = {
+                        user["login"]: int(user["id"]) for user in users
+                        if isinstance(user, dict) and user.get("login") in missing
+                        and isinstance(user.get("id"), str) and user["id"].isdecimal() and int(user["id"]) > 0
+                    }
+                    found = await self._verified_channels({cid: name for name, cid in logins.items()}, known.keys())
+        except ExitRequest:
+            raise
+        except (MinerException, aiohttp.ClientError, TimeoutError,
+                KeyError, TypeError, IndexError, ValueError, OverflowError):
+            if generation == self._discovery_generation:
+                self._preferred_retry_at = monotonic() + self.PREFERENCE_RETRY
+            return set()
+        if (generation != self._discovery_generation or not self._automatic_selection()
+                or preferences != self._preferences("preferred_channels")):
+            return set()
+        return found
+
+    async def _users_by_login(self, query: str, logins: list[str]) -> list[JsonType]:
+        result = await self._twitch.gql_request(GQLRawQuery(query, {"logins": logins}))
+        if not isinstance(result, dict) or result.get("errors"):
+            raise MinerException("Unreliable channel preferences response")
+        users = result["data"]["users"]
+        if not isinstance(users, list):
+            raise MinerException("Invalid channel preferences response")
+        return users
+
+    async def load_stream_tags(self, channels: list[Channel]) -> None:
+        """Fill gaps in persisted results only when language or tag preferences are active."""
+        tags = self._preferences("preferred_stream_tags")
+        if (not tags or not self._automatic_selection()
+                or monotonic() < self._tags_retry_at):
+            return
+        candidates = [
+            channel for channel in channels
+            if channel._stream and not channel._stream.tags_complete and self._login(channel)
+        ]
+        if len(candidates) > MAX_CHANNELS:
+            candidates = self.order_for_selection(candidates)[:MAX_CHANNELS]
+        generation = self._discovery_generation
+        try:
+            async with asyncio.timeout(self.PREFERENCE_TIMEOUT):
+                with private_gql_discovery():
+                    for batch in chunk(candidates, 100):
+                        by_id = {str(channel.id): channel for channel in batch}
+                        users = await self._users_by_login(STREAM_TAGS_QUERY, [channel.login for channel in batch])
+                        if (generation != self._discovery_generation
+                                or tags != self._preferences("preferred_stream_tags")):
+                            return
+                        for user in users:
+                            if not isinstance(user, dict) or not isinstance(user.get("stream"), dict):
+                                continue
+                            channel = by_id.get(user.get("id", ""))
+                            data = user["stream"]
+                            if channel and (stream := channel._stream) and data.get("id") == str(stream.broadcast_id):
+                                stream.read_tags(data)
+        except ExitRequest:
+            raise
+        except (MinerException, aiohttp.ClientError, TimeoutError,
+                KeyError, TypeError, IndexError, ValueError, OverflowError):
+            if generation == self._discovery_generation:
+                self._tags_retry_at = monotonic() + self.PREFERENCE_RETRY
 
     async def verify_reward_channels(self, channels: abc.Iterable[Channel]) -> None:
         """Set the drops flag of live channels that only a reward names, for other campaigns."""
@@ -344,7 +451,7 @@ class ChannelService:
         """Rank discovered or tracked channels without replacing a watchable pick."""
         ordered = self.sort_by_viewers(channels)
         ordered.sort(key=self.get_selection_priority)
-        self.prioritize_followed(ordered)
+        self.prioritize_channels(ordered)
         return ordered
 
     @classmethod
@@ -557,9 +664,11 @@ class ChannelService:
                     if reject_partial and (
                         not isinstance(response_json, dict) or response_json.get("errors")
                     ):
-                        raise MinerException("No reliable followed channel stream response")
+                        raise MinerException("No reliable channel stream response")
                     channel_data: JsonType = response_json["data"]["user"]
                     if channel_data is not None:
+                        if reject_partial and not Stream.valid_optional_user(channel_data):
+                            continue
                         acl_streams_map[int(channel_data["id"])] = channel_data
         finally:
             for task in stream_gql_tasks:

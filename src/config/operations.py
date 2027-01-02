@@ -24,6 +24,13 @@ query FollowedLiveChannels {
 }
 """
 
+# Keep optional stream preferences independent of drops and ban checks.
+STREAM_TAGS_QUERY = """
+query StreamTags($logins: [String!]!) {
+    users(logins: $logins) { id stream { id language freeformTags { name } } }
+}
+"""
+
 # Open Reward Campaigns have no persisted hashes; the queries below are plain inline queries.
 REWARD_CAMPAIGNS_QUERY = """
 query RewardCampaigns {
