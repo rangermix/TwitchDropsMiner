@@ -42,7 +42,7 @@ class IdleEvents:
         self._broadcast: int | None = None
         self._topics: list[WebsocketTopic] = []
         self._tasks: set[asyncio.Task] = set()
-        self._raid: tuple[str, float, tuple[Websocket, float]] | None = None
+        self._raid: tuple[str, float, tuple[Websocket, str]] | None = None
         self._closed_raid: str | None = None
 
     @staticmethod
@@ -60,13 +60,13 @@ class IdleEvents:
             for ws in self._twitch.websocket.websockets
         )
 
-    def _raid_subscription(self, channel_id: int) -> tuple[Websocket, float] | None:
-        # Pool compaction can move the same callback to another socket. Even an
-        # immediate acknowledgment on that socket cannot authorize an old join.
+    def _raid_subscription(self, channel_id: int) -> tuple[Websocket, str] | None:
+        # A callback may move sockets or reconnect on the same one. Only the
+        # original socket and LISTEN nonce can authorize a pending join.
         name = WebsocketTopic.as_str("Channel", "Raid", channel_id)
         for ws in self._twitch.websocket.websockets:
-            if (since := ws.listening_since(name)) is not None:
-                return ws, since
+            if (confirmed := ws.subscription(name)) is not None:
+                return ws, confirmed[1]
         return None
 
     def may_act(self, channel: IdleChannel, setting: str) -> bool:

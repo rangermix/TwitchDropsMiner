@@ -80,7 +80,7 @@ async def unconfirmed(monkeypatch, tmp_path):
 def miner(unconfirmed, monkeypatch):
     """Ordinary callback tests assume the topic has already been acknowledged."""
     monkeypatch.setattr(
-        Websocket, "listening_since", lambda ws, name: 1.0 if name in ws.topics and ws.connected else None,
+        Websocket, "subscription", lambda ws, name: (1.0, "sample") if name in ws.topics and ws.connected else None,
     )
     return unconfirmed
 
@@ -188,6 +188,65 @@ async def test_moving_a_topic_cannot_revive_a_join_authorized_on_the_retiring_so
         release.set()
     await topic(tw)(raid("fresh"))
     assert tw.gql_request.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_reconnect_same_socket_and_clock_cannot_authorize_an_old_raid(unconfirmed, monkeypatch):
+    tw = unconfirmed
+    monkeypatch.setattr("src.websocket.websocket.time", lambda: 200.0)
+    tw.get_auth = AsyncMock(return_value=SimpleNamespace(access_token="sample"))
+    tw.wait_until_login = AsyncMock()
+    tw.websocket.add_topics([WebsocketTopic("User", "Drops", 42, AsyncMock())])
+    await tw.events.follow(tw.current)
+    ws = tw.websocket.websockets[0]
+    entered, cancelled, release, finished = (asyncio.Event() for _ in range(4))
+    nonces, checks = [], []
+    steps = iter(("ack", "raid", "reconnect", "ack", "close"))
+
+    async def delayed_transport(op):
+        entered.set()
+        try:
+            await release.wait()
+        except asyncio.CancelledError:
+            # A delayed transport may still reach the final send check after cancellation.
+            cancelled.set()
+            await release.wait()
+        checks.append(op.dispatch_allowed())
+        finished.set()
+
+    async def connect(*args, **kwargs):
+        yield SimpleNamespace(closed=False, send_json=AsyncMock(), close_code=1000)
+        await cancelled.wait()
+        checks.append(tw.gql_request.await_args.args[0].dispatch_allowed())
+        yield SimpleNamespace(closed=False, send_json=AsyncMock(), close_code=1000)
+
+    async def gather(messages, timeout):
+        step = next(steps)
+        if step == "ack":
+            nonce = ws._listens["raid.1"]
+            nonces.append(nonce)
+            messages.append({"type": "RESPONSE", "nonce": nonce, "error": ""})
+        elif step == "raid":
+            messages.append({"type": "MESSAGE", "data": {"topic": "raid.1", "message": json.dumps(raid())}})
+        elif step == "reconnect":
+            await entered.wait()
+            checks.append(tw.gql_request.await_args.args[0].dispatch_allowed())
+            messages.append({"type": "RECONNECT"})
+        else:
+            release.set()
+            await finished.wait()
+            raise WebsocketClosed(received=True)
+
+    tw.gql_request.side_effect = delayed_transport
+    ws._backoff_connect = connect
+    ws._handle_ping = AsyncMock()
+    ws._gather_recv = gather
+    try:
+        await asyncio.wait_for(ws._handle(), timeout=5)
+        assert len(set(nonces)) == 2
+        assert checks == [True, False, False]
+    finally:
+        release.set()
 
 
 @pytest.mark.asyncio
