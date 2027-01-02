@@ -190,6 +190,7 @@ async def get_status():
         "login": gui_manager.login.get_status(),
         "manual_mode": twitch_client.get_manual_mode_info(),
         "pause": twitch_client.pause_info(),
+        "current_drop": gui_manager.progress.get_mined_drop(twitch_client),
     }
 
 
