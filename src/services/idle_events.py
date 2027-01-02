@@ -45,7 +45,8 @@ class IdleEvents:
         auth = getattr(self._twitch, "_auth_state", None)
         if auth is None or not auth.logged_in or self._twitch._changing_auth:
             return None
-        return auth.user_id
+        user_id = getattr(auth, "user_id", None)
+        return user_id if type(user_id) is int and user_id > 0 else None
 
     def _registered(self, topic: WebsocketTopic, *, connected: bool = False) -> bool:
         return any(
@@ -75,6 +76,9 @@ class IdleEvents:
             self._tasks.add(task)
             try:
                 await process(target_id, message)
+            except Exception as exc:
+                # A failed optional callback must not expose its payload in a task traceback.
+                logger.warning("Idle event failed (%s)", type(exc).__name__)
             finally:
                 self._tasks.discard(task)
 
@@ -157,6 +161,8 @@ class IdleEvents:
             or self._raid == (raid_id,)
         ):
             return
+        # Equal IDs coalesce duplicate updates. Identity also invalidates an older
+        # queued update if a cancelled raid's ID reappears.
         attempt = self._raid = (raid_id,)
         deadline = monotonic() + 10
         if not await self.ledger.reserve("raid", user_id, raid_id):

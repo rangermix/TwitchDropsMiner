@@ -6,6 +6,7 @@ import threading
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import aiohttp
 import pytest
 import pytest_asyncio
 
@@ -14,6 +15,7 @@ from src.api.http_client import HTTPClient
 from src.auth.session_bundle import SessionError
 from src.config import GQL_OPERATIONS, MAX_CHANNELS, ClientType, State, WebsocketTopic
 from src.config.settings import Settings
+from src.exceptions import WebsocketClosed
 from src.services.idle_events import IdleEvents
 from src.services.idle_ledger import IdleLedger
 from src.services.idle_watch import IdleChannel
@@ -130,6 +132,16 @@ async def test_only_active_source_joins_once_even_after_uncertain_reply_and_rest
     await tw.events.follow(tw.current)
     await topic(tw)(raid())
     assert tw.gql_request.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_unexpected_callback_error_cannot_expose_payload_or_replay(miner, caplog):
+    await miner.events.follow(miner.current)
+    miner.gql_request.side_effect = RuntimeError("private-payload")
+    await topic(miner)(raid())
+    await topic(miner)(raid())
+    miner.gql_request.assert_awaited_once()
+    assert "RuntimeError" in caplog.text and "private-payload" not in caplog.text
 
 
 @pytest.mark.asyncio
@@ -286,6 +298,70 @@ async def test_inflight_request_drains_and_199_drop_slots_survive(miner, stop):
         await tw.events.follow(None)
     assert stopped.is_set() and topic(tw) is None
     assert not tw.events._tasks
+
+
+@pytest.mark.asyncio
+async def test_batch_received_during_resubscribe_does_not_rebind_a_stale_raid(miner):
+    tw = miner
+    tw.websocket.add_topics([WebsocketTopic("User", "Drops", 42, AsyncMock())])
+    await tw.events.follow(tw.current)
+    ws = tw.websocket.websockets[0]
+
+    async def gather(messages, timeout):
+        messages.append({"type": "MESSAGE", "data": {"topic": "raid.1", "message": json.dumps(raid())}})
+        await tw.events.follow(None)
+        await tw.events.follow(tw.current)
+
+    ws._gather_recv = gather
+    previous = topic(tw)
+    await ws._handle_recv()
+    assert topic(tw) is not previous
+    assert not ws._callback_tasks
+    tw.gql_request.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_lost_socket_cancels_raid_but_preserves_drop_callback(miner, caplog):
+    tw = miner
+    tw.wait_until_login = AsyncMock()
+    entered, stopped, finished = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def join(op):
+        entered.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    async def on_drop(target, message):
+        await stopped.wait()
+        finished.set()
+
+    tw.gql_request.side_effect = join
+    tw.websocket.add_topics([WebsocketTopic("User", "Drops", 42, on_drop)])
+    await tw.events.follow(tw.current)
+    ws = tw.websocket.websockets[0]
+    raw = {"type": "MESSAGE", "data": {"topic": "raid.1", "message": json.dumps(raid())}}
+
+    async def connect(*args, **kwargs):
+        yield SimpleNamespace(close_code=1000, receive=AsyncMock(side_effect=[
+            aiohttp.WSMessage(aiohttp.WSMsgType.TEXT, json.dumps(raw), ""), TimeoutError(),
+        ]))
+
+    async def ping():
+        if ws._callback_tasks:
+            await entered.wait()
+            raise WebsocketClosed(received=True)
+        ws._handle_message({"data": {"topic": "user-drop-events.42", "message": "{}"}})
+
+    ws._backoff_connect = connect
+    ws._handle_ping = ping
+    ws._handle_topics = AsyncMock()
+    with caplog.at_level("DEBUG", logger="TwitchDrops.websocket"):
+        await asyncio.wait_for(ws._handle(), timeout=5)
+    await asyncio.wait_for(finished.wait(), timeout=5)
+    assert stopped.is_set()
+    assert "sample-raid" not in caplog.text and "untouched" not in caplog.text
 
 
 @pytest.mark.asyncio

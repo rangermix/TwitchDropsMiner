@@ -57,6 +57,7 @@ class IdleWatch:
     def reset(self) -> None:
         """Forget account-owned activity after the watch loop drains."""
         self._chat.reset()
+        self._events.cancel()
 
     def wake(self) -> None:
         """Recheck the idle policy before acting again, even during an in-flight request."""

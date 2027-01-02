@@ -73,7 +73,7 @@ class Websocket:
         self._max_pong: float = self._next_ping + PING_TIMEOUT.total_seconds()
         # main task, responsible for receiving messages, sending them, and websocket ping
         self._handle_task: asyncio.Task[None] | None = None
-        self._callback_tasks: set[asyncio.Task[None]] = set()
+        self._callback_tasks: dict[asyncio.Task[None], str] = {}
         # topics stuff
         self.topics: dict[str, WebsocketTopic] = {}
         self._submitted: set[WebsocketTopic] = set()
@@ -231,6 +231,11 @@ class Websocket:
                 finally:
                     self._ws.clear()
                     self._submitted.clear()
+                    # The raid may end during a reconnect. Do not resume queued idle
+                    # actions on a new connection. Normal Drops callbacks may finish.
+                    for task, topic in self._callback_tasks.items():
+                        if self._pool.is_optional(topic):
+                            task.cancel()
                     # set _topics_changed to let the next WS connection resub to the topics
                     self._topics_changed.set()
                 # A reconnect was requested
@@ -280,7 +285,7 @@ class Websocket:
         removed = self._submitted.difference(current)
         if removed:
             topics_list = list(map(str, removed))
-            ws_logger.debug(f"Websocket[{self._idx}]: Removing topics: {', '.join(topics_list)}")
+            ws_logger.debug("Websocket[%s]: Removing %s topics", self._idx, len(topics_list))
             for topics in chunk(topics_list, 10):
                 await self.send(
                     {
@@ -296,7 +301,7 @@ class Websocket:
         added = current.difference(self._submitted)
         if added:
             topics_list = list(map(str, added))
-            ws_logger.debug(f"Websocket[{self._idx}]: Adding topics: {', '.join(topics_list)}")
+            ws_logger.debug("Websocket[%s]: Adding %s topics", self._idx, len(topics_list))
             for topics in chunk(topics_list, 10):
                 await self.send(
                     {
@@ -324,7 +329,8 @@ class Websocket:
         assert ws is not None
         while True:
             raw_message: aiohttp.WSMessage = await ws.receive(timeout=timeout)
-            ws_logger.debug(f"Websocket[{self._idx}] received: {raw_message}")
+            # Frames can include account activity and channel identifiers.
+            ws_logger.debug("Websocket[%s] received: %s", self._idx, raw_message.type.name)
             if raw_message.type is WSMsgType.TEXT:
                 try:
                     message: JsonType = json.loads(raw_message.data)
@@ -367,19 +373,24 @@ class Websocket:
         if topic is not None and not self._closed.is_set():
             # use a task to not block the websocket
             task = asyncio.create_task(topic(json.loads(message["data"]["message"])))
-            self._callback_tasks.add(task)
-            task.add_done_callback(self._callback_tasks.discard)
+            self._callback_tasks[task] = str(topic)
+            task.add_done_callback(self._callback_tasks.pop)
 
     async def _handle_recv(self):
         """Handle receiving and processing messages from the websocket."""
         # listen over 0.5s for incoming messages
         messages: list[JsonType] = []
+        subscriptions = self.topics.copy()
         with suppress(TimeoutError):
             await self._gather_recv(messages, timeout=0.5)
         # process them
         for message in messages:
             msg_type = message["type"]
             if msg_type == "MESSAGE":
+                # A disable and re-enable can reuse the name while receiving this batch.
+                name = message["data"]["topic"]
+                if self._pool.is_optional(name) and subscriptions.get(name) is not self.topics.get(name):
+                    continue
                 self._handle_message(message)
             elif msg_type == "PONG":
                 # move the timestamp to something much later

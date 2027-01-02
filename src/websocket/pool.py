@@ -87,6 +87,9 @@ class WebsocketPool:
     def _room(self) -> int:
         return MAX_WEBSOCKETS * WS_TOPICS_LIMIT - sum(len(ws.topics) for ws in self.websockets)
 
+    def is_optional(self, name: str) -> bool:
+        return name in self._optional
+
     def add_optional_topics(
         self, topics: list[WebsocketTopic], *, on_evict: abc.Callable[[], None],
     ) -> bool:
