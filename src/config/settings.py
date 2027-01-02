@@ -49,6 +49,8 @@ default_settings = {
     "dark_mode": False,
     "discord_webhook_url": "",
     "drop_name_blacklist": [],
+    "excluded_games": [],
+    "excluded_games_revision": 0,
     "games_to_watch": [],
     "language": DEFAULT_LANG,
     "last_notified_releases": {"telegram": "", "discord": ""},
@@ -208,6 +210,8 @@ class Settings:
     dark_mode: bool
     discord_webhook_url: str
     drop_name_blacklist: list[str]
+    excluded_games: list[str]
+    excluded_games_revision: int
     games_to_watch: list[str]
     language: str
     last_notified_releases: dict[str, str]
@@ -278,6 +282,7 @@ class Settings:
         self.drop_name_blacklist = DropIgnorePolicy.normalize_keywords(
             self.drop_name_blacklist
         )
+        self.excluded_games = DropIgnorePolicy.normalize_keywords(self.excluded_games)
 
     def save(self) -> None:
         self.reward_priority = RewardPriority.normalize(self.reward_priority)
@@ -285,5 +290,6 @@ class Settings:
         self.drop_name_blacklist = DropIgnorePolicy.normalize_keywords(
             self.drop_name_blacklist
         )
+        self.excluded_games = DropIgnorePolicy.normalize_keywords(self.excluded_games)
         values = vars(self).copy()
         json_save(SETTINGS_PATH, values, sort=True)

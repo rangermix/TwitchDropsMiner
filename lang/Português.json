@@ -205,6 +205,8 @@
             "games_to_watch": "Lista de mineração",
             "games_help": "Selecione os jogos para assistir. A ordem importa - arraste para reordenar a prioridade (topo = maior prioridade).",
             "priority_list_only": "Apenas lista de prioridade (minerar somente jogos selecionados)",
+            "excluded_games": "Jogos excluídos",
+            "excluded_games_help": "Digite um nome completo de jogo por linha. Quando \"Apenas lista de prioridade\" está desativado, esses jogos não são minerados automaticamente. Os jogos da lista de mineração continuam sendo minerados.",
             "priority_list_only_save_error": "Não foi possível salvar a opção de prioridade dos jogos. Tente novamente.",
             "search_games": "Procurar jogos...",
             "select_linked": "Selecionar vinculados",
