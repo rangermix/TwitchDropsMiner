@@ -602,6 +602,9 @@ class InventoryService:
                 )
                 if self._twitch._state == State.EXIT:
                     raise ExitRequest()
+            # Completed adds may not suspend. Deliver pending cancellation inside
+            # this try and let even an empty reload queue its clear before the batch.
+            await asyncio.sleep(0)
         finally:
             for task in add_campaign_tasks:
                 task.cancel()

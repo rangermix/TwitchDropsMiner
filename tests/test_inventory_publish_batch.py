@@ -6,6 +6,7 @@ import re
 import time
 from collections import deque
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -37,6 +38,8 @@ class SocketServer:
         self.on_inventory = lambda: None
 
     async def emit(self, event, data, **_):
+        # The real server can wait for an earlier event to finish enqueueing.
+        await asyncio.sleep(0)
         self.events.append((event, json.loads(json.dumps(data))))
         if event not in ("campaign_add", "inventory_batch_update"):
             return
@@ -236,14 +239,14 @@ async def cancel_publish(miner):
     return SHOWN
 
 
-async def cancel_while_adding(miner):
+async def cancel_while_adding(miner, *, done):
     status = miner.twitch.gui.status
     update = status.update
 
     def cancel(text):
         update(text)
-        if "(0/" in text:
-            asyncio.current_task().cancel()  # raised at the next wait, inside the publish loop
+        if f"({done}/6)" in text:
+            asyncio.current_task().cancel()
 
     status.update = cancel
     with pytest.raises(asyncio.CancelledError):
@@ -262,13 +265,17 @@ async def exit_publish(miner):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("interrupt", [fail_publish, cancel_while_adding, cancel_publish, exit_publish])
+@pytest.mark.parametrize("interrupt", [
+    fail_publish, cancel_publish, exit_publish,
+    *(pytest.param(partial(cancel_while_adding, done=i), id=f"cancel-at-{i}") for i in range(7)),
+])
 async def test_interrupted_publish_leaves_later_updates_working(interrupt):
     miner = make_miner()
     shown = await interrupt(miner)
     await drain()
 
     # The dashboard keeps every campaign the interrupted publish could still serialize.
+    assert miner.socket.inventory_events() == ["inventory_clear", "inventory_batch_update"]
     assert [campaign["id"] for campaign in miner.socket.client_view()] == shown
     await add_one(miner, "single-right-after")
     miner.socket.events.clear()

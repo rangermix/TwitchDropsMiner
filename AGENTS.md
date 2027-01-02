@@ -268,6 +268,8 @@ lang/                # Translation JSON files (20 languages)
   connections on both miner and signal exits. Cancellation must still close connections.
 - The dashboard replaces channels and campaigns on Socket.IO reconnect and batch
   updates, including empty snapshots. Refresh game link badges after replacing campaigns.
+  Keep the cancellation checkpoint before inventory batch cleanup. Cancellation during
+  progress updates must leave the serialized campaigns visible and single adds working.
   Idle cleanup with no wanted games cancels retired channels' delayed online checks
   before clearing the list. REST and reconnect snapshots derive the watching flag
   from the manager's current watched channel ID.

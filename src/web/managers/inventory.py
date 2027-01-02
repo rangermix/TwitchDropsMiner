@@ -207,10 +207,7 @@ class InventoryManager:
         """
         self._batch_mode = False
         campaigns_data = list(self._campaigns.values())
-        # Queue behind clear() even if the empty campaign list never yielded to it.
-        await asyncio.create_task(
-            self._broadcaster.emit("inventory_batch_update", {"campaigns": campaigns_data})
-        )
+        await self._broadcaster.emit("inventory_batch_update", {"campaigns": campaigns_data})
 
     def get_campaigns(self) -> list[dict[str, Any]]:
         """Get all campaigns in inventory.
