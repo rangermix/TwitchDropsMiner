@@ -13,7 +13,14 @@ import pytest_asyncio
 from src.api.gql_client import GQLClient
 from src.api.http_client import HTTPClient
 from src.auth.session_bundle import SessionError
-from src.config import GQL_OPERATIONS, MAX_CHANNELS, ClientType, State, WebsocketTopic
+from src.config import (
+    GQL_OPERATIONS,
+    MAX_CHANNELS,
+    WS_TOPICS_LIMIT,
+    ClientType,
+    State,
+    WebsocketTopic,
+)
 from src.config.settings import Settings
 from src.core.client import Twitch
 from src.exceptions import WebsocketClosed
@@ -131,6 +138,56 @@ async def test_only_current_successful_listen_acknowledgment_allows_a_raid(uncon
     await ack(raid_frames()[-1]["nonce"])
     await receive(update)
     tw.gql_request.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_moving_a_topic_cannot_revive_a_join_authorized_on_the_retiring_socket(unconfirmed, monkeypatch):
+    tw = unconfirmed
+    # Both acknowledgments can have the same wall-clock time.
+    monkeypatch.setattr("src.websocket.websocket.time", lambda: 200.0)
+    tw.get_auth = AsyncMock(return_value=SimpleNamespace(access_token="sample"))
+    core = [WebsocketTopic("Channel", "StreamState", i, AsyncMock()) for i in range(WS_TOPICS_LIMIT)]
+    tw.websocket.add_topics(core)
+    await tw.events.follow(tw.current)
+    current, retiring = tw.websocket.websockets
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def confirm(ws):
+        await ws._handle_topics()
+        nonce = ws._listens["raid.1"]
+        assert isinstance(nonce, str)
+
+        async def gather(messages, timeout):
+            messages.append({"type": "RESPONSE", "nonce": nonce, "error": ""})
+
+        ws._gather_recv = gather
+        await ws._handle_recv()
+        assert ws.listening_since("raid.1") == 200.0
+
+    async def pending(op):
+        entered.set()
+        await release.wait()
+
+    current._ws.set(SimpleNamespace(closed=False, send_json=AsyncMock(), close=AsyncMock()))
+    retiring._ws.set(SimpleNamespace(closed=False, send_json=AsyncMock(), close=release.wait))
+    tw.gql_request.side_effect = pending
+    await current._handle_topics()
+    await confirm(retiring)
+    try:
+        retiring._handle_message({"data": {"topic": "raid.1", "message": json.dumps(raid())}})
+        await asyncio.wait_for(entered.wait(), timeout=5)
+        allowed = tw.gql_request.await_args.args[0].dispatch_allowed
+        assert allowed()
+        tw.websocket.remove_topics([str(core[0])])
+        assert tw.websocket.websockets == [current]
+        assert not allowed()
+        await confirm(current)
+        assert not allowed()
+        assert set(current.topics) == {"raid.1", *map(str, core[1:])}
+    finally:
+        release.set()
+    await topic(tw)(raid("fresh"))
+    assert tw.gql_request.await_count == 2
 
 
 @pytest.mark.asyncio

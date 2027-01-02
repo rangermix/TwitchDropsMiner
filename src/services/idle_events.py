@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from src.config import GQLOperation, JsonType, TopicProcess
     from src.core.client import Twitch
     from src.services.idle_watch import IdleChannel, IdleWatch
+    from src.websocket.websocket import Websocket
 
 
 logger = logging.getLogger("TwitchDrops")
@@ -39,7 +40,7 @@ class IdleEvents:
         self._broadcast: int | None = None
         self._topics: list[WebsocketTopic] = []
         self._tasks: set[asyncio.Task] = set()
-        self._raid: tuple[str, float] | None = None
+        self._raid: tuple[str, float, tuple[Websocket, float]] | None = None
         self._closed_raid: str | None = None
 
     def _current_user(self) -> int | None:
@@ -55,6 +56,15 @@ class IdleEvents:
             for ws in self._twitch.websocket.websockets
         )
 
+    def _raid_subscription(self, channel_id: int) -> tuple[Websocket, float] | None:
+        # Pool compaction can move the same callback to another socket. Even an
+        # immediate acknowledgment on that socket cannot authorize an old join.
+        name = WebsocketTopic.as_str("Channel", "Raid", channel_id)
+        for ws in self._twitch.websocket.websockets:
+            if (since := ws.listening_since(name)) is not None:
+                return ws, since
+        return None
+
     def may_act(self, channel: IdleChannel, setting: str) -> bool:
         return (
             self.channel is channel
@@ -63,10 +73,7 @@ class IdleEvents:
             and channel._stream is not None and self._broadcast == channel._stream.broadcast_id
             and self._twitch.websocket.running
             and all(self._registered(topic, connected=True) for topic in self._topics)
-            and (setting != "join_raids" or any(
-                ws.listening_since(WebsocketTopic.as_str("Channel", "Raid", channel.id)) is not None
-                for ws in self._twitch.websocket.websockets
-            ))
+            and (setting != "join_raids" or self._raid_subscription(channel.id) is not None)
         )
 
     def _topic(
@@ -183,9 +190,10 @@ class IdleEvents:
             message.get("type") != "raid_update_v2" or raid_id is None
             or raid_id == self._closed_raid or (self._raid and self._raid[0] == raid_id)
             or not self.may_act(channel, "join_raids")
+            or (subscription := self._raid_subscription(channel_id)) is None
         ):
             return False
-        self._raid = (raid_id, monotonic() + 10)
+        self._raid = (raid_id, monotonic() + 10, subscription)
         return True
 
     async def process_raid(self, channel_id: int, message: JsonType) -> None:
@@ -196,13 +204,16 @@ class IdleEvents:
             or message["raid"]["id"] != attempt[0] or not self.may_act(channel, "join_raids")
         ):
             return
-        raid_id, deadline = attempt
+        raid_id, deadline, subscription = attempt
+        if subscription != self._raid_subscription(channel_id):
+            return
         if not await self.ledger.reserve("raid", user_id, raid_id):
             return
         await self.send(
             GQL_OPERATIONS["JoinRaid"].with_variables({"input": {"raidID": raid_id}}),
             lambda: (
                 self._raid is attempt and self.user_id == user_id
+                and subscription == self._raid_subscription(channel_id)
                 and monotonic() < deadline and self.may_act(channel, "join_raids")
             ),
         )

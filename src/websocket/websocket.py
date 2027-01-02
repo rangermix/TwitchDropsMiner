@@ -116,6 +116,8 @@ class Websocket:
 
     def retire(self) -> None:
         """Release the status slot before another socket can be assigned this index."""
+        # The pool may reuse the callback on a new socket before stop() can run.
+        self._closed.set()
         if self._ws_gui is not None:
             self._ws_gui.remove(self._idx, _.t["gui"]["websocket"]["disconnected"])
             self._ws_gui = None
