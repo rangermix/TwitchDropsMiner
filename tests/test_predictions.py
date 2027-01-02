@@ -347,7 +347,9 @@ async def test_timer_uses_last_valid_votes_and_fresh_balance(watch, monkeypatch)
         tw.now += 52
         return await asyncio.wait_for(coro, timeout=0)
 
-    monkeypatch.setattr("src.services.predictions.asyncio", SimpleNamespace(wait_for=advance_clock))
+    monkeypatch.setattr(
+        "src.services.predictions.asyncio", SimpleNamespace(wait_for=advance_clock, current_task=asyncio.current_task)
+    )
     await tw.socket.topics[CHANNEL](event(opened=NOW - 2))
     [bet] = tw.bets
     assert bet["outcomeID"] == "right" and bet["points"] == 40
@@ -367,3 +369,55 @@ async def test_do_not_buffer_received_manual_participation_until_a_quiet_period(
         await type(ws)._gather_recv(ws, messages)
     assert messages == [json.loads(frame.data)] and "prediction-made" not in caplog.text
     transport.receive.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("topic", [ACCOUNT, CHANNEL])
+async def test_received_but_not_dispatched_terminal_callback_blocks_queued_mutation(watch, topic):
+    tw = watch
+    ws = tw.socket
+    message = manual() if topic == ACCOUNT else event(kind="event-updated", status="LOCKED")
+
+    async def receive(messages, timeout):
+        messages.append({"type": "MESSAGE", "data": {"topic": topic, "message": json.dumps(message)}})
+
+    async def race():
+        ws._gather_recv = receive
+        receiver = asyncio.create_task(ws._handle_recv())
+        await asyncio.sleep(0)
+        assert receiver.done() and not receiver.exception()
+        assert any(name == topic and not task.done() for task, name in ws._callback_tasks.items())
+
+    tw.barrier = race
+    await ws.topics[CHANNEL](event())
+    assert tw.gql_request.await_count == 2 and not tw.bets
+
+
+@pytest.mark.asyncio
+async def test_real_websocket_callback_can_submit_its_own_decision(watch):
+    ws = watch.socket
+    ws._handle_message({"data": {"topic": CHANNEL, "message": json.dumps(event())}})
+    await asyncio.gather(*ws._callback_tasks)
+    assert len(watch.bets) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("late_message", [
+    event(), event(kind="event-updated", updated_at=datetime.fromtimestamp(NOW - 10, UTC).isoformat()),
+])
+async def test_replayed_creation_or_old_tally_cannot_overwrite_newer_votes(watch, late_message):
+    tw = watch
+    dispatch = tw.gql_request.side_effect
+
+    async def receive_update(op):
+        if op["operationName"] == "ChannelPointsContext":
+            latest = event(kind="event-updated", updated_at=datetime.fromtimestamp(NOW - 1, UTC).isoformat())
+            latest["data"]["event"]["outcomes"][1]["total_users"] = 50
+            await tw.socket.topics[CHANNEL](latest)
+            await tw.socket.topics[CHANNEL](late_message)
+        return await dispatch(op)
+
+    tw.gql_request.side_effect = receive_update
+    await tw.socket.topics[CHANNEL](event())
+    [bet] = tw.bets
+    assert bet["outcomeID"] == "right"

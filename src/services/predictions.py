@@ -27,6 +27,7 @@ class Prediction:
     opened: float
     closes: float
     outcomes: dict[str, int]
+    updated: float | None
     stopped: asyncio.Event = field(default_factory=asyncio.Event)
 
     @classmethod
@@ -41,6 +42,12 @@ class Prediction:
                     or not isinstance(rows, list) or not 2 <= len(rows) <= 10):
                 return None
             opened = created.timestamp()
+            updated = None
+            if event.get("updated_at") is not None:
+                stamp = datetime.fromisoformat(event["updated_at"])
+                if stamp.tzinfo is None or stamp < created:
+                    return None
+                updated = stamp.timestamp()
             outcomes = {}
             for row in rows:
                 key, votes = row["id"], row[metric]
@@ -48,7 +55,7 @@ class Prediction:
                         or key in outcomes or type(votes) is not int or votes < 0):
                     return None
                 outcomes[key] = votes
-            return cls(event_id, opened, opened + window, outcomes)
+            return cls(event_id, opened, opened + window, outcomes, updated)
         except (KeyError, TypeError, ValueError, OverflowError, OSError):
             return None
 
@@ -82,10 +89,13 @@ class Predictions:
             return None
         return policy if policy["enabled"] and policy["user_id"] == user_id else None
 
-    def _covered(self, channel_id: int, user_id: int, opened: float) -> bool:
+    def _covered(
+        self, channel_id: int, user_id: int, opened: float, decision: asyncio.Task | None = None,
+    ) -> bool:
         # A registration itself cannot tell us whether the account already bet manually.
         return all(
             any((since := ws.listening_since(name)) is not None and since <= opened
+                and (decision is None or not ws.has_pending_message(name, excluding=decision))
                 for ws in self._twitch.websocket.websockets)
             for name in (
                 WebsocketTopic.as_str("User", "Predictions", user_id),
@@ -135,8 +145,16 @@ class Predictions:
             if (current.opened != updated.opened or current.closes != updated.closes
                     or current.outcomes.keys() != updated.outcomes.keys()):
                 self.cancel()
-            else:
+            elif message["type"] == "event-updated":
+                # Replayed creations and older snapshots must not reverse a newer vote.
+                if current.updated is not None:
+                    if updated.updated is None:
+                        self.cancel()
+                        return
+                    if updated.updated < current.updated:
+                        return
                 current.outcomes = updated.outcomes
+                current.updated = updated.updated
             return
         if (message["type"] != "event-created" or not self._since < updated.opened <= time()
                 or not self._events.may_act(channel, "predictions_enabled")
@@ -160,6 +178,11 @@ class Predictions:
     async def _decide(
         self, channel: IdleChannel, user_id: int, policy: JsonType, event: Prediction,
     ) -> None:
+        # The decision lives in the creation callback. Every other received frame
+        # must finish first, including callbacks not yet run by the event loop.
+        decision = asyncio.current_task()
+        assert decision is not None
+
         def current() -> bool:
             now = time()
             return (
@@ -167,7 +190,7 @@ class Predictions:
                 and event.opened <= now and 1 < event.closes - now <= 7
                 and self._events.may_act(channel, "predictions_enabled")
                 and self.policy(user_id) == policy
-                and self._covered(channel.id, user_id, event.opened)
+                and self._covered(channel.id, user_id, event.opened, decision)
             )
 
         if not current():
