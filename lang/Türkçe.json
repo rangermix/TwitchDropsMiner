@@ -228,7 +228,7 @@
                 "users": "En çok oy alan",
                 "points": "En çok puan alan",
                 "percent": "Bakiye oranı (%1–100)",
-                "maximum": "En fazla puan (10–250.000)",
+                "maximum": "Tahmin başına puan sınırı (10–250.000)",
                 "enable": "Bu hesapta otomatik tahmin yap",
                 "save_error": "Tahmin ayarları doğrulanamadı. Yeniden denemeden önce sayfayı yenileyip ayarları kontrol edin."
             },

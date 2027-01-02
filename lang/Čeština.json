@@ -228,7 +228,7 @@
                 "users": "Nejvíce hlasujících",
                 "points": "Nejvíce bodů",
                 "percent": "Podíl zůstatku (1–100 %)",
-                "maximum": "Maximum bodů (10–250 000)",
+                "maximum": "Limit na tip (10–250 000 bodů)",
                 "enable": "Automaticky tipovat na tomto účtu",
                 "save_error": "Nastavení tipů nelze potvrdit. Obnovte stránku a před dalším pokusem nastavení zkontrolujte."
             },

@@ -229,7 +229,7 @@
                 "users": "Meiste Stimmen",
                 "points": "Meiste Punkte",
                 "percent": "Anteil am Guthaben (1–100 %)",
-                "maximum": "Maximale Punkte (10–250.000)",
+                "maximum": "Limit je Vorhersage (10–250.000 Punkte)",
                 "enable": "Auf diesem Konto automatisch vorhersagen",
                 "save_error": "Die Einstellungen für Vorhersagen konnten nicht bestätigt werden. Lade die Seite neu und prüfe sie vor einem weiteren Versuch."
             },

@@ -240,8 +240,9 @@ so the total spent over several predictions can exceed your limit.
 
 1. Choose **Most voters** or **Most points**. TDM picks the outcome with the most
    participants or the most points, respectively. It skips ties.
-2. Set a whole percentage of the balance and a maximum number of points. For
-   example, 5% of 2,500 points with a maximum of 100 stakes 100 points.
+2. Set a whole percentage of the balance and a limit per prediction. For
+   example, with a balance of 2,500 points, 5% would be 125 points. A limit of
+   100 points reduces that prediction to 100 points.
    TDM rounds down and skips stakes below 10 points.
 3. Turn the option on to save these choices for the current Twitch account.
    Turn it off before changing the limits or strategy. A different account needs

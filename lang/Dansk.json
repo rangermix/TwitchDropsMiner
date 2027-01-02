@@ -228,7 +228,7 @@
                 "users": "Flest stemmer",
                 "points": "Flest point",
                 "percent": "Andel af saldoen (1–100 %)",
-                "maximum": "Maksimalt antal point (10–250.000)",
+                "maximum": "Maks. point pr. forudsigelse (10–250.000)",
                 "enable": "Forudsig automatisk på denne konto",
                 "save_error": "Indstillingerne for forudsigelser kunne ikke bekræftes. Genindlæs siden, og tjek dem, før du prøver igen."
             },

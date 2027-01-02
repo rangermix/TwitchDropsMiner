@@ -228,7 +228,7 @@
                 "users": "Pemilih terbanyak",
                 "points": "Poin terbanyak",
                 "percent": "Persentase saldo (1–100%)",
-                "maximum": "Poin maksimum (10–250.000)",
+                "maximum": "Batas poin per prediksi (10–250.000)",
                 "enable": "Buat prediksi otomatis di akun ini",
                 "save_error": "Pengaturan prediksi tidak dapat dikonfirmasi. Muat ulang halaman dan periksa pengaturan sebelum mencoba lagi."
             },

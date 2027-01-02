@@ -183,7 +183,7 @@
                 "users": "Most voters",
                 "points": "Most points",
                 "percent": "Balance share (1–100%)",
-                "maximum": "Maximum points (10–250,000)",
+                "maximum": "Limit per prediction (10–250,000)",
                 "enable": "Predict automatically on this account",
                 "save_error": "Could not confirm your prediction settings. Reload and check before trying again."
             },

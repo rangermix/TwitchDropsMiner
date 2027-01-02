@@ -229,7 +229,7 @@
                 "users": "Le plus de participants",
                 "points": "Le plus de points",
                 "percent": "Part du solde (1–100 %)",
-                "maximum": "Maximum de points (10–250 000)",
+                "maximum": "Plafond par prédiction (10–250 000 points)",
                 "enable": "Prédictions automatiques sur ce compte",
                 "save_error": "Impossible de confirmer les paramètres des prédictions. Rechargez la page et vérifiez-les avant de réessayer."
             },

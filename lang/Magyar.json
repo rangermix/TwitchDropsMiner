@@ -183,7 +183,7 @@
                 "users": "Legtöbb szavazó",
                 "points": "Legtöbb pont",
                 "percent": "Az egyenleg aránya (1–100%)",
-                "maximum": "Legfeljebb ennyi pont (10–250 000)",
+                "maximum": "Pontkorlát jóslatonként (10–250 000)",
                 "enable": "Automatikus jóslatok ezzel a fiókkal",
                 "save_error": "A jóslatok beállításai nem erősíthetők meg. Új próbálkozás előtt töltsd újra az oldalt, és ellenőrizd őket."
             },

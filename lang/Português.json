@@ -228,7 +228,7 @@
                 "users": "Mais participantes",
                 "points": "Mais pontos",
                 "percent": "Percentual do saldo (1–100%)",
-                "maximum": "Máximo de pontos (10–250.000)",
+                "maximum": "Limite por palpite (10–250.000 pontos)",
                 "enable": "Dar palpites automaticamente nesta conta",
                 "save_error": "Não foi possível confirmar as configurações de palpites. Recarregue a página e confira antes de tentar novamente."
             },

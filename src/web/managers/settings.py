@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 from src.config.reward_priority import RewardPriority
 from src.config.settings import (
     AutoClaimPolicy,
+    IdleActionSettings,
     IdleChannelSettings,
     IgnoredCampaigns,
     InventoryFilterSettings,
@@ -237,6 +238,8 @@ class SettingsManager:
                     or predictions["revision"] != self._settings.predictions["revision"]):
                 raise ValueError("stale_predictions")
             predictions["revision"] += 1
+            if predictions["enabled"] and not IdleActionSettings.valid_revision(predictions["revision"]):
+                raise ValueError("invalid_predictions")
 
         snapshot = {
             key: copy.deepcopy(value)

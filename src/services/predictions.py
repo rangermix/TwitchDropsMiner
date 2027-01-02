@@ -101,8 +101,9 @@ class Predictions:
         self._since = time()
         data = message.get("data")
         bet = data.get("prediction") if isinstance(data, dict) else None
-        if (not isinstance(bet, dict) or not bet.get("event_id")
-                or self._pending and bet["event_id"] == self._pending.event_id):
+        event_id = bet.get("event_id") if isinstance(bet, dict) else None
+        if (not isinstance(event_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", event_id)
+                or self._pending and event_id == self._pending.event_id):
             self.cancel()
 
     async def process_event(self, channel_id: int, message: JsonType) -> None:

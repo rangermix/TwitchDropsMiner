@@ -338,6 +338,8 @@ class Websocket:
                 topic = data.get("topic") if isinstance(data, dict) else None
                 if message.get("type") == "MESSAGE" and isinstance(topic, str) and self._pool.is_optional(topic):
                     return
+                if message.get("type") == "RESPONSE" and message.get("nonce") in self._listens.values():
+                    return
             elif raw_message.type is WSMsgType.CLOSE:
                 if (diagnostics := getattr(self._twitch, "diagnostics", None)) is not None:
                     diagnostics.record("twitch_websocket", outcome="connection")
@@ -470,7 +472,7 @@ class Websocket:
         await ws.send_json(message, dumps=json_minify)
         if message["type"] in ("LISTEN", "UNLISTEN"):
             for topic in message["data"]["topics"]:
-                if message["type"] == "LISTEN":
+                if message["type"] == "LISTEN" and self._pool.is_optional(topic):
                     self._listens[topic] = message["nonce"]
                 else:
                     self._listens.pop(topic, None)

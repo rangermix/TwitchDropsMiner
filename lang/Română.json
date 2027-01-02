@@ -228,7 +228,7 @@
                 "users": "Cei mai mulți votanți",
                 "points": "Cele mai multe puncte",
                 "percent": "Procent din sold (1–100%)",
-                "maximum": "Număr maxim de puncte (10–250.000)",
+                "maximum": "Limită per predicție (10–250.000 de puncte)",
                 "enable": "Fă predicții automat cu acest cont",
                 "save_error": "Nu s-au putut confirma setările pentru predicții. Reîncarcă pagina și verifică-le înainte de a încerca din nou."
             },

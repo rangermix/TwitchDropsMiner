@@ -87,3 +87,12 @@ def test_bad_file_or_update_never_enables_fallback_spending(path, bad):
     with pytest.raises(ValueError):
         manager.update_settings({"predictions": bad, "dark_mode": False})
     assert settings.predictions == PredictionPolicy.DEFAULT and settings.dark_mode
+
+
+def test_out_of_range_next_revision_cannot_enable_an_uneditable_policy(path):
+    settings = Settings()
+    settings.predictions["revision"] = 2**52 - 1
+    manager = SettingsManager(AsyncMock(), settings, MagicMock(), current_user=lambda: 42)
+    with pytest.raises(ValueError):
+        manager.update_settings({"predictions": policy(revision=2**52 - 1)})
+    assert not settings.predictions_enabled and not path.exists()

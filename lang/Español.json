@@ -229,7 +229,7 @@
                 "users": "Más participantes",
                 "points": "Más puntos",
                 "percent": "Porcentaje del saldo (1–100 %)",
-                "maximum": "Máximo de puntos (10–250 000)",
+                "maximum": "Máximo por predicción (10–250 000 puntos)",
                 "enable": "Hacer predicciones automáticas en esta cuenta",
                 "save_error": "No se pudo confirmar la configuración de predicciones. Recarga la página y revísala antes de intentarlo de nuevo."
             },

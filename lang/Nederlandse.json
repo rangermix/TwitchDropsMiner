@@ -228,7 +228,7 @@
                 "users": "Meeste stemmers",
                 "points": "Meeste punten",
                 "percent": "Deel van saldo (1–100%)",
-                "maximum": "Maximaal aantal punten (10–250.000)",
+                "maximum": "Maximaal per voorspelling (10–250.000 punten)",
                 "enable": "Automatisch voorspellen met dit account",
                 "save_error": "De instellingen voor voorspellingen konden niet worden bevestigd. Vernieuw de pagina en controleer ze voordat je het opnieuw probeert."
             },

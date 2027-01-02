@@ -228,7 +228,7 @@
                 "users": "Più votanti",
                 "points": "Più punti",
                 "percent": "Percentuale del saldo (1–100%)",
-                "maximum": "Punti massimi (10–250.000)",
+                "maximum": "Limite per pronostico (10–250.000 punti)",
                 "enable": "Fai pronostici automatici su questo account",
                 "save_error": "Impossibile confermare le impostazioni dei pronostici. Ricarica la pagina e controllale prima di riprovare."
             },

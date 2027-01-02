@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import aiohttp
 import pytest
 import pytest_asyncio
 
@@ -350,3 +351,19 @@ async def test_timer_uses_last_valid_votes_and_fresh_balance(watch, monkeypatch)
     await tw.socket.topics[CHANNEL](event(opened=NOW - 2))
     [bet] = tw.bets
     assert bet["outcomeID"] == "right" and bet["points"] == 40
+
+
+@pytest.mark.asyncio
+async def test_do_not_buffer_received_manual_participation_until_a_quiet_period(watch, caplog):
+    ws = watch.socket
+    frame = SimpleNamespace(
+        type=aiohttp.WSMsgType.TEXT,
+        data=json.dumps({"type": "MESSAGE", "data": {"topic": ACCOUNT, "message": json.dumps(manual())}}),
+    )
+    transport = ws._ws.get_with_default(None)
+    transport.receive = AsyncMock(side_effect=[frame, AssertionError("waiting for another frame")])
+    messages = []
+    with caplog.at_level("DEBUG", logger="TwitchDrops.websocket"):
+        await type(ws)._gather_recv(ws, messages)
+    assert messages == [json.loads(frame.data)] and "prediction-made" not in caplog.text
+    transport.receive.assert_awaited_once()

@@ -228,7 +228,7 @@
                 "users": "Najwięcej głosujących",
                 "points": "Najwięcej punktów",
                 "percent": "Procent salda (1–100%)",
-                "maximum": "Maksymalna liczba punktów (10–250 000)",
+                "maximum": "Limit na typ (10–250 000 punktów)",
                 "enable": "Typuj automatycznie na tym koncie",
                 "save_error": "Nie udało się potwierdzić ustawień typowania. Odśwież stronę i sprawdź je przed kolejną próbą."
             },
