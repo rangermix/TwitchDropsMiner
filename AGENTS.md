@@ -225,8 +225,18 @@ lang/                # Translation JSON files (20 languages)
 - In Manual Mode, live callbacks must retain a watchable target and fail over only
   within its game. An explicit pick can retarget it; a categoryless event pick
   clears the old game lock. A discovery relink must not override an explicit pick.
-  Excluding a game that is not on the Mining list ends it, also when nothing else can be mined; other reasons to leave the
-  queue, such as a pending claim, do not end it by themselves.
+  When fallback is enabled, a user can explicitly pick one channel for an excluded,
+  unlisted game, even with an empty queue. Preserve a hand-picked channel through an
+  exclusion edit. `ManualChannels` lists only currently eligible games and rechecks
+  the chosen stream via `POST /api/channels/manual`. Browsing must never subscribe,
+  watch or affect the tracking limit. Keep the exception out of `wanted_games`, the
+  saved lists and automatic failover. Scope progress to the selected channel and game.
+  Validate optional directory and allowlist metadata before admission. A preview
+  confirming a ban on a watched channel must wake automatic selection. Preserve the
+  verified Drops flag only across matching stream and game IDs. Scope ongoing progress
+  to eligible campaigns even if the same game also offers disabled reward types.
+  Respect bans, the channel cap, pause, mining hours, cache and account replacement.
+  See `tests/test_manual_excluded_channels.py` and `tests/test_priority_fallback.py`.
 
 **src/models/drop.py** - Drop types:
 
@@ -512,6 +522,19 @@ lang/                # Translation JSON files (20 languages)
   together. The dashboard
   accepts complete non-stale snapshots so late POST or socket updates cannot revert
   another tab's setting. Regressions live in `test_followed_channels*.py`.
+- `preferred_channels` (up to 20 normalized Twitch logins) and `preferred_stream_tags`
+  (case-insensitive exact language code or freeform tag) default to empty lists.
+  Save each separately with its own revision and preserve in-progress edits. Keep
+  optional discovery private, bounded and off by default. Resolve missing logins
+  via `users(logins: ...)`, then reuse the followed-channel stream and Drops checks.
+  Fetch missing tags for at most MAX_CHANNELS candidates, matching both channel
+  and broadcast IDs. Keep failed lookups on a five-minute cooldown. Skip malformed
+  optional rows. Missing logins receive no name preference. Carry
+  missing language/tag fields only within the same broadcast and game. Skip delayed
+  lookups after a newer stream observation. Only an explicit empty tag list clears all
+  tags. Recover unsafe stored revision numbers without losing the user's preferences.
+  Never use preferences for eligibility or manual selection.
+  See `tests/test_channel_preferences.py`.
 - `prefer_followed_channels` defaults false and accepts only booleans,
   validated before any write; changes request a games update. When true,
   `ChannelService.get_followed_live_channels(known_ids)` runs during CHANNELS_FETCH
@@ -714,7 +737,9 @@ the 500 most recent distinct valid IDs on load and save. Repeated requests must
 not reorder choices. `DropIgnorePolicy.evaluate(campaign_ignored=True)` gives every
 unclaimed drop the `campaign` reason. Preserve the usual automatic and manual
 claim rules. On save, immediately refresh the affected cards (including any
-eviction) and wanted queue. A pause may indefinitely defer the mining update.
+  eviction) and wanted queue. A pause may indefinitely defer the mining update.
+  Keep one immediate queue broadcast per ignore or undo in `_refresh_mining_policy`,
+  after updating the cards. Check the mining schedule only once per refresh.
 Preserve a running batch's single publication. Keep the undo button and manual
 claim links visible with Finished off, including inside groups. Place Ignore
 under the dates to preserve Add and Link account alignment.
@@ -1209,8 +1234,10 @@ Keep optional reward discovery separate. See `tests/test_gql_resilience.py`.
 3. Game priority order (from settings)
 4. More wanted campaigns progressable on the channel, at equal priority and ACL status
    (`ChannelService.get_selection_priority()`, also used by `should_switch()`)
-5. Viewer count (descending; ascending with `prefer_small_streamers`)
-6. Maximum 199 channels tracked simultaneously
+5. For equal earnable drops in automatic mode, ranked logins, then any matching
+   language or tag, then followed channels
+6. Viewer count (descending, ascending with `prefer_small_streamers`)
+7. Maximum 199 channels tracked simultaneously
 
 `prefer_small_streamers` (default false, StrictBool) flips only the viewer tie-break,
 using current counts at discovery and automatic replacement. Keep offline channels
@@ -1679,6 +1706,13 @@ offsets, and translated UI behavior.
 
 - Keep the public reward-type and ordering guide in `docs/usage.md#reward-types`,
   within the existing eight-guide wiki publication surface.
+- `cross_game_rewards` defaults to an empty set of exceptions. With strict list mode
+  on, intersect enabled BADGE, EMOTE and UNKNOWN choices with `mining_benefits`
+  for unlisted, non-excluded games only. Keep explicit games ahead of these games.
+  `DropsCampaign.mining_targets` narrows selection to eligible reward branches and
+  their unclaimed prerequisites. Keep inventory and actual claims independent.
+  Save the choices separately and use `cross_game_rewards_revision` to discard
+  stale replies. See `tests/test_cross_game_rewards.py` and its frontend companion.
 - `reward_priority` defaults to `[]` (disabled); enabled values must be an exact
   permutation of BADGE, EMOTE, DIRECT_ENTITLEMENT, UNKNOWN. `RewardPriority` owns
   normalization and shared type/deadline ranking. Preserve selected-game precedence

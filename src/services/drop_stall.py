@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from src.config import WATCH_INTERVAL, State
+from src.config.reward_priority import CrossGameRewards
 from src.models import RewardCampaign
 
 
@@ -65,6 +66,7 @@ class DropStall:
             not isinstance(drop.campaign, RewardCampaign)
             and drop.campaign.game in self._twitch.wanted_games
             and drop.real_current_minutes < drop.required_minutes
+            and (not CrossGameRewards.active(self._twitch.settings) or drop in drop.campaign.mining_targets)
             and drop.campaign.has_wanted_unclaimed_benefits(self._twitch.settings.mining_benefits)
         )
 

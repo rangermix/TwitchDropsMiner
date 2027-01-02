@@ -153,6 +153,9 @@ class GUIProgress(TypedDict):
 
 class GUIChannels(TypedDict):
     name: str
+    manual_excluded: str
+    manual_watch: str
+    manual_unavailable: str
     now_watching: str
     show_preview: str
     hide_preview: str
@@ -326,9 +329,17 @@ class GUISettings(TypedDict):
     reward_priority_not_mined: str
     reward_priority_error: str
     reward_priority_help: str
+    cross_game_rewards_title: str
+    cross_game_rewards_help: str
+    cross_game_rewards_error: str
     allow_unlinked_campaigns: str
     allow_unlinked_campaigns_warning: str
     allow_unlinked_campaigns_save_error: str
+    preferred_channels: str
+    preferred_channels_help: str
+    preferred_channels_invalid: str
+    preferred_stream_tags: str
+    preferred_stream_tags_help: str
     prefer_followed_channels: str
     prefer_followed_channels_help: str
     prefer_followed_channels_save_error: str

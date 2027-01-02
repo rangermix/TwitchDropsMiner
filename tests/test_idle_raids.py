@@ -392,6 +392,8 @@ async def test_confirmed_offline_source_stops_before_another_channels_ban_lookup
 @pytest.mark.asyncio
 async def test_pause_then_resume_cannot_revalidate_a_queued_raid(miner):
     tw = miner
+    tw._manual_excluded_game = None
+    tw.manual_channels = MagicMock()
     tw._paused = False
     tw._pause_revision = 0
     tw._resume_at = tw._pause_deadline = None

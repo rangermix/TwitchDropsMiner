@@ -221,16 +221,19 @@ async def test_ignore_immediately_before_pause_updates_get_and_reconnect(tmp_pat
     assert bool(snapshot["wanted_items"]) is not ignore
     await asyncio.sleep(0)
     gui._broadcaster.emit.assert_any_await("campaign_add", data)
-    gui._broadcaster.emit.assert_any_await("wanted_items_update", snapshot["wanted_items"])
+    queues = [event.args[1] for event in gui._broadcaster.emit.await_args_list
+              if event.args[0] == "wanted_items_update"]
+    assert queues == [snapshot["wanted_items"]]
 
 
 @pytest.mark.asyncio
-async def test_eviction_updates_only_affected_cards_during_an_inventory_batch(tmp_path, monkeypatch):
+@pytest.mark.parametrize("mining", [False, True])
+async def test_eviction_updates_only_affected_cards_during_an_inventory_batch(tmp_path, monkeypatch, mining):
     monkeypatch.setattr("src.config.settings.SETTINGS_PATH", tmp_path / "settings.json")
     twitch = _twitch()
     twitch.settings = Settings()
     twitch.settings.ignored_campaigns = ["old", *(f"id{i}" for i in range(499))]
-    twitch.is_mining_time = lambda: True
+    twitch.is_mining_time = lambda: mining
     twitch.inventory = []
     gui = WebGUIManager(twitch)
     gui.broadcast_wanted_items = MagicMock()
@@ -245,6 +248,7 @@ async def test_eviction_updates_only_affected_cards_during_an_inventory_batch(tm
     with patch.object(gui.inv, "_serialize_campaign", wraps=gui.inv._serialize_campaign) as serialize:
         gui.settings.set_campaign_ignored("new", True)
         assert [call.args[0].id for call in serialize.call_args_list] == ["old", "new"]
+        gui.broadcast_wanted_items.assert_called_once_with()
     await asyncio.sleep(0)
     assert not any(call.args[0].startswith(("campaign_", "inventory_")) for call in emit.await_args_list)
     await gui.inv.finalize_batch()
