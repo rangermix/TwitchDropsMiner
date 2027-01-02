@@ -729,9 +729,10 @@ class Twitch:
                         and self._manual_target_game not in self.wanted_games
                         # Other reasons to leave the queue pass, such as a pending claim,
                         # and a game on the Mining list is mined although it is excluded.
-                        and (manual_name := self._manual_target_game.name.lower())
-                        in {game.lower() for game in self.settings.excluded_games}
-                        and manual_name not in {game.lower() for game in self.settings.games_to_watch}
+                        and self._manual_target_game.name.casefold()
+                        in {game.casefold() for game in self.settings.excluded_games}
+                        and self._manual_target_game.name.lower()
+                        not in {game.lower() for game in self.settings.games_to_watch}
                     ):
                         self.exit_manual_mode("Manual game is excluded")
                     elif self._manual_target_game in self.wanted_games:

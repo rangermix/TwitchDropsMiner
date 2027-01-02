@@ -223,9 +223,9 @@ class SettingsManager:
         should_trigger_update |= self.check_and_update_setting(
             "drop_name_blacklist", drop_name_blacklist, True
         )
-        should_trigger_update |= self.check_and_update_setting(
-            "excluded_games", excluded_games, True
-        )
+        if self.check_and_update_setting("excluded_games", excluded_games, True):
+            self._settings.excluded_games_revision += 1
+            should_trigger_update = True
         should_trigger_update |= self.check_and_update_setting(
             "dark_mode", settings_data.get("dark_mode")
         )

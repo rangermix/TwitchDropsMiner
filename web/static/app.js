@@ -1596,6 +1596,27 @@ function reconcileMiningOptIns(settings, authoritative, changedFields) {
     return next;
 }
 
+function acceptExcludedGames(settings, authoritative) {
+    const current = state.settings;
+    const revision = settings.excluded_games_revision;
+    // Only initial state, socket updates and this field's own POST can confirm it.
+    const valid = Number.isSafeInteger(revision)
+        ? revision >= (current.excluded_games_revision ?? 0)
+        : revision === undefined && current.excluded_games_revision === undefined;
+    if (authoritative && valid && Array.isArray(settings.excluded_games)) {
+        const box = document.getElementById('excluded-games');
+        if (box && !state.excludedGamesSave) {
+            // Focus alone is not an edit. Reconnects must replace a pristine list.
+            if (!current.excluded_games || box.value === current.excluded_games.join('\n')) {
+                box.value = settings.excluded_games.join('\n');
+            }
+            box.disabled = false;
+        }
+        return {excluded_games: settings.excluded_games, excluded_games_revision: revision};
+    }
+    return {excluded_games: current.excluded_games, excluded_games_revision: current.excluded_games_revision};
+}
+
 function updateSettingsUI(settings, authoritative = false, changedFields = []) {
     // Initial loads/socket updates own the watch list; unrelated partial-save replies do not.
     if (!authoritative && Array.isArray(state.settings.games_to_watch)) {
@@ -1612,6 +1633,7 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
         settings = {...settings, mining_benefits: state.settings.mining_benefits};
     }
     settings = reconcileMiningOptIns(settings, authoritative, changedFields);
+    settings = {...settings, ...acceptExcludedGames(settings, authoritative)};
     if (settings.auto_claim || state.settings.auto_claim) {
         settings = {...settings, ...acceptAutoClaimSettings(settings)};
     }
@@ -1643,13 +1665,6 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
         dropBlacklist.value = Array.isArray(settings.drop_name_blacklist)
             ? settings.drop_name_blacklist.join('\n')
             : '';
-    }
-    const excludedGames = document.getElementById('excluded-games');
-    // A late reply to another save may carry an older list.
-    if (excludedGames && authoritative && document.activeElement !== excludedGames
-        && Array.isArray(settings.excluded_games)) {
-        excludedGames.value = settings.excluded_games.join('\n');
-        excludedGames.disabled = false; // editable only once the saved list is shown
     }
 
     // Update proxy settings and indicator
@@ -2821,15 +2836,36 @@ async function saveSettings() {
     }
 }
 
-// Saves alone, so an autosave before settings load cannot clear the list.
+// Serialize just this field. The Mining list may have changed on another dashboard.
 async function saveExcludedGames() {
-    try {
-        if (!Array.isArray(state.settings.games_to_watch)) throw new Error('settings_not_loaded');
-        await queueSettingsWrite({ excluded_games: parseDropNameBlacklist(document.getElementById('excluded-games').value) });
-    } catch (error) {
-        console.error('Failed to save excluded games:', error);
-        reportSettingsError(null, state.translations?.gui?.auth?.request_failed || 'Request failed. Try again.');
-    }
+    const box = document.getElementById('excluded-games');
+    if (!Array.isArray(state.settings.excluded_games)) return;
+    const draft = box.value;
+    const save = (state.excludedGamesSave || Promise.resolve()).then(async () => {
+        try {
+            const response = await fetch('/api/settings', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({excluded_games: parseDropNameBlacklist(draft)})
+            });
+            if (!response.ok) throw new Error('settings_save_failed');
+            const data = await response.json();
+            if (data.success !== true || !Array.isArray(data.settings?.excluded_games)) {
+                throw new Error('settings_save_failed');
+            }
+            Object.assign(state.settings, acceptExcludedGames(data.settings, true));
+        } catch (error) {
+            console.error('Failed to save excluded games:', error);
+            reportSettingsError(null, state.translations?.gui?.auth?.request_failed || 'Request failed. Try again.');
+        } finally {
+            if (state.excludedGamesSave === save) {
+                state.excludedGamesSave = null;
+                // Show the normalized result or roll back. Never erase newer typing.
+                if (box.value === draft) box.value = state.settings.excluded_games.join('\n');
+            }
+        }
+    });
+    state.excludedGamesSave = save;
+    return save;
 }
 
 /* The proxy saves alone: a rejected value must not block or partially apply autosaves. */

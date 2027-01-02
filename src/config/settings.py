@@ -50,6 +50,7 @@ default_settings = {
     "discord_webhook_url": "",
     "drop_name_blacklist": [],
     "excluded_games": [],
+    "excluded_games_revision": 0,
     "games_to_watch": [],
     "language": DEFAULT_LANG,
     "last_notified_releases": {"telegram": "", "discord": ""},
@@ -209,6 +210,7 @@ class Settings:
     discord_webhook_url: str
     drop_name_blacklist: list[str]
     excluded_games: list[str]
+    excluded_games_revision: int
     games_to_watch: list[str]
     language: str
     last_notified_releases: dict[str, str]

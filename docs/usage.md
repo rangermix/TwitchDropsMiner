@@ -79,9 +79,12 @@ channel selection retains its existing behavior.
 
 To mine everything except a few games, turn **Priority list only** off and enter those
 games under **Settings → Games → Excluded games**, one full name per line. Matching
-ignores case, and the list is empty by default. TDM does not look for channels of an
-excluded game, so they do not appear in the channel list either, and Manual Mode ends on
-a channel whose game you exclude. A game that is also in your Mining list is still mined.
+ignores case, and the list is empty by default. Changes save when you leave the box.
+If saving fails, TDM restores the last saved list unless you have started another edit.
+
+Games in your Mining list still take priority, even if you also exclude them. For
+other excluded games, TDM skips automatic channel discovery and ends Manual Mode
+if you exclude the game you are watching.
 
 ## Reward types
 

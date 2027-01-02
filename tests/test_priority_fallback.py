@@ -438,6 +438,16 @@ def test_excluded_games_leave_only_the_fallback(selected, excluded, expected):
     assert sorted(_names(StreamSelector().get_wanted_game_tree(settings, campaigns))) == expected
 
 
+@pytest.mark.parametrize(("first", "name"), [("STRASSE", "Straße"), ("ΟΣ", "οσ")])
+def test_excluded_games_match_the_same_names_as_normalization(first, name):
+    settings = _settings(excluded_games=DropIgnorePolicy.normalize_keywords([first, name]))
+    assert settings.excluded_games == [first]
+    campaigns = [_campaign("a", name, settings=settings)]
+    assert StreamSelector().get_wanted_games(settings, campaigns) == []
+    settings.games_to_watch = [name]
+    assert _names(StreamSelector().get_wanted_game_tree(settings, campaigns)) == [name]
+
+
 def test_excluded_games_do_not_change_strict_mode():
     settings = _settings("Alpha", priority_list_only=True, excluded_games=["Alpha", "Beta"])
     campaigns = [_campaign("a", "Alpha", settings=settings), _campaign("b", "Beta", game_id=2, settings=settings)]
@@ -463,15 +473,17 @@ async def test_excluding_the_manual_game_ends_manual_mode(
     from tests.test_reward_campaigns import GTA, OTHER, _regular
     from tests.test_watched_channel_recovery import LIVE, _reloading_miner
 
+    # Matching must use the same case folding as exclusion list deduplication.
+    manual = {**GTA, "displayName": "Straße"}
     live = deepcopy(LIVE)  # the watched streamer plays the manual game
-    live["data"]["user"]["broadcastSettings"]["game"] = {"id": GTA["id"], "name": GTA["displayName"]}
+    live["data"]["user"]["broadcastSettings"]["game"] = {"id": manual["id"], "name": manual["displayName"]}
     client, watched = _reloading_miner(tmp_path, monkeypatch, discovered=[], stream_status=[live] * 9)
     client.settings.mining_benefits = default_settings["mining_benefits"].copy()
     client.settings.notification_events = {}
     client.settings.priority_list_only = False
-    client.settings.games_to_watch = [GTA["displayName"]] if listed else []
-    client.settings.excluded_games = [GTA["displayName"]] if excluded else []
-    client.inventory = [_regular(client, game) for game in ((GTA, OTHER) if others else (GTA,))]
+    client.settings.games_to_watch = [manual["displayName"]] if listed else []
+    client.settings.excluded_games = ["STRASSE"] if excluded else []
+    client.inventory = [_regular(client, game) for game in ((manual, OTHER) if others else (manual,))]
     client._campaigns = {campaign.id: campaign for campaign in client.inventory}
     manual_game = client.inventory[0].game
     if not queued:

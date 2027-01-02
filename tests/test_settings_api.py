@@ -217,6 +217,7 @@ class TestSettingsAPI(unittest.IsolatedAsyncioTestCase):
             (Path(directory) / "settings.json").write_text('{"priority_list_only": false}', encoding="utf-8")
             settings = Settings()
             self.assertEqual(settings.excluded_games, [])
+            self.assertEqual(settings.excluded_games_revision, 0)
             callback = MagicMock()
             manager = SettingsManager(AsyncMock(), settings, MagicMock(), on_change=callback)
             with patch.object(web_app, "gui_manager", SimpleNamespace(settings=manager)):
@@ -224,13 +225,22 @@ class TestSettingsAPI(unittest.IsolatedAsyncioTestCase):
                     SettingsUpdate(excluded_games=[" Alpha ", "ALPHA", "", "Beta"])
                 )
             self.assertEqual(response["settings"]["excluded_games"], ["Alpha", "Beta"])
+            self.assertEqual(response["settings"]["excluded_games_revision"], 1)
             self.assertEqual(Settings().excluded_games, ["Alpha", "Beta"])
             callback.assert_called_once_with()
 
             manager.update_settings({"excluded_games": ["Alpha", "Beta", "beta"]})
             callback.assert_called_once_with()
+            self.assertEqual(Settings().excluded_games_revision, 1)
+            with patch.object(settings, "save", side_effect=OSError), self.assertRaises(OSError):
+                manager.update_settings({"excluded_games": ["Rejected"]})
+            self.assertEqual(settings.excluded_games, ["Alpha", "Beta"])
+            self.assertEqual(settings.excluded_games_revision, 1)
+            callback.assert_called_once_with()
             manager.update_settings({"excluded_games": []})
             self.assertEqual(Settings().excluded_games, [])
+            self.assertEqual(Settings().excluded_games_revision, 2)
+            self.assertEqual(callback.call_count, 2)
 
     async def test_legacy_filter_request_is_echoed_without_changing_current_semantics(self):
         mock_broadcaster = AsyncMock()
