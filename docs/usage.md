@@ -26,17 +26,21 @@ If your saved language is unavailable after an update, TDM starts in English.
 ## Show mining progress on another dashboard
 
 `GET /api/status` returns the miner's status as JSON for dashboard widgets and scripts.
-`current_drop` holds the drop being mined on the watched channel, or `null` when nothing is
-being mined. It can also be `null` for about a minute after a channel switch, a claim, a
-restarted stream or a campaign refresh, until the next progress update:
+Images built from the latest source include `current_drop` for the watched channel.
+This field is `null` when mining is paused, outside mining hours, or when the channel
+cannot earn the displayed drop. After a channel switch, claim, stream restart or
+inventory refresh, it can stay `null` until the next progress update, usually about
+a minute. A response during mining includes the following data.
 
 ```json
-"current_drop": {
-  "drop_id": "…", "drop_name": "Drop 1",
-  "campaign_id": "…", "campaign_name": "Winter Drops",
-  "game_name": "Example Game", "channel": "ExampleStreamer",
-  "current_minutes": 120, "required_minutes": 240,
-  "progress": 0.5, "remaining_seconds": 7200
+{
+  "current_drop": {
+    "drop_id": "…", "drop_name": "Drop 1",
+    "campaign_id": "…", "campaign_name": "Winter Drops",
+    "game_name": "Example Game", "channel": "ExampleStreamer",
+    "current_minutes": 120, "required_minutes": 240,
+    "progress": 0.5, "remaining_seconds": 7200
+  }
 }
 ```
 

@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 
 
 if TYPE_CHECKING:
+    from src.core.client import Twitch
     from src.models import TimedDrop
-    from src.models.channel import Channel
     from src.web.managers.broadcaster import WebSocketBroadcaster
 
 
@@ -95,18 +95,18 @@ class CampaignProgressManager:
             "remaining_seconds": self._remaining_seconds,
         }
 
-    def get_mined_drop(self, channel: Channel | None) -> dict | None:
+    def get_mined_drop(self, twitch: Twitch) -> dict | None:
         """Get the current drop with its channel, only while that watched channel can earn it.
 
         The display can hold a claimed drop, the previous channel's drop, or the next drop
         during discovery, until the next progress update.
         """
-        drop = self.get_current_drop()
         current = self._current_drop
-        if (
-            drop is None or current is None or channel is None or not current.can_earn(channel)
-            or not current.campaign.can_progress_on(channel)
-        ):
+        channel = twitch.watching_channel.get_with_default(None)
+        if current is None or channel is None or not twitch.can_watch(channel, drop=current):
+            return None
+        drop = self.get_current_drop()
+        if drop is None:
             return None
         return {
             **drop, "channel": channel.name,
