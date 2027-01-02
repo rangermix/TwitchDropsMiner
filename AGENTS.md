@@ -231,6 +231,10 @@ lang/                # Translation JSON files (20 languages)
   the chosen stream via `POST /api/channels/manual`. Browsing must never subscribe,
   watch or affect the tracking limit. Keep the exception out of `wanted_games`, the
   saved lists and automatic failover. Scope progress to the selected channel and game.
+  Validate optional directory and allowlist metadata before admission. A preview
+  confirming a ban on a watched channel must wake automatic selection. Preserve the
+  verified Drops flag only across matching stream and game IDs. Scope ongoing progress
+  to eligible campaigns even if the same game also offers disabled reward types.
   Respect bans, the channel cap, pause, mining hours, cache and account replacement.
   See `tests/test_manual_excluded_channels.py` and `tests/test_priority_fallback.py`.
 

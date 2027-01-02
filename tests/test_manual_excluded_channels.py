@@ -9,10 +9,11 @@ import pytest
 
 from src.config import State
 from src.config.settings import default_settings
+from src.models.channel import Channel
 from src.models.game import Game
 from tests.test_banned_channels import _ban_response
-from tests.test_priority_fallback import _campaign
-from tests.test_reward_campaigns import OTHER, _channel
+from tests.test_priority_fallback import _campaign, _drop
+from tests.test_reward_campaigns import OTHER, _build, _channel
 from tests.test_watched_channel_recovery import GAME, LIVE, _reloading_miner
 
 
@@ -263,3 +264,81 @@ async def test_fast_pause_resume_revokes_accepted_one_off_before_schedule_can_ru
     assert not excluded.is_manual_mode()
     assert excluded._channel_service.picked_channel_id is None
     assert not excluded.can_watch(chosen)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("field", "invalid"), [
+    ("viewers", "123"), ("viewers", -1), ("viewers", True), ("broadcast_id", 0),
+    ("title", {}), ("_login", "not a login"), ("_display_name", []), ("id", -1), ("game_name", []),
+])
+async def test_malformed_preview_row_cannot_reach_selection_or_sorting(excluded, field, invalid):
+    channel = excluded.get_live_streams.return_value[0]
+    if field == "game_name":
+        channel.game.name = invalid
+    else:
+        setattr(channel if field in ("id", "_login", "_display_name") else channel._stream, field, invalid)
+    assert await excluded.manual_channels.lookup(1) == []
+    assert await excluded.manual_channels.lookup(1, channel.id) is None
+    assert not excluded.is_manual_mode()
+
+
+@pytest.mark.asyncio
+async def test_new_ban_during_preview_wakes_selection_and_releases_to_automatic_game(excluded):
+    client = excluded
+    chosen, = await client.manual_channels.lookup(1, 1)
+    await asyncio.wait_for(client._run(), 2)
+    assert client.watching_channel.get_with_default(None) is chosen
+    client._state = State.CHANNEL_SWITCH
+    client._state_change.clear()
+    fallback = _channel(client, OTHER, channel_id=2, drops_enabled=True)
+    client.inventory.append(_campaign("fallback", fallback.game.name, game_id=7, settings=client.settings))
+    client.settings.games_to_watch = [fallback.game.name]
+    del client._channel_service.filter_banned_channels
+    client.gql_request = AsyncMock(side_effect=lambda operation: [
+        _ban_response(1, {"isPermanent": True}), _ban_response(2, None),
+    ] if isinstance(operation, list) else LIVE)
+    client.get_live_streams.return_value = [_channel(client, GAME, drops_enabled=True)]
+    assert not await client.manual_channels.lookup(1)
+    assert chosen.banned
+    assert client._state_change.is_set() and client._games_update_pending
+    client.get_live_streams.return_value = [fallback]
+    await asyncio.wait_for(client._run(), 2)
+    assert client.watching_channel.get_with_default(None) is fallback
+    assert not client.is_manual_mode() and chosen.banned
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("still_allowed", [False, True])
+async def test_refresh_does_not_credit_a_disabled_campaign_in_the_same_manual_game(excluded, still_allowed):
+    client = excluded
+    client.settings.mining_benefits = {"BADGE": False, "DIRECT_ENTITLEMENT": True}
+    chosen, = await client.manual_channels.lookup(1, 1)
+    allowed = _campaign("allowed", GAME["name"], settings=client.settings, acl=(1 if still_allowed else 2,))
+    disabled = _campaign("disabled", GAME["name"], settings=client.settings, acl=(1,),
+                         drops=[_drop("badge", benefit_type="BADGE")])
+    client.inventory = [disabled, allowed]
+    client._drops = {**disabled.timed_drops, **allowed.timed_drops}
+    client.manual_channels.refresh()
+    assert client.can_keep_watching(chosen) is still_allowed
+    assert not client.can_watch(chosen, drop=disabled.first_drop)
+    assert client._inventory_service.get_active_campaign(chosen) is (allowed if still_allowed else None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("broadcast_id", ["1", "2"])
+async def test_reward_allowlist_keeps_manual_directory_flag_only_for_same_stream(excluded, broadcast_id):
+    client = excluded
+    other = _build(twitch=client)
+    other.sitewide = False
+    other.allowed_channels = [Channel(client, id=1, login="c1", acl_based=True, verify_drops=True)]
+    client.inventory.append(other)
+    client._campaigns[other.id] = other
+    client._drops.update(other.timed_drops)
+    live = deepcopy(LIVE)
+    live["data"]["user"]["stream"]["id"] = broadcast_id
+    client.gql_request = AsyncMock(return_value=live)
+    await client.manual_channels.lookup(1, 1)
+    client.gui.channels.clear_watching.side_effect = lambda: asyncio.get_running_loop().call_soon(client.close)
+    await asyncio.wait_for(client._run(), 2)
+    assert client.is_manual_mode() is (broadcast_id == "1")
+    assert client.watching_channel.has_value() is (broadcast_id == "1")

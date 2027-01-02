@@ -684,9 +684,9 @@ class InventoryService:
             # if we aren't watching anything, we can't earn any drops
             return None
 
-        wanted_games = ManualChannels.watch_games(self._twitch, watching_channel)
+        wanted_games, inventory = ManualChannels.watch_inventory(self._twitch, watching_channel)
         campaigns: list[DropsCampaign] = []
-        for campaign in self._twitch.inventory:
+        for campaign in inventory:
             if (
                 campaign.game in wanted_games
                 and campaign.can_earn(watching_channel)

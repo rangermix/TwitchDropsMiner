@@ -552,6 +552,19 @@ class Twitch:
         if topics_to_remove:
             self.websocket.remove_topics(topics_to_remove)
 
+    @staticmethod
+    def _merge_live_channels(channels: set[Channel], found: abc.Iterable[Channel]) -> None:
+        """Keep existing ACL objects and carry verified flags only across the same broadcast and game."""
+        kept = {channel: channel for channel in channels}
+        for channel in found:
+            old = kept.get(channel)
+            if (
+                old is not None and old._stream is not None and channel.drops_enabled
+                and old._stream == channel._stream and channel.game is not None and old.game == channel.game
+            ):
+                old._stream.drops_enabled = True
+            channels.add(channel)
+
     def _limit_tracked_channels(
         self, ordered: list[Channel], named: set[Channel], watching: Channel | None,
     ) -> list[Channel]:
@@ -873,17 +886,7 @@ class Twitch:
                     # for every campaign without an ACL, for it's game,
                     # add a list of live channels with drops enabled
                     found = await self._discover_game_channels(game, drops_enabled=True)
-                    # A channel kept from a fetch without the drops filter has the same
-                    # broadcast: record that drops are enabled, keeping the old object.
-                    kept = {channel: channel for channel in new_channels}
-                    for channel in found:
-                        old = kept.get(channel)
-                        if (
-                            old is not None and old._stream is not None
-                            and old._stream == channel._stream and old._stream.game == game
-                        ):
-                            old._stream.drops_enabled = True
-                    new_channels.update(found)
+                    self._merge_live_channels(new_channels, found)
                 for game in flagless:
                     # Sitewide reward campaigns progress on any live channel in the category. Added
                     # after the lookup above, so a drops-enabled Channel is kept (set.update
@@ -898,7 +901,7 @@ class Twitch:
                 if self._manual_excluded_game is not None and self._manual_target_channel is not None:
                     # The one picked stream participates in normal ban checks, the
                     # tracking limit and websocket updates. No sibling is discovered.
-                    new_channels.add(self._manual_target_channel)
+                    self._merge_live_channels(new_channels, [self._manual_target_channel])
                 await self._channel_service.refresh_watched_channel(new_channels)
                 # Filter account-specific bans before priority sorting and the tracking cap.
                 retained_channels = [channel for channel in (

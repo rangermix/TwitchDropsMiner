@@ -26,6 +26,7 @@ from src.config.constants import (
     URLType,
 )
 from src.config.operations import CHANNEL_BAN_QUERY, GQL_OPERATIONS
+from src.config.settings import ChannelLoginSettings
 from src.exceptions import ExitRequest, MinerException
 from src.models.game import Game
 from src.utils.json_utils import isonow, json_minify
@@ -120,31 +121,41 @@ class Stream:
             self._freeform_tags = prior._freeform_tags
 
     @staticmethod
-    def valid_optional_user(user: JsonType) -> bool:
-        """Validate off-directory stream rows before sorting or replacing a healthy stream."""
-        def valid_id(value: object) -> bool:
-            return (type(value) is int and value > 0) or (
-                isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{0,19}", value) is not None
-            )
+    def valid_id(value: object) -> bool:
+        return (type(value) is int and value > 0) or (
+            isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{0,19}", value) is not None
+        )
 
-        if not isinstance(user, dict) or not valid_id(user.get("id")) or "stream" not in user:
+    @classmethod
+    def valid_optional_stream(cls, stream_id: object, viewers: object, title: object, game: object) -> bool:
+        """Validate optional results before they reach normal channel sorting."""
+        if not cls.valid_id(stream_id) or type(viewers) is not int or viewers < 0 or not isinstance(title, str):
+            return False
+        if game is None:
+            return True
+        if isinstance(game, Game):
+            game_id, name = game.id, game.name
+        elif isinstance(game, dict):
+            game_id, name = game.get("id"), game.get("displayName") or game.get("name")
+        else:
+            return False
+        return cls.valid_id(game_id) and isinstance(name, str) and bool(name.strip())
+
+    @classmethod
+    def valid_optional_user(cls, user: JsonType) -> bool:
+        """Validate off-directory stream rows before sorting or replacing a healthy stream."""
+        if not isinstance(user, dict) or not cls.valid_id(user.get("id")) or "stream" not in user:
             return False
         stream = user["stream"]
         if stream is None:
             return True
         settings = user.get("broadcastSettings")
-        if (not isinstance(stream, dict) or not valid_id(stream.get("id"))
-                or type(stream.get("viewersCount")) is not int or stream["viewersCount"] < 0
-                or not isinstance(settings, dict) or not isinstance(settings.get("title"), str)
-                or "game" not in settings):
-            return False
-        game = settings["game"]
-        if game is None:
-            return True
-        if not isinstance(game, dict) or not valid_id(game.get("id")):
-            return False
-        name = game.get("displayName") or game.get("name")
-        return isinstance(name, str) and bool(name.strip())
+        return (
+            isinstance(stream, dict) and isinstance(settings, dict) and "game" in settings
+            and cls.valid_optional_stream(
+                stream.get("id"), stream.get("viewersCount"), settings.get("title"), settings["game"],
+            )
+        )
 
     @classmethod
     def from_get_stream(cls, channel: Channel, channel_data: JsonType) -> Stream:
@@ -391,6 +402,16 @@ class Channel:
                         self._ban_expires_at = expiry.astimezone(UTC).timestamp()
                 except (ValueError, OverflowError):
                     pass
+
+    def valid_live_candidate(self) -> bool:
+        """Check a normalized channel from an optional directory or allowlist lookup."""
+        stream = self._stream
+        return (
+            stream is not None and type(self.id) is int and 0 < self.id < 2**53
+            and ChannelLoginSettings.valid_login(self.login)
+            and isinstance(self.name, str) and bool(self.name.strip())
+            and Stream.valid_optional_stream(stream.broadcast_id, stream.viewers, stream.title, stream.game)
+        )
 
     @property
     def login(self) -> str:

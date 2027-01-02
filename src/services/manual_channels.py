@@ -39,14 +39,14 @@ class ManualChannels:
             and game.name.lower() not in {name.lower() for name in settings.games_to_watch}
         )
 
-    def campaigns(self) -> list[DropsCampaign]:
+    def campaigns(self, game: Game | None = None) -> list[DropsCampaign]:
         settings = self._twitch.settings
         if not getattr(settings, "excluded_games", []) or getattr(settings, "priority_list_only", True) is not False:
             return []
         now = datetime.now(UTC)
         return [
             campaign for campaign in self._twitch.inventory
-            if self.excludes(campaign.game)
+            if (game is None or campaign.game == game) and self.excludes(campaign.game)
             and campaign.can_earn()
             and any(StreamSelector.iter_wanted_drop_benefits(campaign, settings.mining_benefits, now))
         ]
@@ -58,13 +58,13 @@ class ManualChannels:
             self._twitch.gui.broadcast_manual_mode_change(self._twitch.get_manual_mode_info())
 
     @staticmethod
-    def watch_games(twitch: Twitch, channel: Channel) -> list[Game]:
+    def watch_inventory(twitch: Twitch, channel: Channel) -> tuple[list[Game], list[DropsCampaign]]:
         """Only the selected channel may use the exception, including progress lookups."""
         game = getattr(twitch, "_manual_excluded_game", None)
         if isinstance(game, Game) and channel == twitch._manual_target_channel:
             # The campaign checks the streamed category, including special-event ACLs.
-            return [game]
-        return twitch.wanted_games
+            return [game], twitch.manual_channels.campaigns(game)
+        return twitch.wanted_games, twitch.inventory
 
     def _available(self, game_id: int) -> bool:
         twitch = self._twitch
@@ -90,7 +90,7 @@ class ManualChannels:
             self._lookup = None
         if self._revision != revision or not self._available(game_id):
             return None
-        campaigns = [campaign for campaign in self.campaigns() if campaign.game.id == game_id]
+        campaigns = self.campaigns(self.games[game_id])
         candidates = [
             channel for channel in found
             if channel.online and not channel.banned
@@ -113,9 +113,7 @@ class ManualChannels:
         # Use separate objects: browsing must not mutate tracked streams or their topics.
         acl: dict[int, Channel] = {}
         directories: set[bool] = set()
-        for campaign in self.campaigns():
-            if campaign.game != game:
-                continue
+        for campaign in self.campaigns(game):
             if campaign.allowed_channels:
                 for channel in campaign.allowed_channels:
                     if channel.id not in acl or not channel._verify_drops:
@@ -126,10 +124,20 @@ class ManualChannels:
             else:
                 directories.add(not (isinstance(campaign, RewardCampaign) and campaign.sitewide))
         await service.bulk_check_online(acl.values(), reject_partial=True)
-        channels = {ch.id: ch for ch in acl.values() if ch.online}
+        channels = {ch.id: ch for ch in acl.values() if ch.valid_live_candidate()}
         for drops_enabled in sorted(directories):
             for channel in await twitch.get_live_streams(game, drops_enabled=drops_enabled):
-                channels[channel.id] = channel
-        return await service.filter_banned_channels(
-            channels.values(), retained_channels=[ch for ch in twitch.channels.values() if ch.id in channels],
+                if channel.valid_live_candidate():
+                    channels[channel.id] = channel
+        active = [
+            channel for channel in (twitch.watching_channel.get_with_default(None), twitch._manual_target_channel)
+            if channel is not None and channel.id in channels and not channel.banned
+        ]
+        tracked = [ch for ch in twitch.channels.values() if ch.id in channels]
+        found = await service.filter_banned_channels(
+            channels.values(), retained_channels=[*tracked, *active],
         )
+        if any(channel.banned for channel in active):
+            # A new ban is the one preview outcome that invalidates an existing watch.
+            twitch.request_games_update()
+        return found
