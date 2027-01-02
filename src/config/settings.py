@@ -58,6 +58,7 @@ default_settings = {
     "last_notified_releases": {"telegram": "", "discord": ""},
     "prefer_followed_channels": False,
     "prefer_small_streamers": False,
+    "ignored_campaigns": [],
     "priority_list_only": True,
     "reward_priority": [],
     "inventory_filters": {
@@ -191,6 +192,37 @@ class NotificationEventSettings:
         return {**template, **(current or {}), **value}
 
 
+class IgnoredCampaigns:
+    """Validate the IDs of campaigns the user chose not to mine."""
+
+    MAX_ENTRIES = 500
+    ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,100}")
+
+    @classmethod
+    def valid_id(cls, value: Any) -> bool:
+        return isinstance(value, str) and cls.ID_PATTERN.fullmatch(value) is not None
+
+    @classmethod
+    def from_saved(cls, value: list[Any]) -> list[str]:
+        """Recover the most recent valid choices, even from an oversized settings file."""
+        latest: dict[str, None] = {}
+        for entry in reversed(value):
+            if cls.valid_id(entry):
+                latest[entry] = None
+                if len(latest) == cls.MAX_ENTRIES:
+                    break
+        return list(reversed(latest))
+
+    @classmethod
+    def normalize(cls, value: Any) -> list[str]:
+        """Reject invalid updates before changing the saved choices."""
+        if not isinstance(value, list) or len(value) > cls.MAX_ENTRIES or not all(
+            cls.valid_id(entry) for entry in value
+        ):
+            raise ValueError("Invalid ignored campaigns")
+        return cls.from_saved(value)
+
+
 class InventoryFilterSettings:
     """Normalize display filters and migrate the previous restrictive checkbox."""
 
@@ -242,6 +274,7 @@ class Settings:
     reward_priority: list[str]
     prefer_followed_channels: bool
     prefer_small_streamers: bool
+    ignored_campaigns: list[str]
     priority_list_only: bool
     inventory_filters: InventoryFilters
     inventory_list_view: bool
@@ -303,6 +336,9 @@ class Settings:
         merge_json(settings, default_settings)
         # Generic merging removes unknown dictionary keys, including Twitch IDs.
         settings["auto_claim"] = auto_claim
+        settings["ignored_campaigns"] = IgnoredCampaigns.from_saved(
+            cast(list[Any], settings["ignored_campaigns"])
+        )
         settings.pop("allow_helper_connection", None)
         for key, value in settings.items():
             if value is URL:

@@ -73,10 +73,18 @@ class DiscordNotifier:
 
     @staticmethod
     def is_valid_webhook(value: object) -> bool:
-        """Accept only Discord's HTTPS webhook endpoint, without URL modifiers."""
-        return isinstance(value, str) and re.fullmatch(
-            r"https://discord\.com/api/webhooks/[0-9]{1,30}/[A-Za-z0-9_-]{1,200}", value
-        ) is not None
+        """Allow only Discord's HTTPS endpoint and an optional existing thread."""
+        if not isinstance(value, str):
+            return False
+        match = re.fullmatch(
+            r"https://discord\.com/api/webhooks/[0-9]{1,30}/[A-Za-z0-9_-]{1,200}"
+            r"(?:\?thread_id=(?P<thread>[1-9][0-9]{0,19}))?", value,
+        )
+        if match is None:
+            return False
+        # Discord snowflakes are unsigned 64-bit IDs.
+        thread = match["thread"]
+        return thread is None or int(thread) < 2**64
 
     @staticmethod
     def reward_image(drop: BaseDrop) -> str | None:
