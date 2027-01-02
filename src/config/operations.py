@@ -142,6 +142,12 @@ GQL_OPERATIONS: dict[str, GQLOperation] = {
             },
         },
     ),
+    # Idle predictions spend points. Only dispatch via IdleEvents.send after reserving the event.
+    "MakePrediction": GQLOperation(
+        "MakePrediction",
+        "b44682ecc88358817009f20e69d75081b1e58825bb40aa53d5dbadcc17c881d8",
+        variables={"input": {"eventID": ..., "outcomeID": ..., "points": ..., "transactionID": ...}},
+    ),
     # returns current state of points (balance, claim available) for a particular channel
     "ChannelPointsContext": GQLOperation(
         "ChannelPointsContext",

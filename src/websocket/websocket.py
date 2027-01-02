@@ -76,6 +76,9 @@ class Websocket:
         # topics stuff
         self.topics: dict[str, WebsocketTopic] = {}
         self._submitted: set[WebsocketTopic] = set()
+        # One pending LISTEN nonce or confirmation time per submitted topic. A registered
+        # callback alone does not prove that the account is receiving prediction updates.
+        self._listens: dict[str, str | float] = {}
         # notify GUI
         self.set_status(_.t["gui"]["websocket"]["disconnected"])
 
@@ -87,6 +90,15 @@ class Websocket:
     def wait_until_connected(self):
         """Wait until the websocket is connected."""
         return self._ws.wait()
+
+    def listening_since(self, topic: str) -> float | None:
+        """Start of the current uninterrupted, acknowledged subscription, if any."""
+        ws = self._ws.get_with_default(None)
+        if (ws is None or ws.closed or self._closed.is_set() or self._reconnect_requested.is_set()
+                or topic not in self.topics):
+            return None
+        confirmed = self._listens.get(topic)
+        return confirmed if isinstance(confirmed, float) else None
 
     def set_status(self, status: str | None = None, refresh_topics: bool = False):
         """
@@ -235,6 +247,7 @@ class Websocket:
                     for task, topic in self._callback_tasks.items():
                         if self._pool.is_optional(topic):
                             task.cancel()
+                    self._listens.clear()
                     # set _topics_changed to let the next WS connection resub to the topics
                     self._topics_changed.set()
                 # A reconnect was requested
@@ -395,8 +408,14 @@ class Websocket:
                 # move the timestamp to something much later
                 self._max_pong = self._next_ping
             elif msg_type == "RESPONSE":
-                # no special handling for these (for now)
-                pass
+                nonce = message.get("nonce")
+                if isinstance(nonce, str) and nonce:
+                    for name, pending in list(self._listens.items()):
+                        if pending == nonce:
+                            if message.get("error") == "":
+                                self._listens[name] = time()
+                            else:
+                                del self._listens[name]
             elif msg_type == "RECONNECT":
                 # We've received a reconnect request
                 ws_logger.warning(f"Websocket[{self._idx}] requested reconnect.")
@@ -449,5 +468,11 @@ class Websocket:
         if message["type"] != "PING":
             message["nonce"] = create_nonce(CHARS_ASCII, 30)
         await ws.send_json(message, dumps=json_minify)
+        if message["type"] in ("LISTEN", "UNLISTEN"):
+            for topic in message["data"]["topics"]:
+                if message["type"] == "LISTEN":
+                    self._listens[topic] = message["nonce"]
+                else:
+                    self._listens.pop(topic, None)
         # LISTEN/UNLISTEN contain OAuth credentials; never log their payloads.
         ws_logger.debug("Websocket[%s] sent: %s", self._idx, message["type"])

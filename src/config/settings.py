@@ -41,6 +41,31 @@ class AutoClaimSettings(TypedDict):
 DEFAULT_AUTO_CLAIM: AutoClaimSettings = {"enabled": True, "games": {}, "campaigns": {}}
 
 
+class PredictionPolicy:
+    """One explicit opt-in for one Twitch account, including both stake limits."""
+
+    DEFAULT = {
+        "enabled": False, "user_id": 0, "revision": 0,
+        "strategy": "most_voted", "percent": 1, "maximum": 100,
+    }
+    STRATEGIES = {"most_voted": "total_users", "most_points": "total_points"}
+    MINIMUM = 10
+
+    @classmethod
+    def validate(cls, value: Any) -> dict[str, Any]:
+        if not (
+            isinstance(value, dict) and value.keys() == cls.DEFAULT.keys()
+            and type(value["enabled"]) is bool
+            and type(value["user_id"]) is int and value["user_id"] >= int(value["enabled"])
+            and type(value["revision"]) is int and value["revision"] >= 0
+            and isinstance(value["strategy"], str) and value["strategy"] in cls.STRATEGIES
+            and type(value["percent"]) is int and 1 <= value["percent"] <= 100
+            and type(value["maximum"]) is int and cls.MINIMUM <= value["maximum"] <= 250_000
+        ):
+            raise ValueError("invalid_predictions")
+        return value.copy()
+
+
 default_settings = {
     "allow_unlinked_campaigns": False,
     "auto_claim": DEFAULT_AUTO_CLAIM,
@@ -58,6 +83,7 @@ default_settings = {
     "join_chat_revision": 0,
     "join_raids": False,
     "join_raids_revision": 0,
+    "predictions": PredictionPolicy.DEFAULT,
     "language": DEFAULT_LANG,
     "last_notified_releases": {"telegram": "", "discord": ""},
     "prefer_followed_channels": False,
@@ -288,6 +314,7 @@ class Settings:
     join_chat_revision: int
     join_raids: bool
     join_raids_revision: int
+    predictions: dict[str, Any]
     language: str
     last_notified_releases: dict[str, str]
     reward_priority: list[str]
@@ -316,6 +343,10 @@ class Settings:
     def valid_revision(value: object) -> bool:
         """Keep loaded counters within JavaScript's safe range, with room for new writes."""
         return type(value) is int and 0 <= value < 2**52
+
+    @property
+    def predictions_enabled(self) -> bool:
+        return self.predictions.get("enabled") is True
 
     def load(self):
         # Migrate filters before the generic merge discards their previous key.
@@ -362,6 +393,14 @@ class Settings:
             settings["idle_channels_revision"] = 0
         IdleActionSettings.normalize_opt_in(settings, "join_chat")
         IdleActionSettings.normalize_opt_in(settings, "join_raids")
+        # Do not fill missing or invalid limits with defaults and leave spending enabled.
+        try:
+            settings["predictions"] = PredictionPolicy.validate(
+                settings.get("predictions", PredictionPolicy.DEFAULT)
+            )
+        except ValueError:
+            logger.warning("Invalid predictions in settings.json. Predictions are off.")
+            settings["predictions"] = PredictionPolicy.DEFAULT.copy()
         merge_json(settings, default_settings)
         # Generic merging removes unknown dictionary keys, including Twitch IDs.
         settings["auto_claim"] = auto_claim

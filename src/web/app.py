@@ -97,6 +97,7 @@ class SettingsUpdate(BaseModel):
     idle_channels: list[str] | None = None
     join_chat: StrictBool | None = None
     join_raids: StrictBool | None = None
+    predictions: dict | None = None
     dark_mode: bool | None = None
     language: str | None = None
     priority_list_only: bool | None = None

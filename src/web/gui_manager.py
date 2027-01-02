@@ -67,6 +67,7 @@ class WebGUIManager:
             on_auto_claim_change=self._refresh_claim_policy_while_paused,
             on_ignored_campaigns_change=self._refresh_ignored_campaigns,
             on_idle_change=lambda: self._twitch._watch_service.idle.wake(),
+            current_user=self._prediction_user,
         )
 
         # Selected channel tracking (set by web client)
@@ -81,6 +82,12 @@ class WebGUIManager:
         # snapshot current as part of the save, including any ID evicted at the limit.
         self.inv.refresh_campaigns(self._twitch.inventory, changed_ids=changed_ids)
         self.broadcast_wanted_items()
+
+    def _prediction_user(self) -> int | None:
+        auth = getattr(self._twitch, "_auth_state", None)
+        if auth is None or auth.logged_in is not True or self._twitch._changing_auth:
+            return None
+        return auth.user_id
 
     def _refresh_claim_policy_while_paused(self) -> None:
         if not self._twitch.is_mining_time():
