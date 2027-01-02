@@ -188,7 +188,9 @@
             "add_game_error": "Daftar mining tidak dapat disimpan. Coba lagi.",
             "link_account": "Tautkan akun",
             "card_view": "Tampilan kartu",
-            "list_view": "Tampilan daftar"
+            "list_view": "Tampilan daftar",
+            "group_by_game": "Kelompokkan per game",
+            "group_campaigns": "{count} kampanye"
         },
         "settings": {
             "general": {
@@ -203,6 +205,8 @@
             "games_to_watch": "Daftar mining",
             "games_help": "Pilih game untuk ditonton. Urutan penting - seret untuk mengatur ulang prioritas (atas = prioritas tertinggi).",
             "priority_list_only": "Hanya daftar prioritas (menambang hanya game yang dipilih)",
+            "excluded_games": "Game yang dikecualikan",
+            "excluded_games_help": "Masukkan satu nama game lengkap per baris. Saat Hanya daftar prioritas dimatikan, game ini tidak ditambang secara otomatis. Game dalam Daftar mining tetap ditambang.",
             "priority_list_only_save_error": "Opsi prioritas game tidak dapat disimpan. Silakan coba lagi.",
             "search_games": "Cari game...",
             "select_linked": "Pilih yang Tertaut",

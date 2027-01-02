@@ -91,6 +91,7 @@ class SettingsUpdate(BaseModel):
     auto_claim: dict | None = None
     games_to_watch: list[str] | None = None
     drop_name_blacklist: list[str] | None = None
+    excluded_games: list[str] | None = None
     dark_mode: bool | None = None
     language: str | None = None
     priority_list_only: bool | None = None
@@ -110,6 +111,7 @@ class SettingsUpdate(BaseModel):
     telegram_chat_id: str | None = None
     inventory_filters: dict | None = None
     inventory_list_view: bool | None = None
+    inventory_group_by_game: bool | None = None
     mining_benefits: dict[str, bool] | None = None
     mining_hours: dict | None = None
     notification_events: dict[str, StrictBool] | None = None
@@ -189,6 +191,7 @@ async def get_status():
         "login": gui_manager.login.get_status(),
         "manual_mode": twitch_client.get_manual_mode_info(),
         "pause": twitch_client.pause_info(),
+        "current_drop": gui_manager.progress.get_mined_drop(twitch_client),
     }
 
 

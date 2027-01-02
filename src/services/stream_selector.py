@@ -67,7 +67,9 @@ class StreamSelector:
         if getattr(settings, "priority_list_only", True) is not False:
             return
 
-        selected_names = {game_name.lower() for game_name in settings.games_to_watch}
+        # The Mining list wins: its games are queued before this fallback runs.
+        listed = {name.lower() for name in settings.games_to_watch}
+        excluded = {name.casefold() for name in getattr(settings, "excluded_games", [])}
         queued_ids = {
             game["game_obj"].id
             for game in wanted_games
@@ -77,7 +79,11 @@ class StreamSelector:
         unlisted_campaigns: dict[int, dict] = {}
         for campaign in campaigns:
             campaign_game = campaign.game
-            if campaign_game.name.lower() in selected_names or campaign_game.id in queued_ids:
+            if (
+                campaign_game.name.lower() in listed
+                or campaign_game.name.casefold() in excluded
+                or campaign_game.id in queued_ids
+            ):
                 continue
             if not campaign.can_earn_within(stamp):
                 continue

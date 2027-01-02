@@ -188,7 +188,9 @@
             "add_game_error": "无法保存挖掘列表，请重试。",
             "link_account": "关联账号",
             "card_view": "卡片视图",
-            "list_view": "列表视图"
+            "list_view": "列表视图",
+            "group_by_game": "按游戏分组",
+            "group_campaigns": "{count} 个活动"
         },
         "settings": {
             "general": {
@@ -203,6 +205,8 @@
             "games_to_watch": "挖掘列表",
             "games_help": "选择要观看的游戏。顺序很重要 - 拖动以重新排序优先级（顶部 = 最高优先级）。",
             "priority_list_only": "仅优先列表（仅挖掘所选游戏）",
+            "excluded_games": "排除的游戏",
+            "excluded_games_help": "每行输入一个完整的游戏名称。关闭“仅优先列表”时，不会自动挖掘这些游戏。挖掘列表中的游戏仍会被挖掘。",
             "priority_list_only_save_error": "无法保存游戏优先级选项，请重试。",
             "search_games": "搜索游戏...",
             "select_linked": "选择已关联",

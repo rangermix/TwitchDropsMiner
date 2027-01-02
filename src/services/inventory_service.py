@@ -20,11 +20,12 @@ from dateutil.parser import isoparse
 from src.api import GQLClient
 from src.api.gql_client import private_gql_discovery
 from src.auth.session_bundle import SessionError
-from src.config import GQL_OPERATIONS
+from src.config import GQL_OPERATIONS, State
 from src.config.constants import GQLRawQuery
 from src.config.operations import (
     REWARD_ARTWORK_QUERY,
     REWARD_CAMPAIGNS_QUERY,
+    REWARD_CHANNELS_QUERY,
     REWARD_COMPLETED_QUERY,
     REWARD_HINTS_QUERY,
     REWARD_PROGRESS_QUERY,
@@ -103,6 +104,8 @@ class InventoryService:
         self._failed_fetches = 0
         # Reward grants, claims and stale readings per group; outlives reloads and failed ones.
         self._reward_ledger = RewardLedger()
+        # Twitch users of the channels that reward campaigns name, by login.
+        self._reward_channels: dict[str, JsonType] = {}
 
     def _clear_inventory_state(self) -> None:
         """Clear derived campaign and drop state before replacing inventory."""
@@ -116,6 +119,7 @@ class InventoryService:
         """Clear local derived miner state while preserving credentials and settings."""
         logger.info("Clearing local derived campaign and channel state")
         self._failed_fetches = 0
+        self._reward_channels.clear()
         self._twitch._inventory_loaded = False
 
         self._twitch.stop_watching()
@@ -242,12 +246,13 @@ class InventoryService:
         return windows, badges
 
     async def _optional_reward_query(
-        self, query: str, parse: Callable[[JsonType], _T], empty: _T, unavailable: str
+        self, query: str, parse: Callable[[JsonType], _T], empty: _T, unavailable: str,
+        variables: JsonType | None = None,
     ) -> _T:
         """Run an optional reward query; any failure only loses its result (logged at info)."""
         try:
             response = await asyncio.wait_for(
-                self._twitch.gql_request(GQLRawQuery(query)), timeout=REWARD_OPTIONAL_TIMEOUT
+                self._twitch.gql_request(GQLRawQuery(query, variables)), timeout=REWARD_OPTIONAL_TIMEOUT
             )
             return parse(response)
         except ExitRequest:
@@ -281,7 +286,7 @@ class InventoryService:
         )
 
     async def fetch_reward_campaigns(self) -> list[RewardCampaign]:
-        """Build watch-based sitewide Open Reward Campaigns; failures never block regular drops."""
+        """Build watch-based Open Reward Campaigns; failures never block regular drops."""
         try:
             # The GQL client retries some service errors without a cap, so bound the whole call.
             with private_gql_discovery():
@@ -311,7 +316,8 @@ class InventoryService:
         missing = {
             key: (campaign, reward)
             for key, campaign, reward in self._reward_entries(catalog)
-            if campaign.get("isSitewide") is True and not RewardCampaign.reward_image(reward, campaign)
+            if not RewardCampaign.reward_image(reward, campaign)
+            and (campaign.get("isSitewide") is True or RewardCampaign.watch_groups(campaign))
         }
         # Slow essential reads take precedence over a cosmetic request.
         if not missing or monotonic() - started >= ARTWORK_START_LIMIT:
@@ -326,6 +332,28 @@ class InventoryService:
                 campaign["image"] = source.get("image")
                 reward["bannerImage"] = item.get("bannerImage")
 
+    async def _load_reward_channels(self, catalog: object) -> None:
+        """Look up the channels that game-specific campaigns name and that are not known yet."""
+        logins = {
+            login
+            for data in _as_list(catalog)
+            if isinstance(data, dict) and data.get("isSitewide") is False
+            and RewardCampaign.watch_groups(data)
+            for login in RewardCampaign.named_channels(data.get("summary"))
+        } - self._reward_channels.keys()
+        if not logins:
+            return
+        users: list[JsonType] = await self._optional_reward_query(
+            REWARD_CHANNELS_QUERY, lambda reply: _as_list(reply["data"]["users"]), [],
+            "Reward campaign channels are unavailable; campaigns for one channel are skipped",
+            {"logins": sorted(logins)},
+        )
+        for user in users:
+            if _has_id(user) and user["id"].isdecimal():
+                login = user.get("login")
+                if isinstance(login, str) and login in logins:
+                    self._reward_channels[login] = user
+
     async def _load_reward_campaigns(self) -> list[RewardCampaign]:
         started = monotonic()
         progress_response, response = await self._twitch.gql_request(
@@ -338,9 +366,10 @@ class InventoryService:
             asyncio.create_task(self._fetch_reward_hints()),
             asyncio.create_task(self._fetch_completed_reward_campaigns()),
             asyncio.create_task(self._load_reward_artwork(catalog, started)),
+            asyncio.create_task(self._load_reward_channels(catalog)),
         )
         try:
-            (windows, badges), completed, _artwork = await asyncio.gather(*tasks)
+            (windows, badges), completed, *_ = await asyncio.gather(*tasks)
         finally:
             for task in tasks:
                 task.cancel()
@@ -354,16 +383,14 @@ class InventoryService:
         build_campaign = partial(
             RewardCampaign.from_reward_campaign, self._twitch, progress_by_group=progress,
             user_id=user_id, windows=windows, campaign_ids=campaign_ids,
-            badge_rewards=badges, ledger=self._reward_ledger,
+            badge_rewards=badges, ledger=self._reward_ledger, channels=self._reward_channels,
         )
-        # shortcut: game-specific reward campaigns may need an account link, skipped
-        # until one is verified to progress without it.
+        # shortcut: Twitch does not say whether a game-specific campaign needs an account link. One
+        # that does gets no credit and is held; add a check when the list reports links.
         for data in catalog:
             if not isinstance(data, dict):
                 continue
             try:
-                if not data.get("isSitewide"):
-                    continue
                 campaign = build_campaign(data)
                 if campaign is None:
                     continue
@@ -582,11 +609,11 @@ class InventoryService:
             if drops:
                 switch_triggers.update(campaign.time_triggers)
 
-        # concurrently add the campaigns into the GUI
-        # NOTE: this fetches pictures from the CDN, so might be slow without a cache
         status_update(
             _.t["gui"]["status"]["adding_campaigns"].format(counter=f"(0/{len(campaigns)})")
         )
+        # Browsers rebuild the whole inventory grid for every inventory event, so send one.
+        self._twitch.gui.inv.start_batch()
         add_campaign_tasks: list[asyncio.Task[None]] = [
             asyncio.create_task(self._twitch.gui.inv.add_campaign(campaign))
             for campaign in campaigns
@@ -600,15 +627,20 @@ class InventoryService:
                         counter=f"({i}/{len(campaigns)})"
                     )
                 )
-                # this is needed here explicitly, because cache reads from disk don't raise this
-                from src.config import State
-
                 if self._twitch._state == State.EXIT:
                     raise ExitRequest()
+            # Completed adds may not suspend. Deliver pending cancellation inside
+            # this try and let even an empty reload queue its clear before the batch.
+            await asyncio.sleep(0)
         finally:
             for task in add_campaign_tasks:
                 task.cancel()
             await asyncio.gather(*add_campaign_tasks, return_exceptions=True)
+            # Also after an error or exit: the dashboard keeps what was added.
+            await self._twitch.gui.inv.finalize_batch()
+        # Closing can begin while that event is being sent.
+        if self._twitch._state == State.EXIT:
+            raise ExitRequest()
 
         self._twitch._mnt_triggers.extend(sorted(switch_triggers))
 

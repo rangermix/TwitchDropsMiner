@@ -199,6 +199,9 @@ class SettingsManager:
             drop_name_blacklist = DropIgnorePolicy.normalize_keywords(
                 drop_name_blacklist
             )
+        excluded_games = settings_data.get("excluded_games")
+        if excluded_games is not None:
+            excluded_games = DropIgnorePolicy.normalize_keywords(excluded_games)
 
         snapshot = {
             key: copy.deepcopy(value)
@@ -220,6 +223,9 @@ class SettingsManager:
         should_trigger_update |= self.check_and_update_setting(
             "drop_name_blacklist", drop_name_blacklist, True
         )
+        if self.check_and_update_setting("excluded_games", excluded_games, True):
+            self._settings.excluded_games_revision += 1
+            should_trigger_update = True
         should_trigger_update |= self.check_and_update_setting(
             "dark_mode", settings_data.get("dark_mode")
         )
@@ -266,6 +272,11 @@ class SettingsManager:
         should_trigger_update |= self.check_and_update_setting(
             "inventory_list_view", settings_data.get("inventory_list_view")
         )
+        # Track ordering across dashboards without restarting the miner for a display change.
+        grouping = settings_data.get("inventory_group_by_game")
+        if isinstance(grouping, bool) and grouping != self._settings.inventory_group_by_game:
+            self.check_and_update_setting("inventory_group_by_game", grouping)
+            self._settings.inventory_group_by_game_revision += 1
         should_trigger_update |= self.check_and_update_setting(
             "mining_benefits", settings_data.get("mining_benefits"), True
         )

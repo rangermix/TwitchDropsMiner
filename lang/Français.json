@@ -188,7 +188,9 @@
             "add_game_error": "Impossible d’enregistrer la liste de minage. Réessayez.",
             "link_account": "Associer le compte",
             "card_view": "Vue en cartes",
-            "list_view": "Vue en liste"
+            "list_view": "Vue en liste",
+            "group_by_game": "Grouper par jeu",
+            "group_campaigns": "{count} campagnes"
         },
         "settings": {
             "general": {
@@ -204,6 +206,8 @@
             "games_to_watch": "Liste de minage",
             "games_help": "Sélectionnez les jeux à regarder. L'ordre est important - faites glisser pour réorganiser la priorité (haut = priorité la plus élevée).",
             "priority_list_only": "Liste de priorité uniquement (miner uniquement les jeux sélectionnés)",
+            "excluded_games": "Jeux exclus",
+            "excluded_games_help": "Saisissez un nom de jeu complet par ligne. Lorsque « Liste de priorité uniquement » est désactivé, ces jeux ne sont pas minés automatiquement. Les jeux de la liste de minage restent minés.",
             "priority_list_only_save_error": "Impossible d’enregistrer l’option de priorité des jeux. Veuillez réessayer.",
             "search_games": "Rechercher des jeux...",
             "select_linked": "Sélectionner les liés",

@@ -49,6 +49,8 @@ default_settings = {
     "dark_mode": False,
     "discord_webhook_url": "",
     "drop_name_blacklist": [],
+    "excluded_games": [],
+    "excluded_games_revision": 0,
     "games_to_watch": [],
     "language": DEFAULT_LANG,
     "last_notified_releases": {"telegram": "", "discord": ""},
@@ -69,6 +71,8 @@ default_settings = {
         "show_upcoming": True,
     },
     "inventory_list_view": False,
+    "inventory_group_by_game": False,
+    "inventory_group_by_game_revision": 0,
     "minimum_refresh_interval_minutes": 30,
     "mining_benefits": {
         "BADGE": True,
@@ -207,6 +211,8 @@ class Settings:
     dark_mode: bool
     discord_webhook_url: str
     drop_name_blacklist: list[str]
+    excluded_games: list[str]
+    excluded_games_revision: int
     games_to_watch: list[str]
     language: str
     last_notified_releases: dict[str, str]
@@ -216,6 +222,8 @@ class Settings:
     priority_list_only: bool
     inventory_filters: InventoryFilters
     inventory_list_view: bool
+    inventory_group_by_game: bool
+    inventory_group_by_game_revision: int
     minimum_refresh_interval_minutes: int
     mining_benefits: dict[str, bool]
     mining_hours: dict[str, str]
@@ -276,6 +284,7 @@ class Settings:
         self.drop_name_blacklist = DropIgnorePolicy.normalize_keywords(
             self.drop_name_blacklist
         )
+        self.excluded_games = DropIgnorePolicy.normalize_keywords(self.excluded_games)
 
     def save(self) -> None:
         self.reward_priority = RewardPriority.normalize(self.reward_priority)
@@ -283,5 +292,6 @@ class Settings:
         self.drop_name_blacklist = DropIgnorePolicy.normalize_keywords(
             self.drop_name_blacklist
         )
+        self.excluded_games = DropIgnorePolicy.normalize_keywords(self.excluded_games)
         values = vars(self).copy()
         json_save(SETTINGS_PATH, values, sort=True)

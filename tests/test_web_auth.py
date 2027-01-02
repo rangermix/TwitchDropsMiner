@@ -297,6 +297,50 @@ class TestAuthStorageAndSockets:
         assert not sio.expirations
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("revoked,first,second", [
+        (False, "channel_viewers", "channel_update"),
+        (True, "inventory_clear", "inventory_batch_update"),
+    ])
+    async def test_slow_disconnect_cannot_reorder_or_receive_updates(
+        self, tmp_path, hashed, monkeypatch, revoked, first, second
+    ):
+        auth = WebAuth(tmp_path / "auth.json")
+        auth.password_hash = hashed
+        sio = AuthSocketServer(auth)
+        peers = {}
+        for peer in ("valid", "stale", "excluded"):
+            peers[peer] = await sio.manager.connect(peer, "/")
+            sio.tokens[peers[peer]] = peer
+            auth.sessions[auth.digest(peer)] = time.time() + 60
+        if revoked:
+            del auth.sessions[auth.digest("stale")]
+        else:
+            auth.sessions[auth.digest("stale")] = time.time() - 1
+
+        closing, release = asyncio.Event(), asyncio.Event()
+        sent = []
+
+        async def hold_disconnect(peer, packet):
+            assert peer == "stale"
+            closing.set()
+            await release.wait()
+
+        async def record_event(peer, packet):
+            sent.append((peer, json.loads(packet.data[1:])[0]))
+
+        monkeypatch.setattr(sio, "_send_packet", hold_disconnect)
+        monkeypatch.setattr(sio, "_send_eio_packet", record_event)
+        pending = asyncio.create_task(sio.emit(first, {}, skip_sid=peers["excluded"]))
+        try:
+            await asyncio.wait_for(closing.wait(), 1)
+            # Socket.IO still lists the old connection until DISCONNECT finishes.
+            await asyncio.wait_for(sio.emit(second, {}, skip_sid=[peers["excluded"]]), 1)
+            assert sent == [("valid", first), ("valid", second)]
+        finally:
+            release.set()
+            await asyncio.wait_for(pending, 1)
+
+    @pytest.mark.asyncio
     async def test_socket_deadline_disconnects_without_more_traffic(self, tmp_path, hashed, monkeypatch):
         now = 1_700_000_000.0
         expires_at = now + 60

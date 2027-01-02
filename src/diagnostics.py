@@ -307,6 +307,7 @@ class Diagnostics:
                 "prefer_small_streamers": self.flag(getattr(settings, "prefer_small_streamers", False)),
                 "dark_mode": self.flag(settings.dark_mode),
                 "inventory_list_view": self.flag(settings.inventory_list_view),
+                "inventory_group_by_game": self.flag(settings.inventory_group_by_game),
                 "connection_quality": self.number(settings.connection_quality),
                 "refresh_interval_minutes": self.number(settings.minimum_refresh_interval_minutes),
                 "inventory_filters": self.sanitize(settings.inventory_filters),
@@ -315,6 +316,8 @@ class Diagnostics:
                 "discord_configured": bool(getattr(settings, "discord_webhook_url", "")),
                 "games_to_watch": [self.reference(name) for name in settings.games_to_watch[:self.MAX_SETTINGS_ITEMS]],
                 "games_to_watch_total": len(settings.games_to_watch),
+                "excluded_games": [self.reference(name) for name in settings.excluded_games[:self.MAX_SETTINGS_ITEMS]],
+                "excluded_games_total": len(settings.excluded_games),
                 "ignored_keywords": [self.reference(word) for word in settings.drop_name_blacklist[:self.MAX_SETTINGS_ITEMS]],
                 "ignored_keywords_total": len(settings.drop_name_blacklist),
                 "mining_benefits": {key: value for key, value in settings.mining_benefits.items()

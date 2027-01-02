@@ -23,6 +23,34 @@ simultaneous viewing can disrupt progress.
 Use Left/Right arrows, Home or End to switch Settings sub-tabs from the tab bar.
 If your saved language is unavailable after an update, TDM starts in English.
 
+## Show mining progress on another dashboard
+
+`GET /api/status` returns the miner's status as JSON for dashboard widgets and scripts.
+Images built from the latest source include `current_drop` for the watched channel.
+This field is `null` when mining is paused, outside mining hours, or when the channel
+cannot earn the displayed drop. After a channel switch, claim, stream restart or
+inventory refresh, it can stay `null` until the next progress update, usually about
+a minute. A response during mining includes the following data.
+
+```json
+{
+  "current_drop": {
+    "drop_id": "…", "drop_name": "Drop 1",
+    "campaign_id": "…", "campaign_name": "Winter Drops",
+    "game_name": "Example Game", "channel": "ExampleStreamer",
+    "current_minutes": 120, "required_minutes": 240,
+    "progress": 0.5, "remaining_seconds": 7200
+  }
+}
+```
+
+`progress` runs from 0 to 1. The minutes are the ones TDM displays, which can include
+estimated minutes that Twitch has not confirmed yet. `remaining_seconds` is the value of the
+last progress update, not a running countdown. Reading the status does not need the
+`X-TDM-Request` header. With [password protection](dashboard-access.md) it needs a
+dashboard session, and the address the widget uses must be an
+[allowed host name](dashboard-access.md#allowed-host-names).
+
 ## Connection and refresh settings
 
 In **Settings → General**, **Connection Quality** accepts whole numbers from 1 to 6
@@ -76,6 +104,15 @@ of favorites. With an empty list, disabling this option allows all eligible game
 Fallback games with campaigns ending soonest are preferred. Account linking, reward
 types, ignored names, mining hours and other eligibility rules still apply. Manual
 channel selection retains its existing behavior.
+
+To mine everything except a few games, turn **Priority list only** off and enter those
+games under **Settings → Games → Excluded games**, one full name per line. Matching
+ignores case, and the list is empty by default. Changes save when you leave the box.
+If saving fails, TDM restores the last saved list unless you have started another edit.
+
+Games in your Mining list still take priority, even if you also exclude them. For
+other excluded games, TDM skips automatic channel discovery and ends Manual Mode
+if you exclude the game you are watching.
 
 ## Reward types
 
@@ -165,6 +202,19 @@ columns. In card mode the arrow sits below the linkage badge, with account/minin
 actions beside the dates; open campaigns stay open while progress updates arrive. Each
 column stacks its own cards, so opening a card only moves the cards below it. On
 phone-width screens game and campaign names can use two lines.
+
+In source builds, select **Group by game** beside the layout buttons to combine a
+game's matching campaigns into one card. This setting is off by default. Inventory
+remembers your choice. Games stay in the order of their first matching campaign.
+A single matching campaign keeps its usual card.
+
+The group shows campaign counts by status and the earliest end time for an active
+campaign. **Not Linked (2/5)** means two of the five campaigns with known link
+status still need an account link. Open rewards without link information count
+toward the group total only. **Link account** opens the first available link for
+an unlinked campaign.
+Expand the group to see each campaign's rewards and actions. Use **Active** and
+**Not Linked** together to find running campaigns that need an account link.
 
 For linked games not already selected, **Add to mining list** appends the game at
 the end of your saved priority list. With **Allow mining campaigns reported as Not
@@ -298,8 +348,8 @@ filter. Twitch rewards and local recovery backups remain available.
 On startup, TDM moves an invalid or unsupported history file to
 `data/drop_history.json.bad` or the next numbered backup and starts an empty history.
 Keep the backup for recovery. If TDM cannot read or move the file, it leaves the
-original in place and disables history writes until restart. Alerts for sitewide
-rewards earned during that period can be skipped. A failed **Clear** keeps the
+original in place and disables history writes until restart. Alerts for Open
+Reward Campaign rewards earned during that period can be skipped. A failed **Clear** keeps the
 current history available.
 
 ## Refreshing and clearing cache

@@ -28,7 +28,7 @@ query FollowedLiveChannels {
 REWARD_CAMPAIGNS_QUERY = """
 query RewardCampaigns {
     rewardCampaignsAvailableToUser {
-        id name status startsAt endsAt isSitewide
+        id name summary status startsAt endsAt isSitewide
         rewardGroups {
             id
             unlockRequirements { minuteWatchedGoal subsGoal }
@@ -36,6 +36,13 @@ query RewardCampaigns {
             rewards { id name thumbnailImage { image1xURL } }
         }
     }
+}
+"""
+
+# Twitch names the channel of a one-streamer campaign only as /login in the summary.
+REWARD_CHANNELS_QUERY = """
+query RewardChannels($logins: [String!]!) {
+    users(logins: $logins) { id login displayName }
 }
 """
 

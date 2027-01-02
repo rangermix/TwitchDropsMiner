@@ -232,6 +232,8 @@ class GUIInventory(TypedDict):
     link_account: str
     card_view: str
     list_view: str
+    group_by_game: str
+    group_campaigns: str
     no_campaigns: str
     no_matching_campaigns: str
     status: GUIInvStatus
@@ -340,6 +342,8 @@ class GUISettings(TypedDict):
     games_help: str
     priority_list_only: str
     priority_list_only_save_error: str
+    excluded_games: str
+    excluded_games_help: str
     search_games: str
     add_game: str
     add_game_hint: str

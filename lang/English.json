@@ -164,6 +164,8 @@
             "games_to_watch": "Mining list",
             "games_help": "Select games to watch. Order matters - drag to reorder priority (top = highest priority).",
             "priority_list_only": "Priority list only (mine selected games only)",
+            "excluded_games": "Excluded games",
+            "excluded_games_help": "Enter one full game name per line. When Priority list only is off, these games are not mined automatically. Games in the Mining list are still mined.",
             "priority_list_only_save_error": "Could not save the game priority option. Please try again.",
             "search_games": "Search games...",
             "add_game": "Add Game",
@@ -387,7 +389,9 @@
             "add_game_error": "Could not save the mining list. Try again.",
             "link_account": "Link account",
             "card_view": "Card view",
-            "list_view": "List view"
+            "list_view": "List view",
+            "group_by_game": "Group by game",
+            "group_campaigns": "{count} campaigns"
         },
         "history": {
             "title": "Drop History",

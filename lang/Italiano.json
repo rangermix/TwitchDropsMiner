@@ -188,7 +188,9 @@
             "add_game_error": "Impossibile salvare la lista di mining. Riprova.",
             "link_account": "Collega account",
             "card_view": "Vista a schede",
-            "list_view": "Vista a elenco"
+            "list_view": "Vista a elenco",
+            "group_by_game": "Raggruppa per gioco",
+            "group_campaigns": "{count} campagne"
         },
         "settings": {
             "general": {
@@ -203,6 +205,8 @@
             "games_to_watch": "Lista di mining",
             "games_help": "Seleziona i giochi da guardare. L'ordine è importante - trascina per riordinare la priorità (in alto = priorità massima).",
             "priority_list_only": "Solo lista priorità (mina solo i giochi selezionati)",
+            "excluded_games": "Giochi esclusi",
+            "excluded_games_help": "Inserisci un nome di gioco completo per riga. Quando «Solo lista priorità» è disattivato, questi giochi non vengono minati automaticamente. I giochi nella lista di mining vengono comunque minati.",
             "priority_list_only_save_error": "Impossibile salvare l’opzione di priorità dei giochi. Riprova.",
             "search_games": "Cerca giochi...",
             "select_linked": "Seleziona collegati",

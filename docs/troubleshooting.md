@@ -167,7 +167,8 @@ If TDM 2.2.0 says it is watching but Twitch inventory does not advance, update t
 requests without downloading stream audio or video. A Watching label or accepted
 telemetry alone does not establish progress; compare with Twitch inventory.
 
-Starting in v2.7.0, TDM supports watch-based sitewide Open Reward Campaigns.
+Starting in v2.7.0, TDM supports watch-based sitewide Open Reward Campaigns;
+game-specific ones are covered below.
 Twitch lists these campaigns, such as GTAVI Launch Celebration, separately on its Drops page. Each campaign's
 watch goal appears in Inventory under its first listed category, for example the daily
 GTA DVD Chest of GTAVI Launch Celebration under **Grand Theft Auto VI**. Inventory shows
@@ -198,8 +199,22 @@ Daily goals wait in Inventory until Twitch opens the next window. Once Twitch li
 campaign as completed, after its last grant, TDM stops mining it and leaves it out of
 Inventory, unless Twitch still reports progress on it that can be earned now. A goal that
 can no longer be finished before the campaign ends stays unmineable and is not shown as
-claimed. Subscription goals and game-specific reward campaigns are not mined. Compare
-progress with Twitch inventory.
+claimed. Subscription goals are not mined. Compare progress with Twitch inventory.
+
+Builds with game-specific support also mine Open Reward Campaigns that belong to one game,
+such as the Minecraft rewards. Add the game to **Settings → Games → Mining list** and keep
+**Other reward** ticked. There are two kinds:
+
+- For any streamer of the game: TDM watches a channel with Drops enabled.
+- For one streamer, whose name Twitch gives in the summary as `/name`: TDM watches only
+  that channel, and waits for it when it is offline or plays another game.
+
+If the summary is missing, blank or names a channel that TDM cannot identify, the campaign
+stays out of Inventory. TDM tracks up to 199 channels at once. When the list fills up,
+it keeps the eligible stream you are watching and the best available choice, then tracks
+as many named streamers as fit. It checks for the others again on the next refresh.
+Twitch does not tell TDM whether a reward needs a linked game account, so check
+**About This Reward** on Twitch. Rewards can run out before the campaign ends.
 
 Check the campaign on Twitch and work through these conditions:
 

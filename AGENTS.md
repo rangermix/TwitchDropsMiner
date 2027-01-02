@@ -225,6 +225,8 @@ lang/                # Translation JSON files (20 languages)
 - In Manual Mode, live callbacks must retain a watchable target and fail over only
   within its game. An explicit pick can retarget it; a categoryless event pick
   clears the old game lock. A discovery relink must not override an explicit pick.
+  Excluding a game that is not on the Mining list ends it, also when nothing else can be mined; other reasons to leave the
+  queue, such as a pending claim, do not end it by themselves.
 
 **src/models/drop.py** - Drop types:
 
@@ -264,9 +266,16 @@ lang/                # Translation JSON files (20 languages)
 
 - REST API endpoints: `/api/status`, `/api/channels`, `/api/campaigns`, `/api/settings`, `/api/session`, `/api/session/finish`, `/api/session/retry`, `/api/session/logout`, `/api/session/vnc`, `/api/reload`, `/api/cache/clear`, `/api/close`, `/api/version`, `/api/history`, `/api/history/export.csv`, `/api/history/stats`
 - Socket.IO server for real-time bi-directional communication
+- `GET /api/status` follows the usual dashboard access rules. Report `current_drop`
+  only if the displayed drop is the same object in the latest inventory and
+  `Twitch.can_watch(channel, drop=...)` permits mining it now. Return `null` during
+  pauses or stale display updates. Keep coverage in `tests/test_status_api.py`.
 - Keep the short grace period for queued console lines before Uvicorn closes dashboard
   connections on both miner and signal exits. Cancellation must still close connections.
-- The dashboard replaces its channel list on Socket.IO reconnect and batch updates.
+- The dashboard replaces channels and campaigns on Socket.IO reconnect and batch
+  updates, including empty snapshots. Refresh game link badges after replacing campaigns.
+  Keep the cancellation checkpoint before inventory batch cleanup. Cancellation during
+  progress updates must leave the serialized campaigns visible and single adds working.
   Idle cleanup with no wanted games cancels retired channels' delayed online checks
   before clearing the list. REST and reconnect snapshots derive the watching flag
   from the manager's current watched channel ID.
@@ -274,6 +283,8 @@ lang/                # Translation JSON files (20 languages)
   Retire socket status before pool index reuse so late callbacks cannot change totals.
   The pool owns retiring sockets until their callbacks drain, including after cancellation.
   See `tests/test_dashboard_events.py`.
+  Changes of only the viewer count wait up to 5 seconds and go out together as
+  `channel_viewers`; every other channel change goes out at once.
 - Serves static web frontend from `web/` directory
 - Integrates with WebGUIManager via `set_managers()`
 - The Settings **Clear All Cache** action discards local campaign, channel, and other
@@ -354,6 +365,11 @@ lang/                # Translation JSON files (20 languages)
   `ChannelService.get_mining_priority()` for discovery and automatic switching;
   preserve `get_priority()` and strict-mode streamed-category ordering. Failed
   settings saves restore the previous mode and must not trigger policy refresh.
+  `excluded_games` (empty by default) removes full names from fallback. Match with
+  `casefold()` as in deduplication. Explicit Mining list games take precedence.
+  Save exclusions separately without sending the Mining list. Use the persisted
+  `excluded_games_revision` to reject stale responses. Preserve newer typing and
+  restore the last confirmed list on failure. Focus alone must not block a reconnect.
 - Successful unclaimed-to-claimed transitions request a queued games update so
   claiming the last wanted reward also releases campaigns with unwanted rewards
   remaining. Failed or repeated claims must not enqueue duplicate updates.
@@ -921,6 +937,9 @@ progress to an ignored drop while the miner intentionally targets another reward
 - `AuthSocketServer` rechecks authorization on events and broadcasts, disconnects revoked
   sessions, and schedules idle connections to close at expiry. Enabling auth must evict
   already connected anonymous clients before subsequent private broadcasts.
+  Exclude unauthorized sockets before sending, including those still disconnecting.
+  Keep packet enqueueing ordered and release the send lock before disconnecting clients
+  so a slow disconnect cannot delay inventory or channel updates for valid sessions.
 - `web/static/auth.js` owns login/settings behavior and adds the same-origin write header.
   A failed initial auth-status request must leave login available for retry without a
   reload; settings controls stay disabled until auth state is known.
@@ -979,7 +998,7 @@ progress to an ignored drop while the miner intentionally targets another reward
   Playlist/transport, lifecycle, and controlled-clock regressions live in
   `tests/test_playlist_watch.py`, `tests/test_watch_transport.py`, and
   `tests/test_watch_poll_cadence.py`.
-- Since v2.7.0, a sitewide watch-based Open Reward Campaign maps one group to a drop in `RewardCampaign`.
+- Since v2.7.0, a watch-based Open Reward Campaign maps one group to a drop in `RewardCampaign`.
   An actionable `CLAIMABLE` group takes priority. Other started groups are ranked by availability: mineable now,
   then waiting for the next window, then at the goal inside an open window; then unstarted
   groups that can be mined, then finished ones (`CLAIMED`/`FULFILLED`). Twitch grants a reached goal and keeps it `IN_PROGRESS`, so it
@@ -1058,7 +1077,28 @@ progress to an ignored drop while the miner intentionally targets another reward
   Recheck the watched broadcast before applying each reward reading after an awaited
   notification.
   Inventory shows Twitch's `grantCount` as "Times earned" (`reward_grants`; no total is available).
-  Regression coverage: `tests/test_reward_campaigns.py`, `tests/test_reward_channel_choice.py`
+  A game-specific campaign (`isSitewide` is `false`; any other non-boolean value is skipped)
+  uses the same model. Twitch has no usable channel field for it: `summary` names the channel as
+  `/login` when only one streamer counts (`RewardCampaign.named_channels`). Such a campaign gets
+  `allowed_channels` and uses the ACL path without the drops flag. An unresolved name, a
+  missing or blank summary, or text that only looks like a channel (`UNREAD_CHANNEL`) skips
+  the campaign. A nonempty summary without a name requires a drops-enabled channel
+  (`skips_drops_flag`), as a regular campaign does. Game-specific Open Rewards expose
+  `linked: null` in Inventory. Keep unknown account linking out of link badges, filters and
+  game status calculations without changing mining eligibility.
+  Resolved logins stay in `InventoryService._reward_channels` until the cache is cleared, so a
+  reload sends no lookup. Named channels use `Channel(verify_drops=True)`: a stream check cannot
+  see the flag, and assuming it would prefer the streamer for another game's drops, so
+  `AvailableDrops` is asked when the streamer is live. A failed check never takes the channel
+  offline, and an empty answer keeps a flag the directory confirmed for the same broadcast and
+  game, including when a watched directory channel becomes a named channel. Keep subscriptions
+  within `MAX_CHANNELS` even when more streamers are named. Reserve the watchable current stream
+  and the best eligible choice (honoring manual targeting), then named streamers in selection
+  order, then other channels. Preserve the original ranking of retained channels. A regular
+  campaign's object for the same channel wins in CHANNELS_FETCH. A live named channel ranks
+  as ACL only while it can earn its reward (`ChannelService._ranks_as_acl`).
+  Regression coverage: `tests/test_reward_campaigns.py`, `tests/test_game_reward_campaigns.py`,
+  `tests/test_reward_channel_choice.py`
   and `tests/test_reward_grants_frontend.py`.
 
 ### GraphQL Operations
@@ -1075,10 +1115,10 @@ Persisted operations are defined in `src/config/operations.py` as `GQL_OPERATION
 - **AvailableDrops** - Check which campaigns a channel qualifies for (badge validation)
 - **NotificationsDelete** - Delete Twitch notifications
 
-Open Reward Campaigns use five raw `GQLRawQuery` operations, `REWARD_CAMPAIGNS_QUERY`,
+Open Reward Campaigns use six raw `GQLRawQuery` operations, `REWARD_CAMPAIGNS_QUERY`,
 `REWARD_PROGRESS_QUERY`, `REWARD_HINTS_QUERY` (optional window and badge hints),
-`REWARD_COMPLETED_QUERY` (optional completed list) and `REWARD_ARTWORK_QUERY` (only for
-missing artwork). Run the optional queries concurrently with individual 5 s timeouts.
+`REWARD_COMPLETED_QUERY` (optional completed list), `REWARD_ARTWORK_QUERY` (only for
+missing artwork) and `REWARD_CHANNELS_QUERY` (only for named channels not resolved yet). Run the optional queries concurrently with individual 5 s timeouts.
 Keep artwork separate from progress and catalog reads. Match by campaign, group and
 reward ID; prefer public Twitch CDN thumbnails, then banners, then campaign images.
 Artwork failures must not remove campaigns. These operations have no persisted hashes.
@@ -1400,7 +1440,7 @@ The application uses a web-based interface accessible via browser:
 - `console_output` - New log lines
 - `channel_add/update/remove` - Channel list changes
 - `drop_progress` - Drop mining progress
-- `campaign_add` - New campaign added
+- `inventory_clear`, `inventory_batch_update` - Inventory reload: one clear, then every campaign in one event
 - `login_required` - Prompt for credentials
 - `settings_updated` - Settings changed
 
@@ -1432,6 +1472,8 @@ The application uses a web-based interface accessible via browser:
 - Installs dependencies from `pyproject.toml`, then removes installed pip and its vendored
   modules; Python's bundled `ensurepip` bootstrap wheel remains. Dependency changes
   require rebuilding the image.
+- Compiles the standard library and `src/` to bytecode during the build. The base image
+  ships none, and `PYTHONDONTWRITEBYTECODE` stops Python from adding it at runtime.
 - Runs under `tini` as its entrypoint so orphans such as browser helpers are reaped
   even without Docker's `--init`. Python must not become PID 1: it never reaps orphans,
   and the zombies eventually exhaust the container's task limit (issue #212). Keep the
@@ -1477,8 +1519,12 @@ Keep the README, public guides, and contribution guidance consistent with this p
 
 - Direct Python deployment of the miner
 - Multi-account support
-- Channel points mining
 - Desktop GUI
+
+Channel points and idle watching are open for consideration. Review each proposal
+independently. Keep idle watching opt-in, respect pause and mining hours, and yield
+to eligible Drops. Do not treat a decision on idle watching as approval to send
+chat messages, spend points or perform other account actions.
 
 ### Claimed Drop History
 
@@ -1535,6 +1581,34 @@ offsets, and translated UI behavior.
   480 CSS pixels and below the same layout keeps the badge top-right with the arrow
   under it, using a 104px control column, smaller artwork, wrapping badges and names
   clamped to two lines.
+  A third toggle (`inventory-group-by-game`, translated `gui.inventory.group_by_game`,
+  `aria-pressed`, default off) saves only `inventory_group_by_game` on its own queue.
+  Keep it out of general autosaves. The latest pending choice remains visible until
+  the save settles. Failures restore the last confirmed choice. Only socket snapshots
+  and grouping responses may confirm this field, using `inventory_group_by_game_revision`
+  to ignore stale replies without restarting mining. When on,
+  `groupCampaignsByGame()` groups filtered campaigns by `game_id` (falling back to the
+  name) in first-seen order, so backend priority still orders games. Games with two or
+  more campaigns render one `buildCampaignGroupCard()` (count, per-status totals, soonest
+  active end, `Not Linked (n/m)` badge, first unlinked campaign's Link account, and Add to
+  mining list with `inventory-group-add-<game>` focus returning to the group header) whose
+  page-local expansion (`expandedInventoryGroups`) reveals the normal `buildCampaignCard()`
+  cards. A group opens automatically when one of its campaigns is open or focused, unless the
+  user collapsed it (`collapsedInventoryGroups`, kept until reopened, also while the game
+  is a single card); focus inside a collapsed group falls back to its toggle. Outer cards
+  carry `data-game-key` (`inventoryGameKey()`) and `inventoryGameToggles` maps each game to
+  its visible toggle, so when a focused control's group or campaign goes away (a group
+  shrinking to one card, a campaign finishing, also during an add-to-list save) focus moves
+  to that toggle; a game that leaves the list keeps the old behavior.
+  Card and group-header add buttons share `isInventoryAddPending()` for the Adding state.
+  Nested cards hide the repeated artwork/game name and let campaign names wrap. Single
+  campaigns keep the normal card. The empty-filter message uses
+  `gui.inventory.no_matching_campaigns`. Keep the grouping preference independent
+  of card/list view. Before the first settings snapshot, changing grouping must
+  never send a write with a default or locally edited Mining list.
+  Group badges and account links count only campaigns with boolean `linked`.
+  Open rewards with `linked: null` still count toward totals and may be added
+  while another campaign of that game requires an account link.
 
 - Keep the public reward-type and ordering guide in `docs/usage.md#reward-types`,
   within the existing eight-guide wiki publication surface.
