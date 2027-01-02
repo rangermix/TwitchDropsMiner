@@ -66,6 +66,7 @@ class WebGUIManager:
             on_games_change=lambda: self._twitch.clear_game_order(),
             on_policy_refresh=self._refresh_mining_policy,
             on_idle_change=lambda: self._twitch._watch_service.idle.wake(),
+            instance_id=getattr(twitch, "_pause_instance_id", None),
         )
 
         # Selected channel tracking (set by web client)
