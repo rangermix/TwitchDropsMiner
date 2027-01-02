@@ -58,14 +58,14 @@ class SettingsManager:
         console: ConsoleOutputManager,
         on_change: Callable[[], None] | None = None,
         on_games_change: Callable[[], None] | None = None,
-        on_auto_claim_change: Callable[[], None] | None = None,
+        on_inventory_policy_change: Callable[[], None] | None = None,
     ):
         self._broadcaster = broadcaster
         self._settings = settings
         self._console = console
         self._on_change = on_change
         self._on_games_change = on_games_change
-        self._on_auto_claim_change = on_auto_claim_change
+        self._on_inventory_policy_change = on_inventory_policy_change
         self._available_games: list[str] = []
         # Console lines and side effects of applied fields, run only after a successful save.
         self._pending_effects: list[Callable[[], None]] = []
@@ -230,9 +230,10 @@ class SettingsManager:
         if self.check_and_update_setting("excluded_games", excluded_games, True):
             self._settings.excluded_games_revision += 1
             should_trigger_update = True
-        should_trigger_update |= self.check_and_update_setting(
-            "ignored_campaigns", ignored_campaigns, True
+        ignored_changed = self.check_and_update_setting(
+            "ignored_campaigns", ignored_campaigns, True, log_formatter=lambda ids: str(len(ids))
         )
+        should_trigger_update |= ignored_changed
         should_trigger_update |= self.check_and_update_setting(
             "dark_mode", settings_data.get("dark_mode")
         )
@@ -341,8 +342,8 @@ class SettingsManager:
 
         if should_trigger_update and self._on_change:
             self._on_change()
-        if auto_claim_changed and self._on_auto_claim_change:
-            self._on_auto_claim_change()
+        if (auto_claim_changed or ignored_changed) and self._on_inventory_policy_change:
+            self._on_inventory_policy_change()
 
         return response_settings
 
@@ -350,11 +351,16 @@ class SettingsManager:
         """Add or remove one campaign ID atomically on the server; raise ValueError if invalid."""
         if not IgnoredCampaigns.valid_id(campaign_id):
             raise ValueError("invalid_campaign_id")
-        current = [entry for entry in self._settings.ignored_campaigns if entry != campaign_id]
+        # Read, modify and save without yielding to another request. Never edit the
+        # stored list in place: a failed save must restore the previous choices.
+        current = self._settings.ignored_campaigns
+        if ignored == (campaign_id in current):
+            return self.get_settings()
         if ignored:
-            # Campaigns are never removed when they expire; make room by dropping the oldest.
-            current = [*current[len(current) - IgnoredCampaigns.MAX_ENTRIES + 1:], campaign_id]
-        return self.update_settings({"ignored_campaigns": current})
+            updated = [*current, campaign_id][-IgnoredCampaigns.MAX_ENTRIES:]
+        else:
+            updated = [entry for entry in current if entry != campaign_id]
+        return self.update_settings({"ignored_campaigns": updated})
 
     def _normalize_inventory_filters(self, updates: dict[str, Any]) -> dict[str, Any]:
         """Merge partial filter updates and discard legacy or unknown keys."""

@@ -869,9 +869,10 @@ header h1 {
 .inventory-add-game:hover { background: var(--bg-secondary); }
 .inventory-add-game:disabled { opacity: .6; cursor: wait; }
 .inventory-ignore-campaign {
-    padding: 9px 12px; border: 1px solid var(--border-color); border-radius: 5px;
+    align-self: flex-start; max-width: 100%; margin-top: 4px; padding: 6px 10px;
+    border: 1px solid var(--border-color); border-radius: 5px;
     background: transparent; color: var(--text-secondary); font: inherit; font-size: 13px;
-    cursor: pointer; line-height: 1.4;
+    white-space: normal; overflow-wrap: anywhere; cursor: pointer; line-height: 1.4;
 }
 .inventory-ignore-campaign:hover { background: var(--bg-secondary); }
 .inventory-ignore-campaign.ignored { border-color: var(--accent-color); color: var(--accent-color); }

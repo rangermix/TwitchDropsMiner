@@ -657,12 +657,16 @@ lang/                # Translation JSON files (20 languages)
 `ignored_campaigns` (default `[]`, `IgnoredCampaigns` validates at most 500 IDs matching
 `[A-Za-z0-9_-]{1,100}`) holds campaigns chosen with Inventory's **Ignore campaign**.
 `POST /api/campaigns/ignore` (`{campaign_id, ignored}`, strict types, fixed error codes)
-adds/removes one ID through `SettingsManager.set_campaign_ignored()`, so concurrent
-toggles cannot overwrite each other; generic settings saves do not carry the list. A
-full list drops its oldest IDs to make room (expired campaigns are never pruned).
-`DropIgnorePolicy.evaluate(campaign_ignored=True)` gives every unclaimed drop the
-`campaign` reason, so all mining guards apply while earned rewards still claim.
-Coverage: `tests/test_ignore_campaign.py`.
+adds or removes one ID through `SettingsManager.set_campaign_ignored()` without
+yielding or replacing concurrent choices. Generic autosaves omit the list. Keep
+the 500 most recent distinct valid IDs on load and save. Repeated requests must
+not reorder choices. `DropIgnorePolicy.evaluate(campaign_ignored=True)` gives every
+unclaimed drop the `campaign` reason. Preserve the usual automatic and manual
+claim rules. Refresh Inventory while paused without resuming mining. Keep the
+undo button and manual claim links visible with Finished off, including inside
+groups. Place Ignore under the dates to preserve Add and Link account alignment.
+Cover these paths in `tests/test_ignore_campaign.py`, `tests/test_inventory_filters.py`
+and `tests/test_inventory_watch_controls.py`.
 
 Drop-name ignore policy is dependency-aware: a matching unclaimed drop and its dependent
 branches are ignored dynamically. Prerequisite-only branches with no mineable reward are

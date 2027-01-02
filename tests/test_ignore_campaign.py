@@ -1,5 +1,6 @@
 """Inventory "Ignore campaign": stop mining one campaign without touching its game."""
 
+import asyncio
 import copy
 import importlib
 import json
@@ -12,6 +13,8 @@ from fastapi import HTTPException
 
 from src.config.settings import IgnoredCampaigns, Settings, default_settings
 from src.models.campaign import DropsCampaign
+from src.web.gui_manager import WebGUIManager
+from src.web.managers.inventory import InventoryManager
 from src.web.managers.settings import SettingsManager
 from tests.javascript_helpers import NODE
 from tests.test_telegram_frontend import run_javascript
@@ -84,6 +87,31 @@ def test_saved_list_is_sanitized_on_load(tmp_path):
         assert default_settings["ignored_campaigns"] == []
 
 
+def test_oversized_saved_list_keeps_the_latest_500_valid_distinct_ids(tmp_path):
+    path = tmp_path / "settings.json"
+    valid = [f"camp{i}" for i in range(800)]
+    saved = valid + ["bad id", 5, "camp0", "camp1", "camp0"]
+    path.write_text(json.dumps({"ignored_campaigns": saved}), encoding="utf-8")
+    with patch("src.config.settings.SETTINGS_PATH", path):
+        assert Settings().ignored_campaigns == valid[-498:] + ["camp1", "camp0"]
+
+
+def test_ignored_manual_claim_stays_available_without_reenabling_mining():
+    twitch = _twitch("camp")
+    twitch.settings.auto_claim = {"enabled": True, "games": {}, "campaigns": {"camp": False}}
+    campaign = _campaign(twitch, _drop("done", minutes=60, instance="i1"))
+    drop = campaign.timed_drops["done"]
+    assert drop.claim_held and not drop.can_auto_claim and not drop.can_earn()
+    data = InventoryManager(MagicMock(), MagicMock())._serialize_campaign(campaign)
+    assert data["ignored"] and data["mining_finished"] and not data["finished"]
+    assert data["drops"][0]["claim_held"]
+    twitch.settings.ignored_campaigns = []
+    assert drop.claim_held and not drop.can_auto_claim
+    twitch.settings.auto_claim["campaigns"]["camp"] = True
+    twitch.settings.ignored_campaigns = ["camp"]
+    assert drop.can_auto_claim and not drop.claim_held
+
+
 def _manager(*ignored):
     stored = SimpleNamespace(**copy.deepcopy(default_settings), save=MagicMock())
     stored.ignored_campaigns = list(ignored)
@@ -107,6 +135,54 @@ async def test_a_full_list_drops_the_oldest_ids():
     result = manager.set_campaign_ignored("new", True)["ignored_campaigns"]
     assert len(result) == IgnoredCampaigns.MAX_ENTRIES
     assert result[0] == "old1" and result[-1] == "new"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("count", [249, 250, 300, 498, 499])
+async def test_add_below_limit_does_not_evict_anything(count):
+    existing = [f"old{i}" for i in range(count)]
+    manager, _, _ = _manager(*existing)
+    assert manager.set_campaign_ignored("new", True)["ignored_campaigns"] == [*existing, "new"]
+
+
+@pytest.mark.asyncio
+async def test_concurrent_requests_preserve_other_ids_and_retries_are_idempotent():
+    manager, stored, changed = _manager("old", "keep")
+
+    async def toggle(cid, ignored):
+        return await web_app.ignore_campaign(web_app.IgnoreCampaignRequest(campaign_id=cid, ignored=ignored))
+
+    with patch.object(web_app, "gui_manager", SimpleNamespace(settings=manager)):
+        await asyncio.gather(toggle("a", True), toggle("old", False), toggle("b", True), toggle("a", True))
+        assert stored.ignored_campaigns == ["keep", "a", "b"]
+        assert changed.call_count == 3
+        # A stale general autosave cannot replace the set managed by the dedicated endpoint.
+        update = web_app.SettingsUpdate(ignored_campaigns=[], dark_mode=True)
+        manager.update_settings(update.model_dump(exclude_unset=True))
+        assert stored.ignored_campaigns == ["keep", "a", "b"]
+        stored.save.side_effect = OSError("disk")
+        with pytest.raises(HTTPException) as exc:
+            await toggle("a", False)
+        assert exc.value.status_code == 500 and stored.ignored_campaigns == ["keep", "a", "b"]
+        assert changed.call_count == 3
+
+
+@pytest.mark.asyncio
+async def test_ignore_while_paused_refreshes_inventory_and_persists_without_resuming(tmp_path):
+    with patch("src.config.settings.SETTINGS_PATH", tmp_path / "settings.json"):
+        twitch = _twitch()
+        twitch.settings = Settings()
+        twitch.is_mining_time = lambda: False
+        twitch.inventory = [_campaign(twitch, _drop("open"))]
+        gui = WebGUIManager(twitch)
+        gui.broadcast_wanted_items = MagicMock()
+        for ignored in (True, False):
+            gui.settings.set_campaign_ignored("camp", ignored)
+            data = gui.inv.get_campaigns()[0]
+            assert data["ignored"] is ignored and data["drops"][0]["is_ignored"] is ignored
+            assert Settings().ignored_campaigns == (["camp"] if ignored else [])
+        assert gui.broadcast_wanted_items.call_count == 2
+        assert not twitch.is_mining_time()
 
 
 def test_set_campaign_ignored_rejects_an_invalid_id_before_saving():

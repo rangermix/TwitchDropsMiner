@@ -330,13 +330,16 @@ progress to an ignored reward while another reward advances.
 
 ## Ignore a single campaign
 
-Each active or upcoming campaign in **Inventory** has an **Ignore campaign** button
-(not yet in a released version). TDM then stops mining that campaign's unclaimed
-drops, even if its game is in your **Mining list**; other campaigns of the same game
-are still mined. Rewards you already earned are still claimed. Its drops show as
-ignored, and **Mine this campaign** on the same card undoes it. The choice is saved
-in `settings.json`; the 500 most recent choices are kept. While mining is paused or
-outside mining hours, the drops' ignored status updates when mining resumes.
+In source builds, choose **Ignore campaign** under the dates of an active or
+upcoming campaign in **Inventory**. If you group by game, expand the game first.
+TDM stops targeting the campaign and keeps mining other campaigns for that game.
+Use **Mine this campaign** on the same card to undo your choice. The card stays
+visible with **Finished** off. Other filters still apply.
+
+Your claim settings still apply to earned rewards. For manual claims, expand the
+campaign and choose **Ready to claim on Twitch**. Choices update even while mining is
+paused. TDM keeps the 500 most recently ignored campaigns in `settings.json`.
+Ignoring another campaign at the limit removes the oldest choice.
 
 ## Drop history
 

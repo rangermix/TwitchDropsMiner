@@ -182,13 +182,24 @@ class IgnoredCampaigns:
         return isinstance(value, str) and cls.ID_PATTERN.fullmatch(value) is not None
 
     @classmethod
+    def from_saved(cls, value: list[Any]) -> list[str]:
+        """Recover the most recent valid choices, even from an oversized settings file."""
+        latest: dict[str, None] = {}
+        for entry in reversed(value):
+            if cls.valid_id(entry):
+                latest[entry] = None
+                if len(latest) == cls.MAX_ENTRIES:
+                    break
+        return list(reversed(latest))
+
+    @classmethod
     def normalize(cls, value: Any) -> list[str]:
-        """Return deduplicated IDs in order; raise ValueError for any invalid entry."""
+        """Reject invalid updates before changing the saved choices."""
         if not isinstance(value, list) or len(value) > cls.MAX_ENTRIES or not all(
             cls.valid_id(entry) for entry in value
         ):
             raise ValueError("Invalid ignored campaigns")
-        return list(dict.fromkeys(value))
+        return cls.from_saved(value)
 
 
 class InventoryFilterSettings:
@@ -297,14 +308,9 @@ class Settings:
         merge_json(settings, default_settings)
         # Generic merging removes unknown dictionary keys, including Twitch IDs.
         settings["auto_claim"] = auto_claim
-        try:
-            settings["ignored_campaigns"] = IgnoredCampaigns.normalize(settings["ignored_campaigns"])
-        except ValueError:
-            # merge_json guarantees a list here; keep its valid entries.
-            saved = cast(list[Any], settings["ignored_campaigns"])
-            settings["ignored_campaigns"] = list(dict.fromkeys(
-                entry for entry in saved if IgnoredCampaigns.valid_id(entry)
-            ))[: IgnoredCampaigns.MAX_ENTRIES]
+        settings["ignored_campaigns"] = IgnoredCampaigns.from_saved(
+            cast(list[Any], settings["ignored_campaigns"])
+        )
         settings.pop("allow_helper_connection", None)
         for key, value in settings.items():
             if value is URL:

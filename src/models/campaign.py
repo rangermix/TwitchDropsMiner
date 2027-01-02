@@ -87,7 +87,7 @@ class DropsCampaign:
         return isinstance(ignored_ids, list) and self.id in ignored_ids
 
     def _drop_ignore_evaluation(self) -> DropIgnoreEvaluation:
-        """Return a policy result cached against keywords and claim state."""
+        """Cache the policy against keywords, claim state and the campaign toggle."""
         keywords = tuple(
             DropIgnorePolicy.normalize_keywords(
                 getattr(self._twitch.settings, "drop_name_blacklist", [])

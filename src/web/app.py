@@ -57,7 +57,9 @@ socket_app = AuthMiddleware(socketio.ASGIApp(sio, app), web_auth)
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request, exc):
-    if request.url.path.startswith(("/api/auth/", "/api/diagnostics", "/api/settings", "/api/wanted-order")):
+    if request.url.path.startswith((
+        "/api/auth/", "/api/diagnostics", "/api/settings", "/api/wanted-order", "/api/campaigns/ignore",
+    )):
         return JSONResponse({"detail": "invalid_request"}, status_code=422)
     return await request_validation_exception_handler(request, exc)
 
