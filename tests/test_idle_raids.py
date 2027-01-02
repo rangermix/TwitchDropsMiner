@@ -46,7 +46,7 @@ def topic(miner):
 
 
 @pytest_asyncio.fixture
-async def miner(monkeypatch, tmp_path):
+async def unconfirmed(monkeypatch, tmp_path):
     tw = Miner(monkeypatch, ["one", "two"])
     tw._auth_state = SimpleNamespace(logged_in=True, user_id=42)
     tw._changing_auth = False
@@ -66,6 +66,70 @@ async def miner(monkeypatch, tmp_path):
     finally:
         await tw.events.follow(None)
         await tw.websocket.stop(clear_topics=True)
+
+
+@pytest.fixture
+def miner(unconfirmed, monkeypatch):
+    """Ordinary callback tests assume the topic has already been acknowledged."""
+    monkeypatch.setattr(
+        Websocket, "listening_since", lambda ws, name: 1.0 if name in ws.topics and ws.connected else None,
+    )
+    return unconfirmed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("boundary", ["broadcast", "re-enable", "rejection", "timeout"])
+async def test_only_current_successful_listen_acknowledgment_allows_a_raid(unconfirmed, boundary, monkeypatch):
+    tw = unconfirmed
+    clock = [100.0]
+    monkeypatch.setattr("src.websocket.websocket.monotonic", lambda: clock[0])
+    tw.get_auth = AsyncMock(return_value=SimpleNamespace(access_token="sample"))
+    tw.websocket.add_topics([WebsocketTopic("User", "Drops", 42, AsyncMock())])
+    await tw.events.follow(tw.current)
+    ws = tw.websocket.websockets[0]
+    socket = SimpleNamespace(closed=False, send_json=AsyncMock(), close=AsyncMock())
+    ws._ws.set(socket)
+
+    async def receive(frame):
+        async def gather(messages, timeout):
+            messages.append(frame)
+        ws._gather_recv = gather
+        await ws._handle_recv()
+        await asyncio.gather(*ws._callback_tasks)
+
+    async def ack(nonce, error=""):
+        await receive({"type": "RESPONSE", "nonce": nonce, "error": error})
+
+    def raid_frames():
+        return [call.args[0] for call in socket.send_json.await_args_list if "raid.1" in call.args[0]["data"]["topics"]]
+
+    update = {"type": "MESSAGE", "data": {"topic": "raid.1", "message": json.dumps(raid())}}
+    await ws._handle_topics()
+    original = raid_frames()[0]["nonce"]
+    if boundary in ("broadcast", "re-enable"):
+        await ack(original)
+        assert tw.events.may_act(tw.current, "join_raids")
+        if boundary == "broadcast":
+            tw.current.external_update(user(1, broadcast=11)["data"]["user"], [])
+        else:
+            await tw.events.follow(None)
+        await tw.events.follow(tw.current)
+    else:
+        if boundary == "rejection":
+            await ack(original, "ERR_BADAUTH")
+        await ws._handle_topics()
+        assert len(raid_frames()) == 1
+        clock[0] += 31
+    await ws._handle_topics()
+    await ack(original)
+    await receive(update)
+    tw.gql_request.assert_not_called()
+    assert not tw.events.may_act(tw.current, "join_raids")
+    assert [frame["type"] for frame in raid_frames()] == ["LISTEN", "UNLISTEN", "LISTEN"]
+    assert len(socket.send_json.await_args_list) == 4  # One uninterrupted Drops subscription.
+    await ack(raid_frames()[-1]["nonce"])
+    await receive(update)
+    tw.gql_request.assert_awaited_once()
 
 
 @pytest.mark.asyncio

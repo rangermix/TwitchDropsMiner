@@ -67,6 +67,10 @@ class IdleEvents:
             and channel._stream is not None and self._broadcast == channel._stream.broadcast_id
             and self._twitch.websocket.running
             and all(self._registered(topic, connected=True) for topic in self._topics)
+            and (setting != "join_raids" or any(
+                ws.listening_since(WebsocketTopic.as_str("Channel", "Raid", channel.id)) is not None
+                for ws in self._twitch.websocket.websockets
+            ))
         )
 
     def _topic(

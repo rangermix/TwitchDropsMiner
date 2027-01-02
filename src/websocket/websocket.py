@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 from contextlib import suppress
-from time import time
+from time import monotonic, time
 from typing import TYPE_CHECKING
 
 import aiohttp
@@ -76,9 +76,10 @@ class Websocket:
         # topics stuff
         self.topics: dict[str, WebsocketTopic] = {}
         self._submitted: set[WebsocketTopic] = set()
-        # One pending LISTEN nonce or confirmation time per submitted topic. A registered
-        # callback alone does not prove that the account is receiving prediction updates.
+        # An optional LISTEN has a pending nonce, then the time Twitch acknowledged it.
+        # Timed out or denied subscriptions are retried without reconnecting Drops.
         self._listens: dict[str, str | float] = {}
+        self._listen_due: dict[str, float] = {}
         # notify GUI
         self.set_status(_.t["gui"]["websocket"]["disconnected"])
 
@@ -249,12 +250,13 @@ class Websocket:
                 finally:
                     self._ws.clear()
                     self._submitted.clear()
+                    self._listens.clear()
+                    self._listen_due.clear()
                     # The raid may end during a reconnect. Do not resume queued idle
                     # actions on a new connection. Normal Drops callbacks may finish.
                     for task, topic in self._callback_tasks.items():
                         if self._pool.is_optional(topic):
                             task.cancel()
-                    self._listens.clear()
                     # set _topics_changed to let the next WS connection resub to the topics
                     self._topics_changed.set()
                 # A reconnect was requested
@@ -294,14 +296,23 @@ class Websocket:
 
     async def _handle_topics(self):
         """Handle topic subscription changes (LISTEN/UNLISTEN messages)."""
-        if not self._topics_changed.is_set():
+        due = {name for name, deadline in self._listen_due.items() if monotonic() >= deadline}
+        if not self._topics_changed.is_set() and not due:
             # nothing to do
             return
         self._topics_changed.clear()
         auth_state = await self._twitch.get_auth()
         current: set[WebsocketTopic] = set(self.topics.values())
+        # Names can match across two broadcasts or an off/on toggle. A different
+        # optional callback needs a new wire subscription and its own confirmation.
+        renewed = {
+            topic for topic in self._submitted
+            if topic.optional and (self.topics.get(str(topic)) is not topic or str(topic) in due)
+        }
+        removed = self._submitted - current | renewed
+        added = current - (self._submitted - renewed)
         # A rejected optional topic must never take the Drops subscription with it.
-        for action, changes in (("UNLISTEN", self._submitted - current), ("LISTEN", current - self._submitted)):
+        for action, changes in (("UNLISTEN", removed), ("LISTEN", added)):
             for optional in (False, True):
                 names = [str(topic) for topic in changes if topic.optional == optional]
                 for topics in chunk(names, 10):
@@ -382,7 +393,8 @@ class Websocket:
             return
         if self._pool.is_optional(name):
             # A disable and re-enable can reuse the name while receiving this batch.
-            if subscriptions is not None and subscriptions.get(name) is not topic:
+            if (subscriptions is not None and subscriptions.get(name) is not topic
+                    or self.listening_since(name) is None):
                 return
             # A corrupt optional event must never discard a pending Drops callback.
             try:
@@ -421,8 +433,9 @@ class Websocket:
                 if isinstance(nonce, str) and nonce:
                     for name, pending in list(self._listens.items()):
                         if pending == nonce:
-                            if message.get("error") == "":
+                            if message.get("error") == "" and self._listen_due[name] > monotonic():
                                 self._listens[name] = time()
+                                del self._listen_due[name]
                             else:
                                 del self._listens[name]
             elif msg_type == "RECONNECT":
@@ -462,6 +475,8 @@ class Websocket:
         topics_set.difference_update(existing)
         for topic in existing:
             del self.topics[topic]
+            self._listens.pop(topic, None)
+            self._listen_due.pop(topic, None)
         self._topics_changed.set()
         self.set_status(refresh_topics=True)
 
@@ -476,12 +491,18 @@ class Websocket:
         assert ws is not None
         if message["type"] != "PING":
             message["nonce"] = create_nonce(CHARS_ASCII, 30)
+        listening = {
+            name: topic for name in message["data"]["topics"]
+            if (topic := self.topics.get(name)) is not None and topic.optional
+        } if message["type"] == "LISTEN" else {}
         await ws.send_json(message, dumps=json_minify)
-        if message["type"] in ("LISTEN", "UNLISTEN"):
-            for topic in message["data"]["topics"]:
-                if message["type"] == "LISTEN" and self._pool.is_optional(topic):
-                    self._listens[topic] = message["nonce"]
-                else:
-                    self._listens.pop(topic, None)
+        for name, topic in listening.items():
+            if self.topics.get(name) is topic:
+                self._listens[name] = message["nonce"]
+                self._listen_due[name] = monotonic() + 30
+        if message["type"] == "UNLISTEN":
+            for name in message["data"]["topics"]:
+                self._listens.pop(name, None)
+                self._listen_due.pop(name, None)
         # LISTEN/UNLISTEN contain OAuth credentials; never log their payloads.
         ws_logger.debug("Websocket[%s] sent: %s", self._idx, message["type"])
