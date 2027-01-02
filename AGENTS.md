@@ -1060,16 +1060,22 @@ progress to an ignored drop while the miner intentionally targets another reward
   uses the same model. Twitch has no usable channel field for it: `summary` names the channel as
   `/login` when only one streamer counts (`RewardCampaign.named_channels`). Such a campaign gets
   `allowed_channels` and uses the ACL path without the drops flag. An unresolved name, a
-  missing summary, or text that only looks like a channel (`UNREAD_CHANNEL`) skips the campaign;
-  never open it to every channel. Without a
-  name it needs a drops-enabled channel (`skips_drops_flag`), as a regular campaign does.
+  missing or blank summary, or text that only looks like a channel (`UNREAD_CHANNEL`) skips
+  the campaign. A nonempty summary without a name requires a drops-enabled channel
+  (`skips_drops_flag`), as a regular campaign does. Game-specific Open Rewards expose
+  `linked: null` in Inventory. Keep unknown account linking out of link badges, filters and
+  game status calculations without changing mining eligibility.
   Resolved logins stay in `InventoryService._reward_channels` until the cache is cleared, so a
   reload sends no lookup. Named channels use `Channel(verify_drops=True)`: a stream check cannot
   see the flag, and assuming it would prefer the streamer for another game's drops, so
   `AvailableDrops` is asked when the streamer is live. A failed check never takes the channel
   offline, and an empty answer keeps a flag the directory confirmed for the same broadcast and
-  game. Named channels and the watched one survive the channel cap. A regular campaign's object for the same channel wins in CHANNELS_FETCH. A live named
-  channel ranks as ACL only while it can earn its reward (`ChannelService._ranks_as_acl`).
+  game, including when a watched directory channel becomes a named channel. Keep subscriptions
+  within `MAX_CHANNELS` even when more streamers are named. Reserve the watchable current stream
+  and the best eligible choice (honoring manual targeting), then named streamers in selection
+  order, then other channels. Preserve the original ranking of retained channels. A regular
+  campaign's object for the same channel wins in CHANNELS_FETCH. A live named channel ranks
+  as ACL only while it can earn its reward (`ChannelService._ranks_as_acl`).
   Regression coverage: `tests/test_reward_campaigns.py`, `tests/test_game_reward_campaigns.py`,
   `tests/test_reward_channel_choice.py`
   and `tests/test_reward_grants_frontend.py`.

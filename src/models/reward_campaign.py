@@ -32,7 +32,10 @@ MAX_GQL_INT = 2**31 - 1
 NAMED_CHANNEL = re.compile(r"(?<![\w/.%)+<-])/(?!\d+\b)([A-Za-z0-9_]{3,25})(?![\w/-]|\.\w)")
 
 # Anything else that looks like a channel: a name NAMED_CHANNEL rejects, @login or a Twitch link.
-UNREAD_CHANNEL = re.compile(r"(?<![\w/.%)+<-])[/@]\w|twitch\.tv/", re.IGNORECASE)
+UNREAD_CHANNEL = re.compile(
+    r"(?<![\w/.%)+<-])[/@](?:\w|\s+[a-z0-9_]{3,25}\b)|(?<=[^\x00-\x7f])[/@][a-z0-9_]|twitch\.tv/",
+    re.IGNORECASE,
+)
 
 
 def _reward_timestamp(value: object, *, assume_utc: bool = False) -> datetime | None:
@@ -391,7 +394,7 @@ class RewardCampaign(DropsCampaign):
                 for login in names if (user := (channels or {}).get(login)) is not None
             ]
             if not allowed and (
-                names or not isinstance(summary, str) or UNREAD_CHANNEL.search(summary)
+                names or not isinstance(summary, str) or not summary.strip() or UNREAD_CHANNEL.search(summary)
             ):
                 # Only that channel counts, so never fall back to every channel of the game.
                 logger.info("Skipping an Open Reward Campaign whose channel is unknown")

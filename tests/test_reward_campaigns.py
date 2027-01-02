@@ -303,7 +303,9 @@ def test_can_watch_without_drops_flag_only_for_reward_category():
 async def test_fetch_reward_campaigns_reads_progress_next_to_a_game_specific_campaign():
     twitch = _twitch()
     twitch.gql_request = _gql(_progress_response({"status": "IN_PROGRESS", "currentMinutesWatched": 5}), campaigns={
-        "data": {"rewardCampaignsAvailableToUser": [_data(), {**_data(sitewide=False), "id": "game", "summary": ""}]},
+        "data": {"rewardCampaignsAvailableToUser": [
+            _data(), {**_data(sitewide=False), "id": "game", "summary": "Watch any streamer of this game"},
+        ]},
     })
     built = await InventoryService(twitch).fetch_reward_campaigns()
     assert [(c.id, c.sitewide) for c in built] == [(CAMPAIGN_ID, True), ("game", False)]

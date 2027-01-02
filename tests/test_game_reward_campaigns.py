@@ -15,6 +15,7 @@ from src.models import RewardCampaign
 from src.models.channel import Channel, Stream
 from src.models.game import Game
 from src.services.inventory_service import InventoryService
+from src.websocket.pool import WebsocketPool
 from tests.test_reward_campaigns import (
     CAMPAIGN_ID,
     EMPTY_PROGRESS,
@@ -118,13 +119,14 @@ def test_named_campaign_is_earned_only_on_that_channel_without_the_drops_flag():
     NAMED, "Watch https://www.twitch.tv/philza for 15 minutes", "Watch 15 minutes on Twitch.TV/philza",
     "Watch /philza.Rewards go fast", "Watch /philza/ live", "Watch /philza-Minecraft", "Watch /12345 live",
     "Watch /ow live", "Watch @philza live", "Watch /caf\u00e9stream", "Watch /\ud55c\uad6d", None, 5, ["/philza"],
+    "", "   ", "Watch / Vegetta777 live", "观看/Vegetta777 直播",
 ])
 def test_campaign_whose_channel_is_unknown_is_never_opened_to_every_channel(summary):
     assert _game_campaign(_twitch(), summary) is None
 
 
 @pytest.mark.parametrize("summary", [
-    ANY, "", "Animals/Aquariums and/or 24/7 w/ friends", "<strong>Watch</strong> any streamer<br/>",
+    ANY, "Animals/Aquariums and/or 24/7 w/ friends", "<strong>Watch</strong> any streamer<br/>",
     "Watch any streamer. See https://example.com/redeem",
 ])
 def test_campaign_that_names_no_channel_is_open_to_the_game(summary):
@@ -504,3 +506,80 @@ async def test_offline_named_streamer_and_watched_channel_survive_the_cap(tmp_pa
     await _select(client)
     assert len(client.channels) == MAX_CHANNELS and 7 in client.channels
     assert client.watching_channel.get_with_default(None).id in client.channels
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("count", [MAX_CHANNELS, MAX_CHANNELS + 1])
+async def test_named_streamers_cannot_exhaust_the_subscriptions(tmp_path, monkeypatch, count):
+    def catalog(client):
+        users = {f"creator{i}": {"id": str(i + 1000), "login": f"creator{i}"} for i in range(count)}
+        return [_game_campaign(client, ANY), _game_campaign(client, " ".join(f"/{u}" for u in users), users)]
+
+    client, _, _ = _miner(tmp_path, monkeypatch, streamer=OFFLINE, campaigns=catalog)
+    pool = WebsocketPool(client)
+    client.websocket.add_topics = pool.add_topics
+    await _select(client)
+    assert len(client.channels) == MAX_CHANNELS
+    assert client.watching_channel.get_with_default(None).id == 2
+    assert 2 in client.channels
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("manual", [False, True])
+async def test_cap_keeps_current_stream_and_best_eligible_choice(tmp_path, monkeypatch, manual):
+    monkeypatch.setattr("src.core.client.MAX_CHANNELS", 2)
+    client, _, _ = _miner(
+        tmp_path, monkeypatch, streamer=_live(7), wanted=(OTHER, GTA),
+        campaigns=lambda c: [_named(c), _regular(c, OTHER), _game_campaign(c, ANY)],
+    )
+    watched = Channel(client, id=7, login="vegetta777")
+    watched.external_update(_live(7)["data"]["user"], [])
+    client.watching_channel.set(watched)
+
+    async def directory(game, **_):
+        ids = [2] if game == Game(OTHER) else [3, 4]
+        return [_channel(client, OTHER if i == 2 else GTA, drops_enabled=True, channel_id=i) for i in ids]
+
+    client.get_live_streams = directory
+    if manual:
+        client.enter_manual_mode(_channel(client, GTA, drops_enabled=True, channel_id=4))
+    await _select(client)
+    expected = 4 if manual else 2
+    assert set(client.channels) == {7, expected}
+    assert client.watching_channel.get_with_default(None) is client.channels[expected]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["same", "game", "broadcast"])
+async def test_directory_stream_becoming_named_keeps_only_matching_drops(change):
+    twitch = _twitch()
+    twitch.on_channel_update = lambda *_: None
+    named, = _named(twitch).allowed_channels
+    initial = _live(7, GTA)
+    named.external_update(initial["data"]["user"], [])
+    if change != "same":
+        named._stream.drops_enabled = True
+    watched = Channel(twitch, id=7, login="vegetta777")
+    watched.external_update(initial["data"]["user"], [])
+    updated = _live(7, OTHER if change == "game" else GTA)
+    if change == "broadcast":
+        updated["data"]["user"]["stream"]["id"] = "9999"
+    twitch.gql_request = _replies(updated, [])
+    assert await watched.refresh_stream()
+    named.sync_stream_from(watched)
+    assert named.drops_enabled is (change == "same")
+
+
+@pytest.mark.asyncio
+async def test_watched_directory_stream_cannot_carry_drops_to_another_game(tmp_path, monkeypatch):
+    client, _, _ = _miner(
+        tmp_path, monkeypatch, streamer=_live(7, OTHER), wanted=(OTHER, GTA),
+        campaigns=lambda c: [_named(c), _regular(c, OTHER)],
+    )
+    watched = Channel(client, id=7, login="vegetta777")
+    watched.external_update(_live(7, GTA)["data"]["user"], [])
+    client.watching_channel.set(watched)
+    await _select(client)
+    assert client.channels[7].game == Game(OTHER)
+    assert not client.can_watch(client.channels[7])
+    assert client.watching_channel.get_with_default(None) is client.channels[2]

@@ -542,6 +542,32 @@ class Twitch:
         if topics_to_remove:
             self.websocket.remove_topics(topics_to_remove)
 
+    def _limit_tracked_channels(
+        self, ordered: list[Channel], named: set[Channel], watching: Channel | None,
+    ) -> list[Channel]:
+        """Keep the current stream and best eligible choice before reserving named channels."""
+        if len(ordered) <= MAX_CHANNELS:
+            return ordered
+        best = next((ch for ch in ordered if self.can_keep_watching(ch)), None)
+        if self.is_manual_mode():
+            best = next((
+                ch for ch in ordered if ch == self._manual_target_channel and self.can_keep_watching(ch)
+            ), best)
+            if best is None:  # CHANNEL_SWITCH will leave manual mode.
+                best = next((ch for ch in ordered if self.can_watch(ch)), None)
+
+        def retention_rank(channel: Channel) -> int:
+            if channel == watching and self.can_keep_watching(channel):
+                return 0
+            if channel == best:
+                return 1
+            return 2 if channel in named else 3
+
+        removed = set(sorted(ordered, key=retention_rank)[MAX_CHANNELS:])
+        self._remove_channel_topics(removed)
+        # Subscription priority must not change the selection or dashboard order.
+        return [channel for channel in ordered if channel not in removed]
+
     async def run(self) -> None:
         """Main entry point for the miner - handles exit requests."""
         self.diagnostics.start_logs()
@@ -855,22 +881,7 @@ class Twitch:
                     channel.remove()
                 ordered_channels = self._channel_service.order_for_selection(unbanned_channels)
                 watching_channel = self.watching_channel.get_with_default(None)
-                # Keep the watched stream and the only streamer of a reward subscribed even when
-                # they fall below the cap. Do not promote them in the selection order.
-                removable = [
-                    channel for channel in ordered_channels
-                    if channel not in reward_channels
-                    and not (channel == watching_channel and self.can_keep_watching(channel))
-                ]
-                excess = max(0, len(ordered_channels) - MAX_CHANNELS)
-                to_remove_channels = removable[max(0, len(removable) - excess):]
-                removed = set(to_remove_channels)
-                ordered_channels = [channel for channel in ordered_channels if channel not in removed]
-                if to_remove_channels:
-                    # tracked channels and gui were cleared earlier, so no need to do it here
-                    # just make sure to unsubscribe from their topics
-                    self._remove_channel_topics(to_remove_channels)
-                    del to_remove_channels
+                ordered_channels = self._limit_tracked_channels(ordered_channels, reward_channels, watching_channel)
                 # set our new channel list and update GUI in one batch
                 for channel in ordered_channels:
                     channels[channel.id] = channel

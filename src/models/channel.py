@@ -462,7 +462,15 @@ class Channel:
         stream = copy(channel._stream)
         if stream is not None:
             stream.channel = self
-            if stream == self._stream and (
+            if self.acl_based and self._verify_drops and not channel._verify_drops:
+                # A directory channel can become a named reward channel during a reload.
+                # Its flag only transfers to the same game and broadcast. Regular ACL
+                # channels assume Drops, so they provide no independent confirmation.
+                stream.drops_enabled = (
+                    stream == self._stream and stream.game == self.game
+                    and (self.drops_enabled or (not channel.acl_based and stream.drops_enabled))
+                )
+            elif stream == self._stream and (
                 not channel._verify_drops
                 or channel.acl_based and self.drops_enabled and stream.game == self.game
             ):

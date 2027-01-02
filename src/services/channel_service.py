@@ -481,11 +481,20 @@ class ChannelService:
         watching = self._twitch.watching_channel.get_with_default(None)
         if watching is None:
             return
+        previous = watching._stream
         fresh = await watching.refresh_stream()
         discovered = next((channel for channel in channels if channel == watching), None)
         if discovered is not None and discovered is not watching:
             watching.cancel_online_check()
             if fresh:
+                if (
+                    discovered.acl_based and discovered._verify_drops and not watching._verify_drops
+                    and watching._stream is not None
+                    and (previous is None or previous != watching._stream or previous.game != watching.game)
+                ):
+                    # The old directory result cannot qualify a different game or broadcast.
+                    # CHANNEL_SWITCH still checks this object until the new one is eligible.
+                    watching._stream.drops_enabled = False
                 discovered.sync_stream_from(watching)
         elif watching.online:
             channels.add(watching)

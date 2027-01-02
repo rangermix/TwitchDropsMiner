@@ -209,7 +209,10 @@ such as the Minecraft rewards. Add the game to **Settings → Games → Mining l
 - For one streamer, whose name Twitch gives in the summary as `/name`: TDM watches only
   that channel, and waits for it when it is offline or plays another game.
 
-If the summary names a channel that TDM cannot find, the campaign stays out of Inventory.
+If the summary is missing, blank or names a channel that TDM cannot identify, the campaign
+stays out of Inventory. TDM tracks up to 199 channels at once. When the list fills up,
+it keeps the eligible stream you are watching and the best available choice, then tracks
+as many named streamers as fit. It checks for the others again on the next refresh.
 Twitch does not tell TDM whether a reward needs a linked game account, so check
 **About This Reward** on Twitch. Rewards can run out before the campaign ends.
 
