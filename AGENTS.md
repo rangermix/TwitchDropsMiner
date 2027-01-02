@@ -370,6 +370,16 @@ lang/                # Translation JSON files (20 languages)
   Save exclusions separately without sending the Mining list. Use the persisted
   `excluded_games_revision` to reject stale responses. Preserve newer typing and
   restore the last confirmed list on failure. Focus alone must not block a reconnect.
+- `idle_channels` (empty by default, at most 20 logins) is opt-in idle watching.
+  `IdleWatch` (`src/services/idle_watch.py`) runs only inside the watch loop's wait for a
+  channel to mine, so selecting one, a pause, closing hours and sign-out cancel it. An
+  `IdleChannel` never becomes `watching_channel`, a tracked channel or a websocket topic:
+  selection, status, alerts and the channel cap must not see it. Without listed channels
+  it sends no request and sets no timer. A list that the API rejects stays in the box, so
+  one typo does not erase the other names. It performs no account action besides watching;
+  Drops that Twitch credits meanwhile follow the normal claim rules. It reads ban status
+  itself: `filter_banned_channels()` would replace the ban list of a running discovery.
+  Coverage: `tests/test_idle_watch.py`.
 - Successful unclaimed-to-claimed transitions request a queued games update so
   claiming the last wanted reward also releases campaigns with unwanted rewards
   remaining. Failed or repeated claims must not enqueue duplicate updates.

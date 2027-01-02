@@ -92,6 +92,7 @@ class SettingsUpdate(BaseModel):
     games_to_watch: list[str] | None = None
     drop_name_blacklist: list[str] | None = None
     excluded_games: list[str] | None = None
+    idle_channels: list[str] | None = None
     dark_mode: bool | None = None
     language: str | None = None
     priority_list_only: bool | None = None

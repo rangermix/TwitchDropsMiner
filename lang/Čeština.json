@@ -4,6 +4,7 @@
     "status": {
         "terminated": "\nAplikace byla ukončena.",
         "watching": "Sledování kanálu: {channel}",
+        "idle_watching": "Sledování bez dropů: {channel}",
         "mining_resumed": "Získávání dropů obnoveno",
         "goes_online": "Kanál {channel} je online, přepínám...",
         "goes_offline": "Kanál {channel} je offline, přepínám na další...",
@@ -207,6 +208,9 @@
             "priority_list_only": "Pouze seznam priorit (těžit pouze vybrané hry)",
             "excluded_games": "Vyloučené hry",
             "excluded_games_help": "Zadejte jeden celý název hry na řádek. Když je volba „Pouze seznam priorit“ vypnutá, tyto hry se netěží automaticky. Hry v seznamu těžby se těží dál.",
+            "idle_channels": "Sledování při nečinnosti",
+            "idle_channels_help": "Zadejte až 20 názvů kanálů Twitch, jeden na řádek, nejvyšší prioritu jako první. Když nelze těžit žádný drop, TDM sleduje první kanál, který vysílá živě, a váš účet se tam počítá jako divák. Dropy mají vždy přednost. Chcete-li funkci vypnout, nechte seznam prázdný.",
+            "idle_channels_save_error": "Kanály se nepodařilo uložit. Zadejte až 20 názvů kanálů Twitch, pouze s písmeny, číslicemi a podtržítky.",
             "priority_list_only_save_error": "Nastavení priority her se nepodařilo uložit. Zkuste to znovu.",
             "search_games": "Hledat hry...",
             "select_linked": "Vybrat propojené",

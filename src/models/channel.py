@@ -739,7 +739,7 @@ class Channel:
             return await asyncio.wait_for(self._post_spade(), timeout=5)
         except ExitRequest:
             raise
-        except (MinerException, aiohttp.ClientError, TimeoutError):
+        except (MinerException, aiohttp.ClientError, TimeoutError, ValueError):
             return False
 
     async def _post_spade(self) -> bool:

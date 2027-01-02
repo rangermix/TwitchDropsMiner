@@ -52,6 +52,8 @@ default_settings = {
     "excluded_games": [],
     "excluded_games_revision": 0,
     "games_to_watch": [],
+    "idle_channels": [],
+    "idle_channels_revision": 0,
     "language": DEFAULT_LANG,
     "last_notified_releases": {"telegram": "", "discord": ""},
     "prefer_followed_channels": False,
@@ -155,6 +157,25 @@ class MiningHoursSettings:
         return dict(value)
 
 
+class IdleChannelSettings:
+    """Validate the channels to watch while nothing can be mined."""
+
+    MAX_CHANNELS = 20  # one batched stream check
+
+    @classmethod
+    def normalize(cls, value: Any) -> list[str]:
+        """Return unique lowercase logins in the order of the list."""
+        if not isinstance(value, list) or not all(isinstance(login, str) for login in value):
+            raise ValueError("Invalid idle channels")
+        logins = [login.strip() for login in value]
+        if any(re.fullmatch(r"[A-Za-z0-9_]{1,25}", login) is None for login in logins):
+            raise ValueError("Invalid idle channels")
+        logins = list(dict.fromkeys(login.lower() for login in logins))
+        if len(logins) > cls.MAX_CHANNELS:
+            raise ValueError("Too many idle channels")
+        return logins
+
+
 class NotificationEventSettings:
     """Validate which events send Discord and Telegram notifications."""
 
@@ -214,6 +235,8 @@ class Settings:
     excluded_games: list[str]
     excluded_games_revision: int
     games_to_watch: list[str]
+    idle_channels: list[str]
+    idle_channels_revision: int
     language: str
     last_notified_releases: dict[str, str]
     reward_priority: list[str]
@@ -272,6 +295,11 @@ class Settings:
                 clamped = min(max(value, minimum), maximum)
                 logger.warning("Out-of-range %s in settings.json. Using %d.", key, clamped)
                 settings[key] = clamped
+        try:
+            settings["idle_channels"] = IdleChannelSettings.normalize(settings.get("idle_channels", []))
+        except ValueError:
+            logger.warning("Invalid idle_channels in settings.json. Idle watching is off.")
+            settings["idle_channels"] = []
         merge_json(settings, default_settings)
         # Generic merging removes unknown dictionary keys, including Twitch IDs.
         settings["auto_claim"] = auto_claim

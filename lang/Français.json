@@ -4,6 +4,7 @@
     "status": {
         "terminated": "\nL'application a été arrêtée.\nVeuillez fermer l'application.",
         "watching": "En train de regarder : {channel}",
+        "idle_watching": "Visionnage hors drops : {channel}",
         "mining_resumed": "Collecte reprise",
         "goes_online": "{channel} passe EN LIGNE, changement...",
         "goes_offline": "{channel} passe HORS LIGNE, changement...",
@@ -208,6 +209,9 @@
             "priority_list_only": "Liste de priorité uniquement (miner uniquement les jeux sélectionnés)",
             "excluded_games": "Jeux exclus",
             "excluded_games_help": "Saisissez un nom de jeu complet par ligne. Lorsque « Liste de priorité uniquement » est désactivé, ces jeux ne sont pas minés automatiquement. Les jeux de la liste de minage restent minés.",
+            "idle_channels": "Visionnage en période d'inactivité",
+            "idle_channels_help": "Saisissez jusqu'à 20 noms de chaînes Twitch, un par ligne, la priorité la plus haute en premier. Lorsqu'aucun drop ne peut être miné, TDM regarde la première chaîne en direct et votre compte y est compté comme spectateur. Les drops passent toujours en premier. Laissez la liste vide pour désactiver cette option.",
+            "idle_channels_save_error": "Impossible d'enregistrer les chaînes. Saisissez jusqu'à 20 noms de chaînes Twitch, uniquement avec des lettres, des chiffres et des tirets bas.",
             "priority_list_only_save_error": "Impossible d’enregistrer l’option de priorité des jeux. Veuillez réessayer.",
             "search_games": "Rechercher des jeux...",
             "select_linked": "Sélectionner les liés",

@@ -178,6 +178,28 @@ chosen channel still take precedence; offline channels are never preferred. The
 setting applies when TDM next ranks tracked channels for an automatic pick.
 Viewer counts alone do not interrupt the current stream.
 
+### Watch your own channels while idle
+
+Under **Settings → Mining → Idle watching** you can list up to 20 Twitch channel names,
+one per line, highest priority first. The list is empty by default, which turns idle
+watching off. Changes save when you leave the box.
+
+TDM watches one listed channel at a time, and only when no drop can be mined: no wanted
+campaign is active, or none of its channels is live. It checks every two minutes which
+listed channels are live, watches the first one and shows **Idle watching** in the status.
+As soon as TDM selects a channel for a drop, idle watching stops. It also stops during a
+pause and outside your mining hours.
+
+Your account counts as a viewer of that channel, as if you had the stream open. TDM does
+not claim channel points bonuses, write in chat or place predictions. If that stream
+offers drops, Twitch may count the time, also for a game you excluded, and TDM claims those
+drops according to your automatic claiming settings. Channels that banned your account are
+skipped.
+
+A listed channel gets no priority for drops. If it starts a stream with a drop you want,
+TDM finds that the same way as for any other channel. A channel that is live but cannot
+be watched, for example a subscriber-only stream, is skipped for up to 15 minutes.
+
 ### Special Events and IRL campaigns
 
 Include the campaign's category in **Mining list**. These campaigns can progress

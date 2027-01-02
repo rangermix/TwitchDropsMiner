@@ -4,6 +4,7 @@
     "status": {
         "terminated": "\nUygulama durduruldu.\nUygulamadan çıkmak için pencereyi kapatın",
         "watching": "{channel} izleniyor",
+        "idle_watching": "Boşta izleniyor: {channel}",
         "mining_resumed": "Ödül toplama sürdürüldü",
         "goes_online": "{channel} ÇEVRİMİÇİ oldu, geçiş yapın...",
         "goes_offline": "{channel} ÇEVRİMDIŞI duruma geçti, geçiş yapın...",
@@ -207,6 +208,9 @@
             "priority_list_only": "Yalnızca öncelik listesi (sadece seçili oyunları kaz)",
             "excluded_games": "Hariç tutulan oyunlar",
             "excluded_games_help": "Her satıra bir tam oyun adı girin. Yalnızca öncelik listesi kapalıyken bu oyunlar otomatik olarak kazılmaz. Madencilik listesindeki oyunlar kazılmaya devam eder.",
+            "idle_channels": "Boştayken izleme",
+            "idle_channels_help": "En fazla 20 Twitch kanal adı girin; her satıra bir tane, en yüksek öncelik başta olsun. Kazılabilecek drop olmadığında TDM yayında olan ilk kanalı izler ve hesabınız orada izleyici sayılır. Drop'lar her zaman önce gelir. Kapatmak için listeyi boş bırakın.",
+            "idle_channels_save_error": "Kanallar kaydedilemedi. Yalnızca harf, rakam ve alt çizgi kullanarak en fazla 20 Twitch kanal adı girin.",
             "priority_list_only_save_error": "Oyun önceliği seçeneği kaydedilemedi. Lütfen tekrar deneyin.",
             "search_games": "Oyun ara...",
             "select_linked": "Bağlı Olanları Seç",

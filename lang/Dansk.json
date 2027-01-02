@@ -4,6 +4,7 @@
     "status": {
         "terminated": "\nProgram Afsluttet.\nLuk vinduet for at afslutte programmet.",
         "watching": "Ser på: {channel}",
+        "idle_watching": "Ser på uden drops: {channel}",
         "mining_resumed": "Mining genoptaget",
         "goes_online": "{channel} går ONLINE, skifter...",
         "goes_offline": "{channel} går OFFLINE, skifter...",
@@ -207,6 +208,9 @@
             "priority_list_only": "Kun prioritetsliste (minér kun valgte spil)",
             "excluded_games": "Udelukkede spil",
             "excluded_games_help": "Angiv ét fuldt spilnavn pr. linje. Når Kun prioritetsliste er slået fra, mines disse spil ikke automatisk. Spil på mininglisten mines stadig.",
+            "idle_channels": "Visning i ledig tid",
+            "idle_channels_help": "Angiv op til 20 Twitch-kanalnavne, ét pr. linje, med højeste prioritet først. Når der ikke er nogen drops at mine, ser TDM den første kanal, der er live, og din konto tæller som seer der. Drops går altid først. Lad listen være tom for at slå dette fra.",
+            "idle_channels_save_error": "Kanalerne kunne ikke gemmes. Angiv op til 20 Twitch-kanalnavne, kun med bogstaver, tal og understregninger.",
             "priority_list_only_save_error": "Kunne ikke gemme indstillingen for spilprioritet. Prøv igen.",
             "search_games": "Søg spil...",
             "select_linked": "Vælg forbundne",

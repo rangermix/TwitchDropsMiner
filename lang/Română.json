@@ -4,6 +4,7 @@
     "status": {
         "terminated": "\nAplicația a fost oprită.\nVă rugăm să închideți aplicația.",
         "watching": "Se vizionează : {channel}",
+        "idle_watching": "Vizionare fără drop-uri: {channel}",
         "mining_resumed": "Colectarea a fost reluată",
         "goes_online": "{channel} intră ONLINE, se schimbă...",
         "goes_offline": "{channel} intră OFFLINE, se schimbă...",
@@ -207,6 +208,9 @@
             "priority_list_only": "Doar lista de priorități (minează doar jocurile selectate)",
             "excluded_games": "Jocuri excluse",
             "excluded_games_help": "Introduceți un nume complet de joc pe fiecare linie. Când „Doar lista de priorități” este dezactivat, aceste jocuri nu sunt minate automat. Jocurile din lista de minare sunt minate în continuare.",
+            "idle_channels": "Vizionare în perioada inactivă",
+            "idle_channels_help": "Introduceți până la 20 de nume de canale Twitch, câte unul pe linie, cu cea mai mare prioritate prima. Când nu se poate mina niciun drop, TDM urmărește primul canal aflat în direct, iar contul dvs. este numărat ca spectator acolo. Drop-urile au întotdeauna prioritate. Lăsați lista goală pentru a dezactiva opțiunea.",
+            "idle_channels_save_error": "Canalele nu au putut fi salvate. Introduceți până la 20 de nume de canale Twitch, folosind doar litere, cifre și caractere de subliniere.",
             "priority_list_only_save_error": "Opțiunea de prioritate a jocurilor nu a putut fi salvată. Încercați din nou.",
             "search_games": "Căutați jocuri...",
             "select_linked": "Selectează cele conectate",

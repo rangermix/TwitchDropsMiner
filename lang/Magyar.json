@@ -4,6 +4,7 @@
     "status": {
         "terminated": "\nAlkalmazás leállítva.\nZárja be az ablakot a kilépéshez.",
         "watching": "Nézés: {channel}",
+        "idle_watching": "Nézés tétlen időben: {channel}",
         "mining_resumed": "Bányászat folytatva",
         "goes_online": "{channel} online lesz, váltás...",
         "goes_offline": "{channel} offline lett, váltás...",
@@ -166,6 +167,9 @@
             "priority_list_only": "Csak a prioritási lista (csak a kiválasztott játékok gyűjtése)",
             "excluded_games": "Kizárt játékok",
             "excluded_games_help": "Adjon meg soronként egy teljes játéknevet. Ha a „Csak a prioritási lista” ki van kapcsolva, ezeket a játékokat a program nem bányássza automatikusan. A bányászati listán szereplő játékokat továbbra is bányássza.",
+            "idle_channels": "Nézés tétlen időben",
+            "idle_channels_help": "Adjon meg legfeljebb 20 Twitch-csatornanevet, soronként egyet, a legfontosabbal kezdve. Ha nincs bányászható drop, a TDM az első élő csatornát nézi, és a fiókja ott nézőnek számít. A dropok mindig elsőbbséget élveznek. A kikapcsoláshoz hagyja üresen a listát.",
+            "idle_channels_save_error": "A csatornákat nem sikerült menteni. Adjon meg legfeljebb 20 Twitch-csatornanevet, csak betűkkel, számjegyekkel és aláhúzásjelekkel.",
             "priority_list_only_save_error": "Nem sikerült menteni a játékprioritás beállítását. Próbálja újra.",
             "search_games": "Játékok keresése...",
             "add_game": "Játék hozzáadása",

@@ -4,6 +4,7 @@
     "status": {
         "terminated": "\nAplikasi telah dihentikan. \nSilakan tutup aplikasi.",
         "watching": "Menonton : {channel}",
+        "idle_watching": "Menonton saat tidak aktif: {channel}",
         "mining_resumed": "Penambangan dilanjutkan",
         "goes_online": "{channel} Tiket masuk ONLINE, ganti...",
         "goes_offline": "{channel} menjadi OFF-LINE, ubah...",
@@ -207,6 +208,9 @@
             "priority_list_only": "Hanya daftar prioritas (menambang hanya game yang dipilih)",
             "excluded_games": "Game yang dikecualikan",
             "excluded_games_help": "Masukkan satu nama game lengkap per baris. Saat Hanya daftar prioritas dimatikan, game ini tidak ditambang secara otomatis. Game dalam Daftar mining tetap ditambang.",
+            "idle_channels": "Menonton saat tidak aktif",
+            "idle_channels_help": "Masukkan hingga 20 nama channel Twitch, satu per baris, prioritas tertinggi lebih dulu. Saat tidak ada drop yang bisa ditambang, TDM menonton channel pertama yang sedang live, dan akun Anda dihitung sebagai penonton di sana. Drop selalu didahulukan. Kosongkan daftar untuk mematikannya.",
+            "idle_channels_save_error": "Channel tidak dapat disimpan. Masukkan hingga 20 nama channel Twitch, hanya dengan huruf, angka, dan garis bawah.",
             "priority_list_only_save_error": "Opsi prioritas game tidak dapat disimpan. Silakan coba lagi.",
             "search_games": "Cari game...",
             "select_linked": "Pilih yang Tertaut",

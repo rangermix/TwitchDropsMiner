@@ -10,6 +10,7 @@ from src.config import DEFAULT_LANG, LANG_PATH
 class StatusMessages(TypedDict):
     terminated: str
     watching: str
+    idle_watching: str
     mining_resumed: str
     goes_online: str
     goes_offline: str
@@ -344,6 +345,9 @@ class GUISettings(TypedDict):
     priority_list_only_save_error: str
     excluded_games: str
     excluded_games_help: str
+    idle_channels: str
+    idle_channels_help: str
+    idle_channels_save_error: str
     search_games: str
     add_game: str
     add_game_hint: str

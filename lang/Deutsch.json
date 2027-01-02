@@ -4,6 +4,7 @@
     "status": {
         "terminated": "\nAnwendung gestoppt.\nFenster schließen, um die Anwendung zu beenden",
         "watching": "{channel} wird zugesehen",
+        "idle_watching": "Im Leerlauf wird zugesehen: {channel}",
         "mining_resumed": "Farmen fortgesetzt",
         "goes_online": "{channel} ist ONLINE gegangen, wechseln...",
         "goes_offline": "{channel} ist OFFLINE gegangen, wechseln...",
@@ -208,6 +209,9 @@
             "priority_list_only": "Nur Prioritätsliste (nur ausgewählte Spiele minen)",
             "excluded_games": "Ausgeschlossene Spiele",
             "excluded_games_help": "Geben Sie einen vollständigen Spielnamen pro Zeile ein. Wenn „Nur Prioritätsliste“ ausgeschaltet ist, werden diese Spiele nicht automatisch gemint. Spiele in der Mining-Liste werden weiterhin gemint.",
+            "idle_channels": "Zuschauen im Leerlauf",
+            "idle_channels_help": "Geben Sie bis zu 20 Twitch-Kanalnamen ein, einen pro Zeile, höchste Priorität zuerst. Wenn kein Drop gemint werden kann, sieht TDM dem ersten Kanal zu, der live ist, und Ihr Konto zählt dort als Zuschauer. Drops haben immer Vorrang. Lassen Sie die Liste leer, um dies auszuschalten.",
+            "idle_channels_save_error": "Die Kanäle konnten nicht gespeichert werden. Geben Sie bis zu 20 Twitch-Kanalnamen ein, nur mit Buchstaben, Ziffern und Unterstrichen.",
             "priority_list_only_save_error": "Die Spielpriorität konnte nicht gespeichert werden. Bitte erneut versuchen.",
             "search_games": "Spiele suchen...",
             "select_linked": "Verknüpfte auswählen",

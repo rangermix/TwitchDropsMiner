@@ -1852,21 +1852,22 @@ function acceptInventoryGrouping(settings, authoritative) {
     };
 }
 
-function acceptExcludedGames(settings, authoritative) {
+// A list setting with its own text box (`excluded_games` in #excluded-games) and revision.
+function acceptListSetting(key, settings, authoritative) {
     const current = state.settings;
-    const revision = settings.excluded_games_revision;
-    if (acceptsSettingsRevision(settings, 'excluded_games_revision', authoritative) && Array.isArray(settings.excluded_games)) {
-        const box = document.getElementById('excluded-games');
-        if (box && !state.excludedGamesSave) {
+    const revisionKey = `${key}_revision`;
+    if (acceptsSettingsRevision(settings, revisionKey, authoritative) && Array.isArray(settings[key])) {
+        const box = document.getElementById(key.replace('_', '-'));
+        if (box && !state[`${key}_save`]) {
             // Focus alone is not an edit. Reconnects must replace a pristine list.
-            if (!current.excluded_games || box.value === current.excluded_games.join('\n')) {
-                box.value = settings.excluded_games.join('\n');
+            if (!current[key] || box.value === current[key].join('\n')) {
+                box.value = settings[key].join('\n');
             }
             box.disabled = false;
         }
-        return {excluded_games: settings.excluded_games, excluded_games_revision: revision};
+        return {[key]: settings[key], [revisionKey]: settings[revisionKey]};
     }
-    return {excluded_games: current.excluded_games, excluded_games_revision: current.excluded_games_revision};
+    return {[key]: current[key], [revisionKey]: current[revisionKey]};
 }
 
 function updateSettingsUI(settings, authoritative = false, changedFields = []) {
@@ -1885,7 +1886,8 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
         settings = {...settings, mining_benefits: state.settings.mining_benefits};
     }
     settings = reconcileMiningOptIns(settings, authoritative, changedFields);
-    settings = {...settings, ...acceptExcludedGames(settings, authoritative), ...acceptInventoryGrouping(settings, authoritative)};
+    settings = {...settings, ...acceptListSetting('excluded_games', settings, authoritative),
+        ...acceptListSetting('idle_channels', settings, authoritative), ...acceptInventoryGrouping(settings, authoritative)};
     if (settings.auto_claim || state.settings.auto_claim) {
         settings = {...settings, ...acceptAutoClaimSettings(settings)};
     }
@@ -3068,34 +3070,37 @@ async function saveSettings() {
 }
 
 // Serialize just this field. The Mining list may have changed on another dashboard.
-async function saveExcludedGames() {
-    const box = document.getElementById('excluded-games');
-    if (!Array.isArray(state.settings.excluded_games)) return;
+async function saveListSetting(key) {
+    const box = document.getElementById(key.replace('_', '-'));
+    if (!Array.isArray(state.settings[key])) return;
     const draft = box.value;
-    const save = (state.excludedGamesSave || Promise.resolve()).then(async () => {
+    const save = (state[`${key}_save`] || Promise.resolve()).then(async () => {
+        let invalid = false;
         try {
             const response = await fetch('/api/settings', {
                 method: 'POST', headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({excluded_games: parseDropNameBlacklist(draft)})
+                body: JSON.stringify({[key]: parseDropNameBlacklist(draft)})
             });
+            invalid = response.status === 422;
             if (!response.ok) throw new Error('settings_save_failed');
             const data = await response.json();
-            if (data.success !== true || !Array.isArray(data.settings?.excluded_games)) {
+            if (data.success !== true || !Array.isArray(data.settings?.[key])) {
                 throw new Error('settings_save_failed');
             }
-            Object.assign(state.settings, acceptExcludedGames(data.settings, true));
+            Object.assign(state.settings, acceptListSetting(key, data.settings, true));
         } catch (error) {
-            console.error('Failed to save excluded games:', error);
-            reportSettingsError(null, state.translations?.gui?.auth?.request_failed || 'Request failed. Try again.');
+            console.error(`Failed to save ${key}:`, error);
+            reportSettingsError(null, state.translations?.gui?.settings?.[`${key}_save_error`]
+                || state.translations?.gui?.auth?.request_failed || 'Request failed. Try again.');
         } finally {
-            if (state.excludedGamesSave === save) {
-                state.excludedGamesSave = null;
-                // Show the normalized result or roll back. Never erase newer typing.
-                if (box.value === draft) box.value = state.settings.excluded_games.join('\n');
+            if (state[`${key}_save`] === save) {
+                state[`${key}_save`] = null;
+                // Show the normalized result or roll back. Never erase newer typing or a typo to correct.
+                if (box.value === draft && !invalid) box.value = state.settings[key].join('\n');
             }
         }
     });
-    state.excludedGamesSave = save;
+    state[`${key}_save`] = save;
     return save;
 }
 
@@ -3402,6 +3407,11 @@ function applyTranslations(t) {
         if (excludedGamesHeader) excludedGamesHeader.textContent = t.gui.settings.excluded_games;
         const excludedGamesHelp = document.getElementById('settings-excluded-games-help');
         if (excludedGamesHelp) excludedGamesHelp.textContent = t.gui.settings.excluded_games_help;
+
+        const idleChannelsHeader = document.getElementById('settings-idle-channels-header');
+        if (idleChannelsHeader) idleChannelsHeader.textContent = t.gui.settings.idle_channels;
+        const idleChannelsHelp = document.getElementById('settings-idle-channels-help');
+        if (idleChannelsHelp) idleChannelsHelp.textContent = t.gui.settings.idle_channels_help;
 
         const gamesHeader = document.getElementById('settings-games-header');
         if (gamesHeader) gamesHeader.textContent = t.gui.settings.games_to_watch;
@@ -3947,7 +3957,9 @@ document.addEventListener('DOMContentLoaded', () => {
     ['mining-hours-always', 'mining-hours-range', 'mining-hours-start', 'mining-hours-end']
         .forEach(id => document.getElementById(id).addEventListener('change', onMiningHoursChange));
     document.getElementById('drop-name-blacklist').addEventListener('change', saveSettings);
-    document.getElementById('excluded-games').addEventListener('change', saveExcludedGames);
+    for (const key of ['excluded_games', 'idle_channels']) {
+        document.getElementById(key.replace('_', '-')).addEventListener('change', () => saveListSetting(key));
+    }
     document.getElementById('auto-claim-global')?.addEventListener('change', event =>
         saveAutoClaimSettings('global', null, event.target.checked));
     document.getElementById('allow-unlinked-campaigns').addEventListener('change', onUnlinkedMiningChange);
