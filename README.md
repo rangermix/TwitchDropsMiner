@@ -39,9 +39,10 @@ with Python, third-party hosting, and services operated for other users are not 
   show a reward banner or campaign image when the thumbnail is missing. Builds with
   game-specific rewards follow Twitch's streamer restrictions within the 199-channel limit.
 - Skip channels while Twitch reports an active ban, including temporary bans.
-- Optionally [prefer channels you follow](docs/usage.md#prefer-channels-you-follow)
-  when otherwise equally ranked channels offer the same drops, or
-  [prefer smaller streams](docs/usage.md#prefer-small-streamers) when ranking eligible channels.
+- [Rank channels and prefer languages or tags](docs/usage.md#channel-preferences)
+  when streams offer the same drops. You can also prefer
+  [followed channels](docs/usage.md#prefer-channels-you-follow) or
+  [smaller streams](docs/usage.md#prefer-small-streamers).
 - Sign in inside the dashboard; TDM saves and renews your session automatically.
 - Review [claims recorded by TDM](docs/usage.md#drop-history), export them to CSV, and set up
   [Telegram or Discord alerts](docs/notifications.md) for claims, new versions and optional mining reminders.

@@ -366,6 +366,20 @@
                         <p id="allow-unlinked-error" class="help-text" role="alert" hidden></p>
 
                     </section>
+                    <section class="settings-section channel-preferences">
+                        <div>
+                            <h2><label id="preferred-channels-label" for="preferred-channels">Preferred channels</label></h2>
+                            <p id="preferred-channels-help" class="help-text">Enter up to 20 Twitch logins, one per line. For the same drops and priority, the first available channel wins.</p>
+                            <textarea id="preferred-channels" rows="3" spellcheck="false" autocapitalize="none"
+                                aria-describedby="preferred-channels-help" disabled></textarea>
+                        </div>
+                        <div>
+                            <h2><label id="preferred-stream-tags-label" for="preferred-stream-tags">Preferred languages or tags</label></h2>
+                            <p id="preferred-stream-tags-help" class="help-text">Enter one language code or tag per line, such as it, Italiano or MMORPG. Any match breaks a tie after preferred channels.</p>
+                            <textarea id="preferred-stream-tags" rows="3" spellcheck="false"
+                                aria-describedby="preferred-stream-tags-help" disabled></textarea>
+                        </div>
+                    </section>
                     <section class="settings-section">
                         <label class="checkbox-label">
                             <input type="checkbox" id="prefer-followed-channels" aria-describedby="prefer-followed-help" />

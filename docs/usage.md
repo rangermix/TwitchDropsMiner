@@ -155,6 +155,25 @@ If the channel becomes unavailable, TDM tries another eligible channel for that 
 Use **Return to Auto Mode** to resume normal game priorities. Manual mode also ends
 when its game has no remaining eligible drops or no suitable channel is available.
 
+### Channel preferences
+
+In **Settings → Mining**, leave both lists empty to keep the default selection.
+Each list saves separately when you leave the field.
+
+- **Preferred channels** accepts up to 20 Twitch login names, one per line. Enter
+  the name from the channel URL without the URL or an @ sign. Put your first choice
+  at the top. TDM also checks listed channels outside the top directory results
+  for a live stream with Drops enabled in a wanted game.
+- **Preferred languages or tags** accepts one language code or custom Twitch tag
+  per line. For example, enter `it`, `Italiano` and `MMORPG` on separate lines.
+  A single exact match is enough. Case and line order do not matter here.
+
+These choices apply only to automatic selection among channels with the same
+mining priority, campaign access and earnable drops. TDM tries ranked channels
+first, then language or tag matches, then your followed-channel and viewer
+preferences. A missing match or unavailable stream metadata never excludes a
+channel. Your manual channel selection takes precedence.
+
 ### Prefer channels you follow
 
 **Settings → Mining → Prefer channels I follow** is available in v2.6.0 and later

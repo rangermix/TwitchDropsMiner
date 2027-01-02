@@ -95,6 +95,8 @@ class SettingsUpdate(BaseModel):
     dark_mode: bool | None = None
     language: str | None = None
     priority_list_only: bool | None = None
+    preferred_channels: list[str] | None = None
+    preferred_stream_tags: list[str] | None = None
     prefer_followed_channels: StrictBool | None = None
     prefer_small_streamers: StrictBool | None = None
     reward_priority: list[str] | None = None

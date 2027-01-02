@@ -56,6 +56,8 @@ class Stream:
         self.drops_enabled: bool = True
         self.game: Game | None = Game(game) if game else None
         self.title: str = title
+        self.tags: frozenset[str] = frozenset()
+        self.tags_complete = False
         self._stream_url: URLType | None = None
 
     @property
@@ -84,6 +86,21 @@ class Stream:
         ]
         return {"data": (b64encode(json_minify(payload).encode("utf8"))).decode("utf8")}
 
+    def read_tags(self, data: JsonType) -> None:
+        """Read optional stream metadata. The broadcaster language is also a preference."""
+        language = data.get("language")
+        tags = data.get("freeformTags")
+        if not isinstance(language, str) and not isinstance(tags, list):
+            return
+        names = {
+            tag["name"].casefold() for tag in tags
+            if isinstance(tag, dict) and isinstance(tag.get("name"), str)
+        } if isinstance(tags, list) else set()
+        if isinstance(language, str):
+            names.add(language.casefold())
+        self.tags = frozenset(names)
+        self.tags_complete = isinstance(language, str) and isinstance(tags, list)
+
     @classmethod
     def from_get_stream(cls, channel: Channel, channel_data: JsonType) -> Stream:
         stream = channel_data["stream"]
@@ -95,6 +112,7 @@ class Stream:
             viewers=stream["viewersCount"],
             title=settings["title"],
         )
+        result.read_tags(stream)
         # A channel whose flag is verified has none until Twitch confirms it.
         result.drops_enabled = not channel._verify_drops
         if channel._stream is not None and result == channel._stream:
@@ -112,6 +130,7 @@ class Stream:
             viewers=channel_data["viewersCount"],
             title=channel_data["title"],
         )
+        self.read_tags(channel_data)
         self.drops_enabled = drops_enabled
         return self
 
@@ -462,6 +481,8 @@ class Channel:
         stream = copy(channel._stream)
         if stream is not None:
             stream.channel = self
+            if self._stream is not None and stream == self._stream and not stream.tags:
+                stream.tags, stream.tags_complete = self._stream.tags, self._stream.tags_complete
             if self.acl_based and self._verify_drops and not channel._verify_drops:
                 # A directory channel can become a named reward channel during a reload.
                 # Its flag only transfers to the same game and broadcast. Regular ACL
