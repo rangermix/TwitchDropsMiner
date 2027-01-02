@@ -68,7 +68,7 @@ async def validation_error(request, exc):
 # Global references (set by main.py)
 gui_manager: WebGUIManager | None = None
 twitch_client: Twitch | None = None
-_instance_id: uvicorn.Server | None = None
+_server_instance: uvicorn.Server | None = None
 
 session_api = SessionAPI(web_auth, lambda: twitch_client)
 app.include_router(session_api.router)
@@ -734,22 +734,22 @@ class DashboardServer(uvicorn.Server):
 
 async def run_server(host: str = "0.0.0.0", port: int = 8080):
     """Run the dashboard until the miner or a signal requests shutdown."""
-    global _instance_id
+    global _server_instance
 
     config = uvicorn.Config(socket_app, host=host, port=port, log_level="info", access_log=False)
     server = DashboardServer(config)
-    _instance_id = server
+    _server_instance = server
     try:
         await server.serve()
     finally:
-        _instance_id = None
+        _server_instance = None
 
 
 async def shutdown_server():
     """Request dashboard shutdown. The caller awaits the server task."""
-    if _instance_id is not None:
+    if _server_instance is not None:
         logger.info("Setting server.should_exit = True")
-        _instance_id.should_exit = True
+        _server_instance.should_exit = True
 
 
 if __name__ == "__main__":
