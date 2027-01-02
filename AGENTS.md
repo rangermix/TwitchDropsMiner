@@ -1434,6 +1434,8 @@ The application uses a web-based interface accessible via browser:
 - Installs dependencies from `pyproject.toml`, then removes installed pip and its vendored
   modules; Python's bundled `ensurepip` bootstrap wheel remains. Dependency changes
   require rebuilding the image.
+- Compiles the standard library and `src/` to bytecode during the build. The base image
+  ships none, and `PYTHONDONTWRITEBYTECODE` stops Python from adding it at runtime.
 - Runs under `tini` as its entrypoint so orphans such as browser helpers are reaped
   even without Docker's `--init`. Python must not become PID 1: it never reaps orphans,
   and the zombies eventually exhaust the container's task limit (issue #212). Keep the
@@ -1479,8 +1481,12 @@ Keep the README, public guides, and contribution guidance consistent with this p
 
 - Direct Python deployment of the miner
 - Multi-account support
-- Channel points mining
 - Desktop GUI
+
+Channel points and idle watching are open for consideration. Review each proposal
+independently. Keep idle watching opt-in, respect pause and mining hours, and yield
+to eligible Drops. Do not treat a decision on idle watching as approval to send
+chat messages, spend points or perform other account actions.
 
 ### Claimed Drop History
 
