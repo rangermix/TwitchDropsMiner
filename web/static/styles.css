@@ -2538,6 +2538,17 @@ header h1 {
     text-overflow: ellipsis;
 }
 
+#now-watching-channel[href] {
+    color: var(--text-primary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+#now-watching-channel:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
 #wanted-items-list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));

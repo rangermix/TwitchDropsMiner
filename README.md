@@ -72,6 +72,7 @@ updates at most once per minute. It does not play video or audio. The header ada
 longer translations, grouping account controls and navigation on smaller screens.
 Hover over shortened account or renewal text to read it in full. This dashboard change
 is included in the published releases.
+In source builds, select the **Now Watching** channel name to open it on Twitch in a new tab.
 On reconnect, the dashboard refreshes both channels and inventory, removing entries
 that disappeared while you were offline. If an inventory update stops partway through,
 the dashboard keeps the campaigns already loaded. Viewer counts update together every

@@ -145,6 +145,10 @@ simultaneously; this setting selects the preferred channel and campaign.
 TDM chooses among live channels that can earn your selected rewards. Game priorities,
 campaign participation, and channel eligibility all affect the choice.
 
+In source builds, select the channel name in **Now Watching** to open Twitch in a
+new tab. Watching with the same account while TDM runs can disrupt drop progress.
+**Show thumbnail** remains off until you turn it on.
+
 You can select an eligible channel from the Main tab. Switching to a different game
 while already watching enters **Manual Mode**, which keeps that game as the target.
 If the channel becomes unavailable, TDM tries another eligible channel for that game.
