@@ -426,7 +426,8 @@ lang/                # Translation JSON files (20 languages)
   ledger across cache resets and restarts. See `tests/test_idle_raids.py`.
   `predictions` binds consent, strategy and both stake limits to one authenticated
   account. Reject stale revisions and disable malformed saved policies. Use only
-  new events continuously covered by acknowledged user and channel subscriptions.
+  new events continuously covered by the same user and channel subscriptions.
+  Compare the socket and LISTEN nonce even after wall-clock corrections.
   Recheck eligibility, event window, outcome, current balance and both limits.
   Reserve each account and event in the shared ledger before one guarded attempt.
   Never replay unknown outcomes or write raw prediction events to logs. Keep

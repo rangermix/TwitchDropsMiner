@@ -188,7 +188,7 @@ async def test_tied_outcomes_or_unwritable_ledger_skip(watch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("cause", [
     "disconnect", "new_subscription", "account", "signout", "switch", "broadcast", "ban", "drops",
-    "pause", "manual_pick", "limit", "off", "close", "manual", "late", "winner",
+    "pause", "manual_pick", "limit", "off", "close", "manual", "late", "winner", "same_timestamp",
 ])
 async def test_recheck_right_before_mutation_dispatch(watch, cause):
     tw = watch
@@ -197,7 +197,9 @@ async def test_recheck_right_before_mutation_dispatch(watch, cause):
         if cause == "disconnect":
             tw.socket.request_reconnect()
         elif cause == "new_subscription":
-            tw.socket._listens[ACCOUNT] = NOW
+            tw.socket._listens[ACCOUNT] = (NOW, "new")
+        elif cause == "same_timestamp":
+            tw.socket._listens[ACCOUNT] = (NOW - 60, "new")
         elif cause == "account":
             tw._auth_state.user_id = 43
         elif cause == "signout":
@@ -477,7 +479,8 @@ async def test_same_channel_reenable_needs_new_listener_confirmation(watch):
 
 
 @pytest.mark.asyncio
-async def test_moving_one_of_two_subscriptions_cannot_revive_a_pending_prediction(watch):
+@pytest.mark.parametrize("ack_time", [60, 6, 5.5, 0])
+async def test_moving_one_of_two_subscriptions_cannot_revive_a_pending_prediction(watch, ack_time):
     tw = watch
     await tw.events.follow(None)
     required = [WebsocketTopic("Channel", "StreamState", i, AsyncMock()) for i in range(49)]
@@ -490,12 +493,16 @@ async def test_moving_one_of_two_subscriptions_cannot_revive_a_pending_predictio
     tw.now += 60
 
     async def move_listener():
+        # A host clock correction can put the new confirmation before event creation,
+        # or at the exact same wall-clock time as the original confirmation.
+        tw.now = NOW + ack_time
         tw.websocket.remove_topics([str(required[0])])
         await acknowledge(first)
+        tw.now = NOW + 60
 
     tw.barrier = move_listener
     topic = next(ws.topics[CHANNEL] for ws in (first, second) if CHANNEL in ws.topics)
     await topic(event(opened=tw.now - 54))
     assert tw.websocket.websockets == [first]
-    assert sorted(first.listening_since(name) for name in (ACCOUNT, CHANNEL)) == [NOW, NOW + 60]
+    assert sorted(first.listening_since(name) for name in (ACCOUNT, CHANNEL)) == [NOW, NOW + ack_time]
     assert tw.gql_request.await_count == 2 and not tw.bets

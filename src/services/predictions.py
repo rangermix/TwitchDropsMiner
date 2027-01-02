@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from src.core.client import Twitch
     from src.services.idle_events import IdleEvents
     from src.services.idle_watch import IdleChannel
+    from src.websocket.websocket import Websocket
 
 
 @dataclass
@@ -89,19 +90,27 @@ class Predictions:
             return None
         return policy if policy["enabled"] and policy["user_id"] == user_id else None
 
-    def _covered(
+    def _coverage(
         self, channel_id: int, user_id: int, opened: float, decision: asyncio.Task | None = None,
-    ) -> bool:
-        # A registration itself cannot tell us whether the account already bet manually.
-        return all(
-            any((since := ws.listening_since(name)) is not None and since <= opened
-                and (decision is None or not ws.has_pending_message(name, excluding=decision))
-                for ws in self._twitch.websocket.websockets)
-            for name in (
-                WebsocketTopic.as_str("User", "Predictions", user_id),
-                WebsocketTopic.as_str("Channel", "Predictions", channel_id),
-            )
-        )
+    ) -> dict[str, tuple[Websocket, str]] | None:
+        # A late acknowledgment may look old after a clock correction. Require the
+        # exact same confirmed subscriptions throughout the entire voting window.
+        coverage = {}
+        for name in (
+            WebsocketTopic.as_str("User", "Predictions", user_id),
+            WebsocketTopic.as_str("Channel", "Predictions", channel_id),
+        ):
+            for ws in self._twitch.websocket.websockets:
+                confirmed = ws.subscription(name)
+                if confirmed is None or confirmed[0] > opened:
+                    continue
+                if decision is not None and ws.has_pending_message(name, excluding=decision):
+                    return None
+                coverage[name] = (ws, confirmed[1])
+                break
+            else:
+                return None
+        return coverage
 
     async def process_account(self, user_id: int, message: JsonType) -> None:
         if user_id != self._events.user_id:
@@ -161,8 +170,10 @@ class Predictions:
                 current.updated = updated.updated
             return
         if (message["type"] != "event-created" or not self._since < updated.opened <= time()
-                or not self._events.may_act(channel, "predictions_enabled")
-                or not self._covered(channel_id, user_id, updated.opened)):
+                or not self._events.may_act(channel, "predictions_enabled")):
+            return
+        coverage = self._coverage(channel_id, user_id, updated.opened)
+        if coverage is None:
             return
         self.cancel()
         self._pending = updated
@@ -174,13 +185,14 @@ class Predictions:
                     return
                 except TimeoutError:
                     pass
-            await self._decide(channel, user_id, policy, updated)
+            await self._decide(channel, user_id, policy, updated, coverage)
         finally:
             if self._pending is updated:
                 self.cancel()
 
     async def _decide(
         self, channel: IdleChannel, user_id: int, policy: JsonType, event: Prediction,
+        coverage: dict[str, tuple[Websocket, str]],
     ) -> None:
         # The decision lives in the creation callback. Every other received frame
         # must finish first, including callbacks not yet run by the event loop.
@@ -194,7 +206,7 @@ class Predictions:
                 and event.opened <= now and 1 < event.closes - now <= 7
                 and self._events.may_act(channel, "predictions_enabled")
                 and self.policy(user_id) == policy
-                and self._covered(channel.id, user_id, event.opened, decision)
+                and self._coverage(channel.id, user_id, event.opened, decision) == coverage
             )
 
         if not current():
