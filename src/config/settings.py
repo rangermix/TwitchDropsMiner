@@ -54,6 +54,8 @@ default_settings = {
     "games_to_watch": [],
     "idle_channels": [],
     "idle_channels_revision": 0,
+    "join_chat": False,
+    "join_chat_revision": 0,
     "language": DEFAULT_LANG,
     "last_notified_releases": {"telegram": "", "discord": ""},
     "prefer_followed_channels": False,
@@ -237,6 +239,8 @@ class Settings:
     games_to_watch: list[str]
     idle_channels: list[str]
     idle_channels_revision: int
+    join_chat: bool
+    join_chat_revision: int
     language: str
     last_notified_releases: dict[str, str]
     reward_priority: list[str]

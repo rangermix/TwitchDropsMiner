@@ -53,7 +53,8 @@ function reportSettingsError(element, message) {
     if (element) element.textContent = message;
     const panel = element?.closest?.('.settings-panel');
     const tab = element?.closest?.('.tab-content');
-    if (message && (!element || panel?.hidden || tab?.classList?.contains('active') === false)) {
+    if (message && (!element || panel?.hidden || tab?.classList?.contains('active') === false
+        || element.closest?.('details')?.open === false)) {
         showToast(message, 'error');
     }
 }
@@ -1870,6 +1871,19 @@ function acceptListSetting(key, settings, authoritative) {
     return {[key]: current[key], [revisionKey]: current[revisionKey]};
 }
 
+function acceptAdvancedSetting(key, settings, authoritative) {
+    const revision = `${key}_revision`;
+    const source = acceptsSettingsRevision(settings, revision, authoritative)
+        && Number.isSafeInteger(settings[revision]) && typeof settings[key] === 'boolean'
+        ? settings : state.settings;
+    const input = document.getElementById(key.replaceAll('_', '-'));
+    if (input && !state[`${key}_saving`]) {
+        input.disabled = typeof source[key] !== 'boolean';
+        input.checked = source[key] === true;
+    }
+    return {[key]: source[key], [revision]: source[revision]};
+}
+
 function updateSettingsUI(settings, authoritative = false, changedFields = []) {
     // Initial loads/socket updates own the watch list; unrelated partial-save replies do not.
     if (!authoritative && Array.isArray(state.settings.games_to_watch)) {
@@ -1886,6 +1900,7 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
         settings = {...settings, mining_benefits: state.settings.mining_benefits};
     }
     settings = reconcileMiningOptIns(settings, authoritative, changedFields);
+    settings = {...settings, ...acceptAdvancedSetting('join_chat', settings, authoritative)};
     settings = {...settings, ...acceptListSetting('excluded_games', settings, authoritative),
         ...acceptListSetting('idle_channels', settings, authoritative), ...acceptInventoryGrouping(settings, authoritative)};
     if (settings.auto_claim || state.settings.auto_claim) {
@@ -3162,7 +3177,7 @@ async function onPriorityModeChange() {
 }
 
 // Save one opt-in checkbox alone; a failure restores the confirmed value and shows `message`.
-async function saveBooleanSetting(key, inputId, errorId, message) {
+async function saveBooleanSetting(key, inputId, errorId, message, onSaved) {
     const input = document.getElementById(inputId);
     const error = document.getElementById(errorId);
     const requested = input.checked;
@@ -3178,6 +3193,7 @@ async function saveBooleanSetting(key, inputId, errorId, message) {
         if (!response.ok) throw new Error(message);
         const data = await response.json();
         if (data.success !== true || data.settings?.[key] !== requested) throw new Error(message);
+        if (onSaved) return onSaved(data.settings);
         updateSettingsUI({
             ...state.settings,
             allow_unlinked_campaigns: data.settings.allow_unlinked_campaigns,
@@ -3191,6 +3207,22 @@ async function saveBooleanSetting(key, inputId, errorId, message) {
     } finally {
         input.disabled = false;
         input.checked = state.settings[key] === true;
+    }
+}
+
+async function saveAdvancedSetting(key) {
+    if (state[`${key}_saving`] || typeof state.settings[key] !== 'boolean') return;
+    const id = key.replaceAll('_', '-');
+    state[`${key}_saving`] = true;
+    try {
+        await saveBooleanSetting(key, id, `${id}-error`, state.translations.gui?.settings?.advanced_save_error ||
+            'Could not save this setting. Try again.', settings => {
+                const revision = settings[`${key}_revision`];
+                if (!Number.isSafeInteger(revision) || revision < 0) throw new Error('invalid_revision');
+                Object.assign(state.settings, acceptAdvancedSetting(key, settings, true));
+            });
+    } finally {
+        state[`${key}_saving`] = false;
     }
 }
 
@@ -3412,6 +3444,14 @@ function applyTranslations(t) {
         if (idleChannelsHeader) idleChannelsHeader.textContent = t.gui.settings.idle_channels;
         const idleChannelsHelp = document.getElementById('settings-idle-channels-help');
         if (idleChannelsHelp) idleChannelsHelp.textContent = t.gui.settings.idle_channels_help;
+        const advanced = document.getElementById('settings-advanced-header');
+        if (advanced) advanced.textContent = t.gui.settings.advanced;
+        const joinChat = document.getElementById('join-chat-label');
+        if (joinChat) joinChat.textContent = t.gui.settings.join_chat;
+        const chatHelp = document.getElementById('join-chat-help');
+        if (chatHelp) chatHelp.textContent = t.gui.settings.join_chat_help;
+        const chatError = document.getElementById('join-chat-error');
+        if (chatError && !chatError.hidden) chatError.textContent = t.gui.settings.advanced_save_error;
 
         const gamesHeader = document.getElementById('settings-games-header');
         if (gamesHeader) gamesHeader.textContent = t.gui.settings.games_to_watch;
@@ -3964,6 +4004,7 @@ document.addEventListener('DOMContentLoaded', () => {
         saveAutoClaimSettings('global', null, event.target.checked));
     document.getElementById('allow-unlinked-campaigns').addEventListener('change', onUnlinkedMiningChange);
     document.getElementById('prefer-followed-channels').addEventListener('change', onPreferFollowedChange);
+    document.getElementById('join-chat').addEventListener('change', () => saveAdvancedSetting('join_chat'));
     document.getElementById('prefer-small-streamers').addEventListener('change', onPreferSmallChange);
     document.querySelectorAll('.notification-event')
         .forEach(input => input.addEventListener('change', onNotificationEventChange));

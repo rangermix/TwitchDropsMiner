@@ -59,6 +59,7 @@ class SettingsManager:
         on_change: Callable[[], None] | None = None,
         on_games_change: Callable[[], None] | None = None,
         on_auto_claim_change: Callable[[], None] | None = None,
+        on_idle_change: Callable[[], None] | None = None,
     ):
         self._broadcaster = broadcaster
         self._settings = settings
@@ -66,6 +67,7 @@ class SettingsManager:
         self._on_change = on_change
         self._on_games_change = on_games_change
         self._on_auto_claim_change = on_auto_claim_change
+        self._on_idle_change = on_idle_change
         self._available_games: list[str] = []
         # Console lines and side effects of applied fields, run only after a successful save.
         self._pending_effects: list[Callable[[], None]] = []
@@ -206,6 +208,8 @@ class SettingsManager:
         idle_channels = settings_data.get("idle_channels")
         if idle_channels is not None:
             idle_channels = IdleChannelSettings.normalize(idle_channels)
+        if "join_chat" in settings_data and not isinstance(settings_data["join_chat"], bool):
+            raise ValueError("invalid_join_chat")
 
         snapshot = {
             key: copy.deepcopy(value)
@@ -214,6 +218,7 @@ class SettingsManager:
         }
         self._pending_effects = []
         should_trigger_update = False
+        idle_changed = False
         previous_allow_unlinked = getattr(self._settings, "allow_unlinked_campaigns", False)
         requested_allow_unlinked = settings_data.get("allow_unlinked_campaigns")
         override_changed = (
@@ -235,7 +240,11 @@ class SettingsManager:
             log_formatter=lambda logins: f"{len(logins)} listed",  # Names stay out of the log.
         ):
             self._settings.idle_channels_revision += 1
+            idle_changed = True
             should_trigger_update = True
+        if self.check_and_update_setting("join_chat", settings_data.get("join_chat"), True):
+            self._settings.join_chat_revision += 1
+            idle_changed = True
         should_trigger_update |= self.check_and_update_setting(
             "dark_mode", settings_data.get("dark_mode")
         )
@@ -254,13 +263,15 @@ class SettingsManager:
             "connection_quality", settings_data.get("connection_quality")
         )
         if new_proxy is not None:
-            should_trigger_update |= self.check_and_update_setting(
+            proxy_changed = self.check_and_update_setting(
                 "proxy",
                 new_proxy,
                 True,
                 lambda proxy: self._log_change("Proxy cleared") if proxy == "" else None,
                 mask_url_password,
             )
+            idle_changed |= proxy_changed
+            should_trigger_update |= proxy_changed
         should_trigger_update |= self.check_and_update_setting(
             "minimum_refresh_interval_minutes",
             settings_data.get("minimum_refresh_interval_minutes"),
@@ -344,6 +355,8 @@ class SettingsManager:
 
         if should_trigger_update and self._on_change:
             self._on_change()
+        if idle_changed and self._on_idle_change:
+            self._on_idle_change()
         if auto_claim_changed and self._on_auto_claim_change:
             self._on_auto_claim_change()
 

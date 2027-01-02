@@ -199,6 +199,21 @@ A listed channel gets no priority for drops. If it starts a stream with a drop y
 TDM finds that the same way as for any other channel. A channel that is live but cannot
 be watched, for example a subscriber-only stream, is skipped for up to 15 minutes.
 
+### Join chat while idle watching
+
+This option requires a build from source until the next release. Set up **Idle
+watching**, then open **Settings → Mining → Advanced** and turn on **Join chat
+while idle watching**. Advanced starts collapsed. Joining chat is off by default.
+
+TDM opens one extra connection to Twitch chat for the current idle channel.
+Your name may appear in the chat list. TDM receives and discards incoming messages.
+It never writes in chat or shares watch streaks. Twitch decides whether to list
+you, and a failed chat login does not stop watching.
+
+TDM leaves when you switch channels, pause, leave mining hours, sign out or
+start watching for drops. Turn the option off to leave chat and keep idle watching.
+The setting stays saved if you change accounts.
+
 ### Special Events and IRL campaigns
 
 Include the campaign's category in **Mining list**. These campaigns can progress

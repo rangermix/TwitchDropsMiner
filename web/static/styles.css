@@ -1372,6 +1372,17 @@ header h1 {
     margin-bottom: 15px;
 }
 
+#advanced-settings summary {
+    cursor: pointer;
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+#advanced-settings label {
+    margin: 16px 0 6px;
+    cursor: pointer;
+}
+
 .settings-section label {
     display: block;
     margin-bottom: 15px;

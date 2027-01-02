@@ -65,6 +65,7 @@ class WebGUIManager:
             # A changed saved Mining list becomes the new default order.
             on_games_change=lambda: self._twitch.clear_game_order(),
             on_auto_claim_change=self._refresh_claim_policy_while_paused,
+            on_idle_change=lambda: self._twitch._watch_service.idle.wake(),
         )
 
         # Selected channel tracking (set by web client)

@@ -348,6 +348,10 @@ class GUISettings(TypedDict):
     idle_channels: str
     idle_channels_help: str
     idle_channels_save_error: str
+    advanced: str
+    advanced_save_error: str
+    join_chat: str
+    join_chat_help: str
     search_games: str
     add_game: str
     add_game_hint: str

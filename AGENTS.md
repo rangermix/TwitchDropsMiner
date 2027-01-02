@@ -385,6 +385,12 @@ lang/                # Translation JSON files (20 languages)
   Clear bans on explicit unban, expiry, account change or shutdown. Treat a malformed
   playback reply as an unsuccessful poll so other channels can still be tried.
   Coverage: `tests/test_idle_watch.py`.
+- Keep **Settings → Mining → Advanced** collapsed by default. Each idle action
+  requires explicit consent and a successful watch. Recheck `IdleWatch.may_act()`
+  at dispatch and drain the old action before switching channels or accounts.
+  `join_chat` uses one separate IRC connection through the configured proxy.
+  Only PASS, NICK, JOIN and a fixed PONG are allowed. Do not post, log or persist
+  chat messages or expose credentials. See `tests/test_chat_presence.py`.
 - Successful unclaimed-to-claimed transitions request a queued games update so
   claiming the last wanted reward also releases campaigns with unwanted rewards
   remaining. Failed or repeated claims must not enqueue duplicate updates.

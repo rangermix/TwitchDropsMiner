@@ -396,6 +396,16 @@
                             games. Your auto-claim settings still apply.</p>
                         <textarea id="idle-channels" rows="5" disabled aria-labelledby="settings-idle-channels-header" aria-describedby="settings-idle-channels-help"></textarea>
                     </section>
+                    <details id="advanced-settings" class="settings-section">
+                        <summary id="settings-advanced-header">Advanced</summary>
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="join-chat" disabled aria-describedby="join-chat-help">
+                            <span id="join-chat-label">Join chat while idle watching</span>
+                        </label>
+                        <p id="join-chat-help" class="help-text">Your name may appear in the chat list of the channel
+                            you watch while idle. TDM receives chat messages but never saves them or posts in chat.</p>
+                        <p id="join-chat-error" class="help-text" role="alert" hidden></p>
+                    </details>
                 </div>
                 <div id="settings-panel-games" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-games" hidden>
                     <section class="settings-section">

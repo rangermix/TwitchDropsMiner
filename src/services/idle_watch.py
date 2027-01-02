@@ -15,6 +15,7 @@ from src.config import GQL_OPERATIONS
 from src.exceptions import ExitRequest, MinerException
 from src.i18n import _
 from src.models.channel import Channel
+from src.services.chat_presence import ChatPresence
 from src.utils import task_wrapper
 
 
@@ -49,9 +50,11 @@ class IdleWatch:
         self._announced: int | None = None
         self._status: str | None = None
         self._wake = asyncio.Event()
+        self._chat = ChatPresence(twitch, self)
 
     def wake(self) -> None:
-        """Apply a changed list now instead of at the next check."""
+        """Recheck the idle policy before acting again, even during an in-flight request."""
+        self._chat.cancel()
         if self.channel is not None and self.channel.login not in self._twitch.settings.idle_channels:
             self._show(None)
         self._wake.set()
@@ -92,8 +95,28 @@ class IdleWatch:
             and not any(ch.id == channel.id for ch in self._twitch._channel_service.banned_channels)
         )
 
+    def may_act(self, channel: IdleChannel, setting: str) -> bool:
+        """Recheck consent and the last successful idle watch at dispatch time."""
+        return (
+            getattr(self._twitch.settings, setting, False) is True
+            and channel is self.channel
+            and not self._twitch._changing_auth
+            and self._twitch._auth_state.logged_in
+            and self.may_watch(channel)
+        )
+
+    async def _follow(self, channel: IdleChannel | None) -> None:
+        self._show(channel)
+        await self._chat.follow(channel)
+
     @task_wrapper
     async def _run(self) -> None:
+        try:
+            await self._watch_list()
+        finally:
+            await self._follow(None)
+
+    async def _watch_list(self) -> None:
         live: list[IdleChannel] = []
         retry_at: dict[str, float] = {}
         attempted: IdleChannel | None = None
@@ -107,7 +130,7 @@ class IdleWatch:
                 live.clear()
                 retry_at.clear()
                 attempted = self._announced = None
-                self._show(None)
+                await self._follow(None)
                 await self._wake.wait()
                 continue
             started = monotonic()
@@ -129,16 +152,16 @@ class IdleWatch:
                 ch for ch in live if retry_at.get(ch.login, 0) <= now and self.may_watch(ch)
             ), None)
             if channel is not self.channel:
-                self._show(None)
+                await self._follow(None)
             if channel is not None:
                 if channel is not attempted:
                     attempted = channel
                     failures = 0
                 if await channel.send_watch() and self.may_watch(channel):
                     failures = 0
-                    self._show(channel)
+                    await self._follow(channel)
                 else:
-                    self._show(None)
+                    await self._follow(None)
                     # While Twitch is unreachable, a failure says nothing about the channel.
                     if reachable and self.may_watch(channel):
                         failures += 1
