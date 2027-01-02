@@ -306,12 +306,28 @@ class TestSettingsAPI(unittest.IsolatedAsyncioTestCase):
                 settings_path.write_text(json.dumps({"inventory_list_view": True}), encoding="utf-8")
                 settings = Settings()
                 self.assertIs(settings.inventory_group_by_game, False)
-                manager = SettingsManager(AsyncMock(), settings, MagicMock())
-                manager.update_settings({"inventory_group_by_game": True})
+                self.assertEqual(settings.inventory_group_by_game_revision, 0)
+                callback = MagicMock()
+                manager = SettingsManager(AsyncMock(), settings, MagicMock(), on_change=callback)
+                manager.update_settings({"games_to_watch": ["Selected", "Added elsewhere"]})
+                callback.reset_mock()
+                with patch.object(web_app, "gui_manager", SimpleNamespace(settings=manager)):
+                    response = await web_app.update_settings(SettingsUpdate(inventory_group_by_game=True))
                 await asyncio.sleep(0)
-                self.assertIs(manager.get_settings()["inventory_group_by_game"], True)
-                settings.save()
+                self.assertIs(response["settings"]["inventory_group_by_game"], True)
+                self.assertEqual(response["settings"]["inventory_group_by_game_revision"], 1)
+                self.assertEqual(Settings().games_to_watch, ["Selected", "Added elsewhere"])
+                self.assertIs(Settings().inventory_list_view, True)
+                manager.update_settings({"inventory_group_by_game": True})
+                self.assertEqual(Settings().inventory_group_by_game_revision, 1)
+                with patch.object(settings, "save", side_effect=OSError), self.assertRaises(OSError):
+                    manager.update_settings({"inventory_group_by_game": False})
+                self.assertIs(settings.inventory_group_by_game, True)
+                self.assertEqual(settings.inventory_group_by_game_revision, 1)
                 self.assertIs(Settings().inventory_group_by_game, True)
+                manager.update_settings({"inventory_group_by_game": False})
+                self.assertEqual(Settings().inventory_group_by_game_revision, 2)
+                callback.assert_not_called()
 
     async def test_settings_manager_networking(self):
         # Mock dependencies

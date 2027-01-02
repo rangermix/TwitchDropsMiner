@@ -1050,16 +1050,50 @@ function applyInventoryViewMode(listView) {
     if (grid.dataset.columns && String(inventoryColumnCount(grid)) !== grid.dataset.columns) renderInventory();
     document.getElementById('inventory-view-cards')?.setAttribute('aria-pressed', String(!listView));
     document.getElementById('inventory-view-list')?.setAttribute('aria-pressed', String(listView));
-    document.getElementById('inventory-group-by-game')?.setAttribute('aria-pressed', String(state.settings?.inventory_group_by_game === true));
+    const group = document.getElementById('inventory-group-by-game');
+    if (group) {
+        group.disabled = typeof state.settings?.inventory_group_by_game !== 'boolean';
+        group.setAttribute('aria-pressed', String(inventoryGroupingEnabled()));
+    }
+}
+
+function inventoryGroupingEnabled() {
+    return (state.inventoryGroupDraft ?? state.settings?.inventory_group_by_game) === true;
 }
 
 function setInventoryGroupMode(groupByGame) {
-    if ((state.settings.inventory_group_by_game === true) === groupByGame) return;
-    state.settings.inventory_group_by_game = groupByGame;
+    if (typeof state.settings.inventory_group_by_game !== 'boolean' || inventoryGroupingEnabled() === groupByGame) return;
+    // Keep rapid clicks in order. Display the latest choice until its own save settles.
+    state.inventoryGroupDraft = groupByGame;
     applyInventoryViewMode(state.settings.inventory_list_view === true);
     renderInventory();
-    // Saving before the first settings load would persist empty defaults (e.g. the Mining list).
-    if (Array.isArray(state.settings.games_to_watch)) saveSettings();
+    const save = (state.inventoryGroupSave || Promise.resolve()).then(async () => {
+        try {
+            const response = await fetch('/api/settings', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({inventory_group_by_game: groupByGame})
+            });
+            if (!response.ok) throw new Error('settings_save_failed');
+            const data = await response.json();
+            if (data.success !== true || data.settings?.inventory_group_by_game !== groupByGame) {
+                throw new Error('settings_save_failed');
+            }
+            Object.assign(state.settings, acceptInventoryGrouping(data.settings, true));
+        } catch {
+            reportSettingsError(null, state.translations?.gui?.auth?.request_failed || 'Request failed. Try again.');
+        } finally {
+            if (state.inventoryGroupSave === save) {
+                state.inventoryGroupSave = null;
+                state.inventoryGroupDraft = undefined;
+                if (inventoryGroupingEnabled() !== groupByGame) {
+                    applyInventoryViewMode(state.settings.inventory_list_view === true);
+                    renderInventory();
+                }
+            }
+        }
+    });
+    state.inventoryGroupSave = save;
+    return save;
 }
 
 function setInventoryViewMode(listView) {
@@ -1347,7 +1381,7 @@ function renderInventory() {
     const columns = Array.from({ length: columnCount }, () => makeElement('div', { class: 'inventory-column' }));
     container.replaceChildren(...columns);
 
-    const grouped = state.settings?.inventory_group_by_game === true;
+    const grouped = inventoryGroupingEnabled();
     const entries = grouped ? groupCampaignsByGame(campaigns) : campaigns.map(campaign => [campaign]);
     entries.forEach((group, index) => {
         const card = group.length > 1
@@ -1790,14 +1824,27 @@ function reconcileMiningOptIns(settings, authoritative, changedFields) {
     return next;
 }
 
+// Only initial state, socket updates and a field's own POST can confirm its value.
+function acceptsSettingsRevision(settings, key, authoritative) {
+    const revision = settings[key];
+    return authoritative && (Number.isSafeInteger(revision)
+        ? revision >= (state.settings[key] ?? 0)
+        : revision === undefined && state.settings[key] === undefined);
+}
+
+function acceptInventoryGrouping(settings, authoritative) {
+    const source = acceptsSettingsRevision(settings, 'inventory_group_by_game_revision', authoritative)
+        && typeof settings.inventory_group_by_game === 'boolean' ? settings : state.settings;
+    return {
+        inventory_group_by_game: source.inventory_group_by_game,
+        inventory_group_by_game_revision: source.inventory_group_by_game_revision,
+    };
+}
+
 function acceptExcludedGames(settings, authoritative) {
     const current = state.settings;
     const revision = settings.excluded_games_revision;
-    // Only initial state, socket updates and this field's own POST can confirm it.
-    const valid = Number.isSafeInteger(revision)
-        ? revision >= (current.excluded_games_revision ?? 0)
-        : revision === undefined && current.excluded_games_revision === undefined;
-    if (authoritative && valid && Array.isArray(settings.excluded_games)) {
+    if (acceptsSettingsRevision(settings, 'excluded_games_revision', authoritative) && Array.isArray(settings.excluded_games)) {
         const box = document.getElementById('excluded-games');
         if (box && !state.excludedGamesSave) {
             // Focus alone is not an edit. Reconnects must replace a pristine list.
@@ -1827,7 +1874,7 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
         settings = {...settings, mining_benefits: state.settings.mining_benefits};
     }
     settings = reconcileMiningOptIns(settings, authoritative, changedFields);
-    settings = {...settings, ...acceptExcludedGames(settings, authoritative)};
+    settings = {...settings, ...acceptExcludedGames(settings, authoritative), ...acceptInventoryGrouping(settings, authoritative)};
     if (settings.auto_claim || state.settings.auto_claim) {
         settings = {...settings, ...acceptAutoClaimSettings(settings)};
     }
@@ -2988,7 +3035,6 @@ async function saveSettings() {
     const settings = {
         dark_mode: document.getElementById('dark-mode').checked,
         inventory_list_view: state.settings.inventory_list_view === true,
-        inventory_group_by_game: state.settings.inventory_group_by_game === true,
         language: document.getElementById('language').value,
         connection_quality: readBoundedInteger('connection-quality'),
         minimum_refresh_interval_minutes: readBoundedInteger('minimum-refresh-interval'),
@@ -3880,7 +3926,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('inventory-view-cards').addEventListener('click', () => setInventoryViewMode(false));
     document.getElementById('inventory-view-list').addEventListener('click', () => setInventoryViewMode(true));
     document.getElementById('inventory-group-by-game').addEventListener('click', () =>
-        setInventoryGroupMode(state.settings.inventory_group_by_game !== true));
+        setInventoryGroupMode(!inventoryGroupingEnabled()));
     document.getElementById('reward-priority-enabled').addEventListener('change', event =>
         saveRewardPriority(event.target.checked ? displayedRewardOrder() : []));
     document.getElementById('priority-list-only').addEventListener('change', onPriorityModeChange);

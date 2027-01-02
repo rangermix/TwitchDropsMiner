@@ -1570,8 +1570,11 @@ offsets, and translated UI behavior.
   under it, using a 104px control column, smaller artwork, wrapping badges and names
   clamped to two lines.
   A third toggle (`inventory-group-by-game`, translated `gui.inventory.group_by_game`,
-  `aria-pressed`, default off) persists `inventory_group_by_game` through the same save
-  queue; `applyInventoryViewMode()` also syncs its pressed state. When on,
+  `aria-pressed`, default off) saves only `inventory_group_by_game` on its own queue.
+  Keep it out of general autosaves. The latest pending choice remains visible until
+  the save settles. Failures restore the last confirmed choice. Only socket snapshots
+  and grouping responses may confirm this field, using `inventory_group_by_game_revision`
+  to ignore stale replies without restarting mining. When on,
   `groupCampaignsByGame()` groups filtered campaigns by `game_id` (falling back to the
   name) in first-seen order, so backend priority still orders games. Games with two or
   more campaigns render one `buildCampaignGroupCard()` (count, per-status totals, soonest

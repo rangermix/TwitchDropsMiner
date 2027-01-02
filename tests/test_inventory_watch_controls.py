@@ -89,6 +89,7 @@ def run_inventory(body, with_settings=False):
         'canAddInventoryGame', 'renderInventory', 'applyGameWatchEdit',
         'groupCampaignsByGame', 'buildCampaignGroupCard', 'buildCampaignCard', 'idBelongsToCampaign', 'setInventoryGroupMode',
         'inventoryGameKey', 'isInventoryAddPending',
+        'inventoryGroupingEnabled', 'acceptInventoryGrouping', 'acceptsSettingsRevision',
         'reconcileGameWatchSettings', 'queueSettingsWrite', 'parseDropNameBlacklist',
         'applyInventoryViewMode', 'setInventoryViewMode', 'inventoryColumnCount', 'reportSettingsError',
         'displayedAutoClaim', 'updateAutoClaimControl', 'acceptAutoClaimSettings', 'makeClaimModeSelect')
@@ -938,17 +939,85 @@ await pending;assert.equal(groupAdd(),null);assert.equal(cardAdd(),null);assert.
 def test_group_button_switches_and_persists_mode_once():
     run_inventory(r"""
 const button=document.getElementById('inventory-group-by-game');
+state.settings.inventory_group_by_game=false;
+responder=async()=>({ok:true,json:async()=>({success:true,settings:JSON.parse(requests.at(-1).options.body)})});
 state.campaigns={one:campaign('one',{game_id:'123'}),two:campaign('two',{game_id:'123'})};renderInventory();
 assert.ok(toggle('one'));assert.equal(document.getElementById('inventory-group-toggle-123'),null);
-setInventoryGroupMode(true);await gameWatchWrites.tail;
+await setInventoryGroupMode(true);
 assert.equal(button.getAttribute('aria-pressed'),'true');
 assert.ok(document.getElementById('inventory-group-toggle-123'));
-assert.equal(requests.length,1);assert.equal(JSON.parse(requests[0].options.body).inventory_group_by_game,true);
-setInventoryGroupMode(true);await gameWatchWrites.tail;assert.equal(requests.length,1);
-setInventoryGroupMode(false);await gameWatchWrites.tail;
+assert.equal(requests.length,1);assert.deepEqual(JSON.parse(requests[0].options.body),{inventory_group_by_game:true});
+await setInventoryGroupMode(true);assert.equal(requests.length,1);
+await setInventoryGroupMode(false);
 assert.equal(button.getAttribute('aria-pressed'),'false');
-assert.equal(JSON.parse(requests[1].options.body).inventory_group_by_game,false);
+assert.deepEqual(JSON.parse(requests[1].options.body),{inventory_group_by_game:false});
 assert.equal(document.getElementById('inventory-group-toggle-123'),null);
+responder=async()=>({ok:true,json:async()=>({success:true,settings:state.settings})});
+await saveSettings();
+assert.equal('inventory_group_by_game' in JSON.parse(requests[2].options.body),false);
+""")
+
+
+def test_group_save_rolls_back_on_errors_and_does_not_replace_other_settings():
+    run_inventory(r"""
+const button=document.getElementById('inventory-group-by-game');
+const snapshot=(value,rev)=>({games_to_watch:['Current'],inventory_group_by_game:value,
+ inventory_group_by_game_revision:rev});
+state.campaigns={one:campaign('one',{game_id:'123'}),two:campaign('two',{game_id:'123'})};
+updateSettingsUI(snapshot(false,0),true);
+assert.equal(button.disabled,false);
+for(const response of [{ok:false},{ok:true,json:async()=>({success:false})},
+ {ok:true,json:async()=>({success:true,settings:{}})},null]){
+ responder=async()=>{if(!response) throw new Error('offline'); return response;};
+ const save=setInventoryGroupMode(true);
+ assert.equal(button.getAttribute('aria-pressed'),'true');
+ assert.ok(document.getElementById('inventory-group-toggle-123'));
+ await save;
+ assert.equal(button.getAttribute('aria-pressed'),'false');
+ assert.equal(document.getElementById('inventory-group-toggle-123'),null);
+ assert.equal(state.settings.inventory_group_by_game,false);
+}
+assert.equal(toasts.length,4);
+let release;
+responder=()=>new Promise(resolve=>{release=resolve;});
+const saving=setInventoryGroupMode(true);await Promise.resolve();
+updateSettingsUI(snapshot(false,0),true);
+assert.equal(button.getAttribute('aria-pressed'),'true','keep pending intent over an older broadcast');
+release({ok:true,json:async()=>({success:true,settings:{...snapshot(true,1),games_to_watch:['Old']}})});
+await saving;
+assert.deepEqual(state.settings.games_to_watch,['Current']);
+assert.equal(state.settings.inventory_group_by_game,true);
+updateSettingsUI(snapshot(false,2),false);
+updateSettingsUI(snapshot(false,0),true);
+assert.equal(state.settings.inventory_group_by_game,true,'unrelated HTTP and stale broadcasts cannot overwrite');
+const late=setInventoryGroupMode(false);await Promise.resolve();
+updateSettingsUI(snapshot(true,3),true);
+release({ok:true,json:async()=>({success:true,settings:snapshot(false,2)})});
+await late;
+assert.equal(button.getAttribute('aria-pressed'),'true');
+assert.equal(state.settings.inventory_group_by_game_revision,3);
+updateSettingsUI(snapshot(false,4),true);
+assert.equal(button.getAttribute('aria-pressed'),'false','a newer reconnect wins');
+""", with_settings=True)
+
+
+def test_group_mode_queues_rapid_changes_and_rolls_back_to_last_success():
+    run_inventory(r"""
+const button=document.getElementById('inventory-group-by-game');
+state.settings.inventory_group_by_game=false;
+let release;
+responder=()=>new Promise(resolve=>{release=resolve;});
+const first=setInventoryGroupMode(true),second=setInventoryGroupMode(false);
+await Promise.resolve();
+assert.equal(requests.length,1);
+assert.equal(button.getAttribute('aria-pressed'),'false');
+release({ok:true,json:async()=>({success:true,settings:{inventory_group_by_game:true}})});
+await first;
+assert.equal(requests.length,2);
+assert.equal(button.getAttribute('aria-pressed'),'false');
+release({ok:false});await second;
+assert.equal(button.getAttribute('aria-pressed'),'true');
+assert.equal(toasts.length,1);
 """)
 
 
@@ -956,11 +1025,11 @@ def test_group_mode_does_not_save_a_local_mining_list_before_settings_load():
     run_inventory(r"""
 gameWatchWrites.confirmed=null;
 state.settings={games_to_watch:['Local only']};
-const reportSettingsError=()=>{};
-setInventoryGroupMode(true);
-await gameWatchWrites.tail;
+applyInventoryViewMode(false);
+assert.equal(document.getElementById('inventory-group-by-game').disabled,true);
+await setInventoryGroupMode(true);
 assert.equal(requests.length,0);
-assert.equal(state.settings.inventory_group_by_game,true);
+assert.equal(inventoryGroupingEnabled(),false);
 """)
 
 
