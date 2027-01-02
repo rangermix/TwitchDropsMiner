@@ -84,7 +84,7 @@ class WebsocketPool:
         await ws.stop(remove=True)
         del self._retiring[ws]
 
-    def _room(self) -> int:
+    def free_slots(self) -> int:
         return MAX_WEBSOCKETS * WS_TOPICS_LIMIT - sum(len(ws.topics) for ws in self.websockets)
 
     def is_optional(self, name: str) -> bool:
@@ -101,7 +101,7 @@ class WebsocketPool:
         """Subscribe one optional group only if every topic fits in spare capacity."""
         names = set(map(str, topics))
         if (
-            not self.running or len(names) > self._room()
+            not self.running or len(names) > self.free_slots()
             or any(names.intersection(ws.topics) for ws in self.websockets)
         ):
             return False
@@ -133,7 +133,7 @@ class WebsocketPool:
         if not topics_set:
             # none left to add
             return
-        if self._optional and len(topics_set) > self._room():
+        if self._optional and len(topics_set) > self.free_slots():
             # A discovery can fill all 199 channel slots before idle watching stops.
             callbacks = set(self._optional.values())
             self.remove_topics(self._optional)

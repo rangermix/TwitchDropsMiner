@@ -44,9 +44,11 @@ class IdleEvents:
         self._raid: tuple[str, float] | None = None
         self._closed_raid: str | None = None
 
-    def _current_user(self) -> int | None:
-        auth = getattr(self._twitch, "_auth_state", None)
-        if auth is None or not auth.logged_in or self._twitch._changing_auth:
+    @staticmethod
+    def current_user(twitch: Twitch) -> int | None:
+        """Bind consent and action dispatch to the same authenticated account."""
+        auth = getattr(twitch, "_auth_state", None)
+        if auth is None or auth.logged_in is not True or twitch._changing_auth:
             return None
         user_id = getattr(auth, "user_id", None)
         return user_id if type(user_id) is int and user_id > 0 else None
@@ -61,7 +63,7 @@ class IdleEvents:
         return (
             self.channel is channel
             and self._idle.may_act(channel, setting)
-            and self.user_id is not None and self.user_id == self._current_user()
+            and self.user_id is not None and self.user_id == self.current_user(self._twitch)
             and channel._stream is not None and self._broadcast == channel._stream.broadcast_id
             and self._twitch.websocket.running
             and all(self._registered(topic, connected=True) for topic in self._topics)
@@ -101,7 +103,7 @@ class IdleEvents:
             topics.append(self._topic("Channel", "Raid", channel.id, self.process_raid, admit=self._accept_raid))
         if self._idle.may_act(channel, "predictions_enabled") and self.predictions.policy(user_id):
             # Never take the slot of an enabled raid listener for only half the pair.
-            room = self._twitch.websocket._room() + sum(self._registered(t) for t in self._topics)
+            room = self._twitch.websocket.free_slots() + sum(self._registered(t) for t in self._topics)
             if room >= len(topics) + 2:
                 topics.append(self._topic("User", "Predictions", user_id, self.predictions.process_account))
                 topics.append(self._topic("Channel", "Predictions", channel.id, self.predictions.process_event))
@@ -120,7 +122,7 @@ class IdleEvents:
             task.cancel()
 
     async def follow(self, channel: IdleChannel | None) -> None:
-        user_id = self._current_user() if channel is not None else None
+        user_id = self.current_user(self._twitch) if channel is not None else None
         broadcast = channel._stream.broadcast_id if channel and channel._stream else None
         wanted = self._wanted(channel, user_id) if channel and user_id is not None else []
         if (
@@ -133,7 +135,7 @@ class IdleEvents:
             await asyncio.gather(*self._tasks, return_exceptions=True)
         if (
             channel is not None and wanted and user_id is not None
-            and user_id == self._current_user() and channel._stream is not None
+            and user_id == self.current_user(self._twitch) and channel._stream is not None
             and channel._stream.broadcast_id == broadcast
             and self._wanted(channel, user_id) == wanted
             and self._twitch.websocket.add_optional_topics(wanted, on_evict=self.cancel)

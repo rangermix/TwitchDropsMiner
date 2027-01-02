@@ -4,18 +4,22 @@ import asyncio
 import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import pytest_asyncio
 
-from src.config import GQL_OPERATIONS, MAX_CHANNELS, WebsocketTopic
+from src.api.gql_client import GQLClient
+from src.api.http_client import HTTPClient
+from src.auth.session_bundle import SessionError
+from src.config import GQL_OPERATIONS, MAX_CHANNELS, ClientType, State, WebsocketTopic
 from src.config.settings import Settings
 from src.services.idle_events import IdleEvents
 from src.services.idle_ledger import IdleLedger
 from src.services.predictions import Prediction
 from tests.test_idle_raids import miner as miner
 from tests.test_idle_watch import ban_reply
+from tests.test_imported_session import bundle_data, imported, login, transport
 from tests.test_prediction_settings import policy
 
 
@@ -260,3 +264,89 @@ async def test_no_consent_on_different_account(watch):
     await watch.events.follow(watch.current)
     assert not any(ws.topics for ws in watch.websocket.websockets)
     watch.gql_request.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("browser", [False, True])
+@pytest.mark.parametrize("cause", ["unknown", "user_changed", "window_closed", "manual_bet"])
+async def test_both_transports_recheck_actual_mutation_or_send_only_once(watch, browser, cause, tmp_path):
+    tw = watch
+    tw._state = State.IDLE
+    auth = tw._auth_state
+    auth._twitch = tw
+    auth.headers = MagicMock(return_value={})
+    auth.validate = AsyncMock(return_value=auth)
+    auth.browser_active = browser
+    http = HTTPClient(tw.settings, tw.gui, tw, ClientType.WEB)
+    gql = GQLClient(http, auth, ClientType.WEB)
+
+    async def request(op):
+        if op["operationName"] == "ChannelPointsContext":
+            return balance()
+        return await gql.request(op)
+
+    async def before_dispatch(*args):
+        if cause == "user_changed":
+            tw._auth_state.user_id = 43
+        if cause == "window_closed":
+            tw.now += 10
+        if cause == "manual_bet":
+            await tw.socket.topics[ACCOUNT](manual())
+        return SimpleNamespace(timeout=SimpleNamespace(total=10), request=send)
+
+    tw.gql_request = request
+    if browser:
+        client = transport()
+        tw._browser = imported(tmp_path, [1000], client)
+        await tw._browser.install(bundle_data())
+        await tw._browser.authenticate(login())
+        tw._browser.authenticate = before_dispatch
+        client.request = send = AsyncMock(side_effect=SessionError("AUTH"))
+    else:
+        http.get_session = before_dispatch
+        send = AsyncMock(side_effect=TimeoutError())
+    await tw.socket.topics[CHANNEL](event())
+    await tw.socket.topics[CHANNEL](event())
+    if cause == "unknown":
+        send.assert_awaited_once()
+        assert send.await_args.kwargs["body" if browser else "json"]["operationName"] == "MakePrediction"
+        if not browser:
+            assert send.await_args.kwargs["allow_redirects"] is False
+    else:
+        send.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_pair_never_takes_lone_raid_slot(watch):
+    tw = watch
+    await tw.events.follow(None)
+    tw.settings.join_raids = True
+    required = [
+        WebsocketTopic("Channel", name, i, AsyncMock()) for i in range(MAX_CHANNELS)
+        for name in ("StreamUpdate", "StreamState")
+    ]
+    tw.websocket.add_topics(required)
+    await tw.events.follow(tw.current)
+    assert [str(t) for t in tw.events._topics] == ["raid.1"]
+    tw.websocket.remove_topics([str(required[-1])])
+    await tw.events.follow(tw.current)
+    assert set(map(str, tw.events._topics)) == {"raid.1", ACCOUNT, CHANNEL}
+
+
+@pytest.mark.asyncio
+async def test_timer_uses_last_valid_votes_and_fresh_balance(watch, monkeypatch):
+    tw = watch
+    # Pause at the timer boundary so an updated tally and balance arrive first.
+    async def advance_clock(coro, timeout):
+        assert timeout == 52
+        updated = event(kind="event-updated", opened=NOW - 2)
+        updated["data"]["event"]["outcomes"][1]["total_users"] = 50
+        await tw.socket.topics[CHANNEL](updated)
+        tw.balance = balance(800)
+        tw.now += 52
+        return await asyncio.wait_for(coro, timeout=0)
+
+    monkeypatch.setattr("src.services.predictions.asyncio", SimpleNamespace(wait_for=advance_clock))
+    await tw.socket.topics[CHANNEL](event(opened=NOW - 2))
+    [bet] = tw.bets
+    assert bet["outcomeID"] == "right" and bet["points"] == 40

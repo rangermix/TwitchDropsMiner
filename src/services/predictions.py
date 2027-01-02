@@ -160,9 +160,10 @@ class Predictions:
         self, channel: IdleChannel, user_id: int, policy: JsonType, event: Prediction,
     ) -> None:
         def current() -> bool:
+            now = time()
             return (
                 self._pending is event and self._events.user_id == user_id
-                and 1 < event.closes - time() <= 6
+                and event.opened <= now and 1 < event.closes - now <= 7
                 and self._events.may_act(channel, "predictions_enabled")
                 and self.policy(user_id) == policy
                 and self._covered(channel.id, user_id, event.opened)

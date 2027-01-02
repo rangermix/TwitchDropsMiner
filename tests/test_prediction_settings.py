@@ -77,7 +77,7 @@ async def test_save_failure_does_not_authorize_spending(path):
     policy(enabled=1), policy(enabled="true"), policy(strategy="smart"), policy(strategy=[]),
     policy(percent=0), policy(percent=101), policy(percent=True), policy(percent="2"), policy(percent=3.5),
     policy(maximum=9), policy(maximum=250_001), policy(maximum="100"), policy(maximum=20.0),
-    policy(revision=True), policy(revision=-1),
+    policy(revision=True), policy(revision=-1), policy(revision=2**53), policy(user_id=2**53),
 ])
 def test_bad_file_or_update_never_enables_fallback_spending(path, bad):
     path.write_text(json.dumps({"predictions": bad, "dark_mode": True}), encoding="utf-8")
