@@ -19,6 +19,8 @@ with Python, third-party hosting, and services operated for other users are not 
 ![Twitch Drops Miner web dashboard in light and dark mode](./screenshot.png)
 
 - Choose and prioritize games, or let TDM discover available campaigns.
+- With an image built from the latest source,
+  [show current drop progress on another dashboard](docs/usage.md#show-mining-progress-on-another-dashboard).
 - [Mine other eligible games as fallback](docs/usage.md#choose-games-and-priorities)
   while preserving your saved priority list.
 - [Reorder the wanted queue on Main](docs/usage.md#change-the-queue-order-temporarily)

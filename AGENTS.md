@@ -264,6 +264,10 @@ lang/                # Translation JSON files (20 languages)
 
 - REST API endpoints: `/api/status`, `/api/channels`, `/api/campaigns`, `/api/settings`, `/api/session`, `/api/session/finish`, `/api/session/retry`, `/api/session/logout`, `/api/session/vnc`, `/api/reload`, `/api/cache/clear`, `/api/close`, `/api/version`, `/api/history`, `/api/history/export.csv`, `/api/history/stats`
 - Socket.IO server for real-time bi-directional communication
+- `GET /api/status` follows the usual dashboard access rules. Report `current_drop`
+  only if the displayed drop is the same object in the latest inventory and
+  `Twitch.can_watch(channel, drop=...)` permits mining it now. Return `null` during
+  pauses or stale display updates. Keep coverage in `tests/test_status_api.py`.
 - Keep the short grace period for queued console lines before Uvicorn closes dashboard
   connections on both miner and signal exits. Cancellation must still close connections.
 - The dashboard replaces its channel list on Socket.IO reconnect and batch updates.

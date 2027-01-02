@@ -997,9 +997,9 @@ class Twitch:
             status_text = _.t["status"]["watching"].format(channel=channel.name)
         self.gui.status.update(status_text)
 
-    def can_watch(self, channel: Channel) -> bool:
+    def can_watch(self, channel: Channel, *, drop: TimedDrop | None = None) -> bool:
         """Delegate to WatchService."""
-        return self.is_mining_time() and self._watch_service.can_watch(channel)
+        return self.is_mining_time() and self._watch_service.can_watch(channel, drop=drop)
 
     def can_keep_watching(self, channel: Channel) -> bool:
         """Automatic retention must honor the selected game, unlike an explicit pick."""
