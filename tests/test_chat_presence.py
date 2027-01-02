@@ -297,6 +297,27 @@ async def test_disconnect_retries_with_backoff_without_logging_payloads(chat, ca
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("pair", [
+    {"join_chat": True}, {"join_chat_revision": 7}, {"join_chat": 1, "join_chat_revision": 7},
+    *({"join_chat": True, "join_chat_revision": revision}
+      for revision in (-1, 2**52, 2**53 - 1, 2**53, False, "1", 1.5, None)),
+])
+async def test_invalid_saved_chat_pair_is_off_visible_and_can_be_enabled(tmp_path, monkeypatch, pair):
+    path = tmp_path / "settings.json"
+    monkeypatch.setattr("src.config.settings.SETTINGS_PATH", path)
+    path.write_text(json.dumps({**pair, "idle_channels": ["one"]}), encoding="utf-8")
+    settings = Settings()
+    manager = SettingsManager(AsyncMock(), settings, MagicMock())
+    snapshot = manager.get_settings()
+    assert snapshot["join_chat"] is settings.join_chat is False
+    assert snapshot["join_chat_revision"] == 0 and type(settings.join_chat_revision) is int
+    assert settings.idle_channels == ["one"]
+    manager.update_settings({"join_chat": True})
+    saved = Settings()
+    assert saved.join_chat is True and saved.join_chat_revision == 1
+
+
+@pytest.mark.asyncio
 async def test_chat_setting_is_strict_independent_and_only_applied_after_saving(tmp_path, monkeypatch):
     path = tmp_path / "settings.json"
     monkeypatch.setattr("src.config.settings.SETTINGS_PATH", path)

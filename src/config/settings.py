@@ -178,6 +178,22 @@ class IdleChannelSettings:
         return logins
 
 
+class IdleActionSettings:
+    """Never run an opt-in that the dashboard cannot read or safely change."""
+
+    @staticmethod
+    def valid_revision(value: object) -> bool:
+        # Leave headroom for live edits below JavaScript's safe integer limit.
+        return type(value) is int and 0 <= value < 2**52
+
+    @classmethod
+    def normalize_opt_in(cls, settings: dict[str, Any], key: str) -> None:
+        revision = f"{key}_revision"
+        if not isinstance(settings.get(key), bool) or not cls.valid_revision(settings.get(revision)):
+            settings[key] = False
+            settings[revision] = 0
+
+
 class NotificationEventSettings:
     """Validate which events send Discord and Telegram notifications."""
 
@@ -304,6 +320,7 @@ class Settings:
         except ValueError:
             logger.warning("Invalid idle_channels in settings.json. Idle watching is off.")
             settings["idle_channels"] = []
+        IdleActionSettings.normalize_opt_in(settings, "join_chat")
         merge_json(settings, default_settings)
         # Generic merging removes unknown dictionary keys, including Twitch IDs.
         settings["auto_claim"] = auto_claim
