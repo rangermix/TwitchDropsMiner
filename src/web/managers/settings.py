@@ -8,7 +8,7 @@ import logging
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from src.config.reward_priority import RewardPriority
+from src.config.reward_priority import CrossGameRewards, RewardPriority
 from src.config.settings import (
     AutoClaimPolicy,
     ChannelLoginSettings,
@@ -59,16 +59,14 @@ class SettingsManager:
         console: ConsoleOutputManager,
         on_change: Callable[[], None] | None = None,
         on_games_change: Callable[[], None] | None = None,
-        on_auto_claim_change: Callable[[], None] | None = None,
-        on_ignored_campaigns_change: Callable[[set[str]], None] | None = None,
+        on_policy_refresh: Callable[[set[str] | None, bool], None] | None = None,
     ):
         self._broadcaster = broadcaster
         self._settings = settings
         self._console = console
         self._on_change = on_change
         self._on_games_change = on_games_change
-        self._on_auto_claim_change = on_auto_claim_change
-        self._on_ignored_campaigns_change = on_ignored_campaigns_change
+        self._on_policy_refresh = on_policy_refresh
         self._available_games: list[str] = []
         # Console lines and side effects of applied fields, run only after a successful save.
         self._pending_effects: list[Callable[[], None]] = []
@@ -147,6 +145,9 @@ class SettingsManager:
         requested_reward_priority = settings_data.get("reward_priority")
         if requested_reward_priority is not None:
             requested_reward_priority = RewardPriority.normalize(requested_reward_priority)
+        cross_game_rewards = settings_data.get("cross_game_rewards")
+        if cross_game_rewards is not None:
+            cross_game_rewards = CrossGameRewards.normalize(cross_game_rewards)
         previous_priority_list_only = getattr(self._settings, "priority_list_only", True)
         requested_priority_list_only = settings_data.get("priority_list_only")
         priority_mode_changed = (
@@ -311,6 +312,9 @@ class SettingsManager:
         should_trigger_update |= self.check_and_update_setting(
             "mining_benefits", settings_data.get("mining_benefits"), True
         )
+        if self.check_and_update_setting("cross_game_rewards", cross_game_rewards, True):
+            self._settings.cross_game_rewards_revision += 1
+            should_trigger_update = True
         should_trigger_update |= self.check_and_update_setting(
             "mining_hours",
             requested_hours,
@@ -365,11 +369,10 @@ class SettingsManager:
 
         if should_trigger_update and self._on_change:
             self._on_change()
-        if auto_claim_changed and self._on_auto_claim_change:
-            self._on_auto_claim_change()
-        if ignored_changed and self._on_ignored_campaigns_change:
-            changed_ids = set(snapshot["ignored_campaigns"]) ^ set(self._settings.ignored_campaigns)
-            self._on_ignored_campaigns_change(changed_ids)
+        if should_trigger_update and self._on_policy_refresh:
+            changed_ids = (set(snapshot["ignored_campaigns"]) ^ set(self._settings.ignored_campaigns)
+                           if ignored_changed else None)
+            self._on_policy_refresh(changed_ids, auto_claim_changed)
 
         return response_settings
 

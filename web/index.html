@@ -330,6 +330,16 @@
                         <label><input type="checkbox" id="reward-priority-enabled"><span id="reward-priority-enable-label"></span></label>
                         <div id="reward-priority-order" class="reward-type-list"></div>
                         <p id="reward-priority-error" role="alert" hidden></p>
+                        <fieldset id="cross-game-rewards" aria-describedby="cross-game-rewards-help" disabled>
+                            <legend id="cross-game-rewards-title"></legend>
+                            <p id="cross-game-rewards-help" class="help-text"></p>
+                            <div class="filter-checkboxes">
+                                <label class="filter-checkbox"><input id="cross-game-BADGE" type="checkbox" value="BADGE"><span></span></label>
+                                <label class="filter-checkbox"><input id="cross-game-EMOTE" type="checkbox" value="EMOTE"><span></span></label>
+                                <label class="filter-checkbox"><input id="cross-game-UNKNOWN" type="checkbox" value="UNKNOWN"><span></span></label>
+                            </div>
+                        </fieldset>
+                        <p id="cross-game-rewards-error" class="help-text" role="alert" hidden></p>
                     </section>
                     <section class="settings-section">
                         <h2 id="settings-hours-header">Mining Hours</h2>
@@ -420,7 +430,7 @@
                             priority).</p>
 
                     <label>
-                            <input type="checkbox" id="priority-list-only" checked> Priority list only (mine selected games only)
+                            <input type="checkbox" id="priority-list-only" checked> Priority list only
                         </label>
 
                         <div class="games-filter">
@@ -453,9 +463,8 @@
                     </section>
                     <section class="settings-section">
                         <h2 id="settings-excluded-games-header">Excluded games</h2>
-                        <p id="settings-excluded-games-help" class="help-text">Enter one full game name per line. When
-                            Priority list only is off, these games are not mined automatically. Games in the Mining list
-                            are still mined.</p>
+                        <p id="settings-excluded-games-help" class="help-text">Enter one full game name per line.
+                            These games are skipped automatically unless they are in your Mining list.</p>
                         <textarea id="excluded-games" rows="5" disabled aria-labelledby="settings-excluded-games-header" aria-describedby="settings-excluded-games-help"></textarea>
                     </section>
                 </div>

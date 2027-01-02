@@ -9,7 +9,7 @@ from typing import Any, Literal, TypedDict, cast
 from yarl import URL
 
 from src.config import DEFAULT_LANG, SETTINGS_PATH
-from src.config.reward_priority import RewardPriority
+from src.config.reward_priority import CrossGameRewards, RewardPriority
 from src.utils import DropIgnorePolicy, json_load, json_save, merge_json
 
 
@@ -65,6 +65,8 @@ default_settings = {
     "ignored_campaigns": [],
     "priority_list_only": True,
     "reward_priority": [],
+    "cross_game_rewards": [],
+    "cross_game_rewards_revision": 0,
     "inventory_filters": {
         "game_name_search": [],
         "show_active": False,
@@ -278,6 +280,8 @@ class Settings:
     language: str
     last_notified_releases: dict[str, str]
     reward_priority: list[str]
+    cross_game_rewards: list[str]
+    cross_game_rewards_revision: int
     preferred_channels: list[str]
     preferred_channels_revision: int
     preferred_stream_tags: list[str]
@@ -324,6 +328,7 @@ class Settings:
         if "mining_hours" in settings:
             settings["mining_hours"] = MiningHoursSettings.normalize(settings["mining_hours"])
         settings["reward_priority"] = RewardPriority.normalize(settings.get("reward_priority", []))
+        settings["cross_game_rewards"] = CrossGameRewards.normalize(settings.get("cross_game_rewards", []))
         auto_claim = AutoClaimPolicy.merge(settings.pop("auto_claim", {}))
         # Early builds stored a single release version. Preserve their announce-once behavior.
         last_notified = settings.pop("last_notified_release", None)
@@ -356,7 +361,10 @@ class Settings:
             settings["idle_channels"] = []
         merge_json(settings, default_settings)
         # Invalid revisions would leave saved lists invisible and disabled in the dashboard.
-        for revision in ("idle_channels_revision", "preferred_channels_revision", "preferred_stream_tags_revision"):
+        for revision in (
+            "idle_channels_revision", "preferred_channels_revision", "preferred_stream_tags_revision",
+            "excluded_games_revision", "cross_game_rewards_revision",
+        ):
             if not self.valid_revision(settings[revision]):
                 settings[revision] = 0
         # Generic merging removes unknown dictionary keys, including Twitch IDs.
@@ -377,6 +385,7 @@ class Settings:
 
     def save(self) -> None:
         self.reward_priority = RewardPriority.normalize(self.reward_priority)
+        self.cross_game_rewards = CrossGameRewards.normalize(self.cross_game_rewards)
         self.mining_hours = MiningHoursSettings.normalize(self.mining_hours)
         self.drop_name_blacklist = DropIgnorePolicy.normalize_keywords(
             self.drop_name_blacklist

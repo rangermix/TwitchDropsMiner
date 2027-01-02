@@ -1661,6 +1661,11 @@ header h1 {
 
 /* Reward types: one list for mined types and their optional preferred order */
 .reward-type-list { margin: 12px 0 0; max-width: 480px; }
+#cross-game-rewards { margin-top: 20px; border: 0; padding: 0; min-width: 0; }
+#cross-game-rewards legend { padding: 0; font-weight: 600; }
+#cross-game-rewards label { display: flex; margin: 0; gap: 0; }
+#cross-game-rewards label:has(:disabled) { opacity: .6; cursor: default; }
+#cross-game-rewards-error { color: var(--error-color); }
 .reward-type-row .reward-type-label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; margin: 0; cursor: pointer; }
 .reward-type-row .reward-type-label input[type="checkbox"] { margin: 0; }
 .reward-type-excluded { color: var(--text-secondary); font-size: 12px; white-space: nowrap; }

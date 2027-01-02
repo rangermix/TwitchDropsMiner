@@ -97,7 +97,8 @@ game that is not yet selected, keeping your existing order.
 
 Version 2.3.0 adds **Priority list only**, enabled by default; it now sits in
 **Settings → Games** above the game list.
-Leave it enabled to mine only games in **Mining list**. Disable it to prefer
+Leave it enabled to mine games in **Mining list** and any
+[reward types you explicitly allow outside the list](#reward-types). Disable it to prefer
 those games, then mine other eligible games whenever no selected game can currently
 be progressed. Other games stay out of your saved list, so you can keep a short list
 of favorites. With an empty list, disabling this option allows all eligible games.
@@ -118,6 +119,18 @@ if you exclude the game you are watching.
 
 **Settings → Mining → Reward types** lists the four reward types. Untick a type to stop mining
 it. These mining choices are separate from the Inventory tab's display filters.
+
+With **Priority list only** on, use **Rewards outside the Mining list** to include
+chat badges, chat emotes or other rewards from unlisted games. Each option starts
+off. Enable the corresponding type above it first. Listed games come first, even
+if you rank badges highest. **Excluded games** and normal account-link rules still
+apply. Turning **Priority list only** off restores ordinary fallback for all enabled
+types and keeps your choices for the next time you turn it on.
+
+For example, select **Chat badge** to earn badges without adding every game to
+your list. TDM will watch a prerequisite needed for a badge and stop targeting that
+game when no selected reward remains. Twitch may also credit a game item during
+the same watch or include one in the same drop. Your claim settings still apply.
 
 Ordering is optional and disabled by default. Enable **Prefer reward types in this
 order**, then drag the rows or enter a position number, as in the Mining list. Changes

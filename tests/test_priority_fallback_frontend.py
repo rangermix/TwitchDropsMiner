@@ -69,6 +69,12 @@ assert.equal(state.settings.games_to_watch, games, 'fallback must not extend the
 state.settings.priority_list_only = true;
 renderChannels();
 assert.deepEqual(names(), ['Watching', 'Selected']);
+const lastWantedTree = [{game_name:'ANOTHER GAME'}];
+state.settings.cross_game_rewards = ['BADGE'];
+renderChannels();
+assert.deepEqual(names(), ['Watching', 'Fallback', 'Selected']);
+assert.deepEqual(games, ['rust']);
+state.settings.cross_game_rewards = [];
 state.settings.games_to_watch = [];
 renderChannels();
 assert.equal(container.children.length, 4, 'an empty selected list keeps the existing all-games behavior');

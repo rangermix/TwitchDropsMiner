@@ -345,7 +345,8 @@ GitHub credits pull request authors here after their changes are merged.
 them into a preferred order; earlier reward deadlines break ties. Position fields also
 support keyboard editing; Tab moves normally while changes save, and settings updates
 keep your chosen reward or game control focused.
-[Reward types](docs/usage.md#reward-types) explains the ordering.
+You can also mine chat badges, emotes and other rewards outside your Mining list
+while keeping game rewards limited to selected games. See [Reward types](docs/usage.md#reward-types).
 
 The sign-in page also offers an advanced existing-session token option. See the
 [authentication guide](docs/authentication.md) for clipboard controls and recovery.

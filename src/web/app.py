@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StrictBool, StrictInt, StrictStr, field_validator
 
 from src.config.paths import DATA_DIR
-from src.config.reward_priority import RewardPriority
+from src.config.reward_priority import CrossGameRewards, RewardPriority
 from src.config.settings import (
     CONNECTION_QUALITY_RANGE,
     REFRESH_INTERVAL_MINUTES_RANGE,
@@ -103,6 +103,7 @@ class SettingsUpdate(BaseModel):
     prefer_followed_channels: StrictBool | None = None
     prefer_small_streamers: StrictBool | None = None
     reward_priority: list[str] | None = None
+    cross_game_rewards: list[str] | None = None
     proxy: str | None = None
     connection_quality: StrictInt | None = Field(
         default=None, ge=CONNECTION_QUALITY_RANGE[0], le=CONNECTION_QUALITY_RANGE[1]
@@ -125,6 +126,11 @@ class SettingsUpdate(BaseModel):
     @classmethod
     def validate_reward_priority(cls, value: list[str] | None) -> list[str] | None:
         return RewardPriority.normalize(value) if value is not None else None
+
+    @field_validator("cross_game_rewards")
+    @classmethod
+    def validate_cross_game_rewards(cls, value: list[str] | None) -> list[str] | None:
+        return CrossGameRewards.normalize(value) if value is not None else None
 
     @field_validator("mining_hours")
     @classmethod

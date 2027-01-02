@@ -700,7 +700,9 @@ the 500 most recent distinct valid IDs on load and save. Repeated requests must
 not reorder choices. `DropIgnorePolicy.evaluate(campaign_ignored=True)` gives every
 unclaimed drop the `campaign` reason. Preserve the usual automatic and manual
 claim rules. On save, immediately refresh the affected cards (including any
-eviction) and wanted queue. A pause may indefinitely defer the mining update.
+  eviction) and wanted queue. A pause may indefinitely defer the mining update.
+  Keep one immediate queue broadcast per ignore or undo in `_refresh_mining_policy`,
+  after updating the cards. Check the mining schedule only once per refresh.
 Preserve a running batch's single publication. Keep the undo button and manual
 claim links visible with Finished off, including inside groups. Place Ignore
 under the dates to preserve Add and Link account alignment.
@@ -1667,6 +1669,13 @@ offsets, and translated UI behavior.
 
 - Keep the public reward-type and ordering guide in `docs/usage.md#reward-types`,
   within the existing eight-guide wiki publication surface.
+- `cross_game_rewards` defaults to an empty set of exceptions. With strict list mode
+  on, intersect enabled BADGE, EMOTE and UNKNOWN choices with `mining_benefits`
+  for unlisted, non-excluded games only. Keep explicit games ahead of these games.
+  `DropsCampaign.mining_targets` narrows selection to eligible reward branches and
+  their unclaimed prerequisites. Keep inventory and actual claims independent.
+  Save the choices separately and use `cross_game_rewards_revision` to discard
+  stale replies. See `tests/test_cross_game_rewards.py` and its frontend companion.
 - `reward_priority` defaults to `[]` (disabled); enabled values must be an exact
   permutation of BADGE, EMOTE, DIRECT_ENTITLEMENT, UNKNOWN. `RewardPriority` owns
   normalization and shared type/deadline ranking. Preserve selected-game precedence
