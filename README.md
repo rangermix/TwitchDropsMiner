@@ -22,7 +22,7 @@ with Python, third-party hosting, and services operated for other users are not 
 - With an image built from the latest source,
   [show current drop progress on another dashboard](docs/usage.md#show-mining-progress-on-another-dashboard).
 - [Mine other eligible games as fallback](docs/usage.md#choose-games-and-priorities)
-  while preserving your saved priority list.
+  and exclude games by name. Games in your Mining list always take priority.
 - [Reorder the wanted queue on Main](docs/usage.md#change-the-queue-order-temporarily)
   until restart, without changing your saved Mining list. Channel selection follows
   this order among campaigns the channel can earn. In v2.5.0, queue rows also show
