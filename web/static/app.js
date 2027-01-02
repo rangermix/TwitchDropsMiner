@@ -1900,10 +1900,10 @@ function reconcileMiningOptIns(settings, authoritative, changedFields) {
 }
 
 // Only initial state, socket updates and a field's own POST can confirm its value.
-function acceptsSettingsRevision(settings, key, authoritative) {
+function acceptsSettingsRevision(settings, key, authoritative, restarted = false) {
     const revision = settings[key];
     return authoritative && (Number.isSafeInteger(revision)
-        ? revision >= (state.settings[key] ?? 0)
+        ? revision >= (restarted ? 0 : state.settings[key] ?? 0)
         : revision === undefined && state.settings[key] === undefined);
 }
 
@@ -1920,11 +1920,19 @@ function acceptInventoryGrouping(settings, authoritative) {
 function acceptListSetting(key, settings, authoritative) {
     const current = state.settings;
     const revisionKey = `${key}_revision`;
-    if (acceptsSettingsRevision(settings, revisionKey, authoritative) && Array.isArray(settings[key])) {
+    const instance = state.pauseInstance ?? null;
+    const restarted = (state[`${key}_instance`] ?? null) !== instance;
+    if ((settings.idle_instance_id ?? null) === instance && Array.isArray(settings[key])
+        && acceptsSettingsRevision(settings, revisionKey, authoritative, restarted)) {
+        if (restarted) {
+            // A restored miner may have lower revisions. Detach writes queued for the old miner.
+            state[`${key}_instance`] = instance;
+            state[`${key}_save`] = null;
+        }
         const box = document.getElementById(key.replaceAll('_', '-'));
         if (box && !state[`${key}_save`]) {
             // Focus alone is not an edit. Reconnects must replace a pristine list.
-            if (!current[key] || box.value === current[key].join('\n')) {
+            if (restarted || !current[key] || box.value === current[key].join('\n')) {
                 box.value = settings[key].join('\n');
             }
             box.disabled = false;
@@ -3306,13 +3314,17 @@ async function saveListSetting(key) {
     const box = document.getElementById(key.replaceAll('_', '-'));
     if (!Array.isArray(state.settings[key])) return;
     const draft = box.value;
+    const instance = state[`${key}_instance`] ?? null;
+    const isCurrent = () => (state.pauseInstance ?? null) === instance;
     const save = (state[`${key}_save`] || Promise.resolve()).then(async () => {
+        if (!isCurrent()) return;
         let invalid = false;
         try {
             const response = await fetch('/api/settings', {
                 method: 'POST', headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({[key]: parseDropNameBlacklist(draft)})
+                body: JSON.stringify({[key]: parseDropNameBlacklist(draft), idle_instance_id: instance ?? undefined})
             });
+            if (!isCurrent()) return;
             if (response.status === 422 && key === 'preferred_channels') {
                 reportSettingsError(null, state.translations.gui.settings.preferred_channels_invalid);
                 return;
@@ -3320,16 +3332,19 @@ async function saveListSetting(key) {
             invalid = response.status === 422;
             if (!response.ok) throw new Error('settings_save_failed');
             const data = await response.json();
-            if (data.success !== true || !Array.isArray(data.settings?.[key])) {
+            if (!isCurrent()) return;
+            if (data.success !== true || !Array.isArray(data.settings?.[key])
+                || (data.settings.idle_instance_id ?? null) !== instance) {
                 throw new Error('settings_save_failed');
             }
             Object.assign(state.settings, acceptListSetting(key, data.settings, true));
         } catch (error) {
+            if (!isCurrent()) return;
             console.error(`Failed to save ${key}:`, error);
             reportSettingsError(null, (invalid && state.translations?.gui?.settings?.[`${key}_save_error`])
                 || state.translations?.gui?.auth?.request_failed || 'Request failed. Try again.');
         } finally {
-            if (state[`${key}_save`] === save) {
+            if (isCurrent() && state[`${key}_save`] === save) {
                 state[`${key}_save`] = null;
                 // Show the normalized result or roll back. Never erase newer typing or a typo to correct.
                 if (box.value === draft && !invalid) box.value = state.settings[key].join('\n');
