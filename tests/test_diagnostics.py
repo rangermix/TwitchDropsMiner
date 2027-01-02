@@ -105,6 +105,7 @@ def test_snapshot_projects_real_campaign_and_drop_boolean_fields_strictly(tmp_pa
     campaign = add_campaign(miner, drop_data=data)
     campaign.linked = CANARY
     miner.settings.connection_quality = CANARY
+    miner.settings.idle_channels = [CANARY]
     snapshot = miner.diagnostics.snapshot(miner)
     assert snapshot["campaigns"][0]["linked"] is None
     assert snapshot["campaigns"][0]["drops"][0]["claimed"] is None

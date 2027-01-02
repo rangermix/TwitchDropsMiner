@@ -4,6 +4,7 @@
     "status": {
         "terminated": "\nAlkalmazás leállítva.\nZárja be az ablakot a kilépéshez.",
         "watching": "Nézés: {channel}",
+        "idle_watching": "Nézés tétlen időben: {channel}",
         "mining_resumed": "Bányászat folytatva",
         "goes_online": "{channel} online lesz, váltás...",
         "goes_offline": "{channel} offline lett, váltás...",
@@ -166,6 +167,9 @@
             "priority_list_only": "Csak a prioritási lista (csak a kiválasztott játékok gyűjtése)",
             "excluded_games": "Kizárt játékok",
             "excluded_games_help": "Adjon meg soronként egy teljes játéknevet. Ha a „Csak a prioritási lista” ki van kapcsolva, ezeket a játékokat a program nem bányássza automatikusan. A bányászati listán szereplő játékokat továbbra is bányássza.",
+            "idle_channels": "Nézés tétlen időben",
+            "idle_channels_help": "Adj meg legfeljebb 20 Twitch-csatornanevet fontossági sorrendben, soronként egyet. A kikapcsoláshoz hagyd üresen. Ha nincs megszerezhető drop, a TDM megpróbálja nézni a listán elsőként szereplő élő csatornát. A Twitch nézőként számolhat veled, és akár a kizárt játékokhoz is jóváírhat dropokat. Az automatikus átvételi beállításaid továbbra is érvényesek.",
+            "idle_channels_save_error": "A csatornákat nem sikerült menteni. Adjon meg legfeljebb 20 Twitch-csatornanevet, csak betűkkel, számjegyekkel és aláhúzásjelekkel.",
             "priority_list_only_save_error": "Nem sikerült menteni a játékprioritás beállítását. Próbálja újra.",
             "search_games": "Játékok keresése...",
             "add_game": "Játék hozzáadása",
@@ -369,6 +373,10 @@
             "skipped_drops": "{count} kihagyva",
             "ignored_keyword_reason": "Figyelmen kívül hagyva e kulcsszó miatt: {keyword}",
             "ignored_precondition_reason": "Figyelmen kívül hagyva, mert ettől függ: {drop}",
+            "ignored_campaign_reason": "Kihagyva, mert ezt a kampányt figyelmen kívül hagytad",
+            "ignore_campaign": "Kampány kihagyása",
+            "unignore_campaign": "Kampány bányászása",
+            "ignore_campaign_error": "Nem sikerült frissíteni a kihagyott kampányt. Próbáld újra.",
             "skipped_branch_reason": "Kihagyva, mert egyetlen megszerezhető jutalom sem függ ettől a droptól.",
             "reward_grants": "Megszerzések száma: {count}",
             "filters": {

@@ -4,6 +4,7 @@
     "status": {
         "terminated": "\nAplicação Finalizada.\nFeche a janela para sair do programa.",
         "watching": "Assistindo o: {channel}",
+        "idle_watching": "Assistindo sem drops: {channel}",
         "mining_resumed": "Mineração retomada",
         "goes_online": "{channel} esta ONLINE, Mudando...",
         "goes_offline": "{channel} ficou OFFLINE, Mudando...",
@@ -163,6 +164,10 @@
             "skipped_drops": "{count} ignorados na mineração",
             "ignored_keyword_reason": "Ignorado pela palavra-chave: {keyword}",
             "ignored_precondition_reason": "Ignorado porque depende de {drop}",
+            "ignored_campaign_reason": "Ignorado porque você ignorou esta campanha",
+            "ignore_campaign": "Ignorar campanha",
+            "unignore_campaign": "Minerar esta campanha",
+            "ignore_campaign_error": "Não foi possível atualizar a campanha ignorada. Tente novamente.",
             "skipped_branch_reason": "Ignorado na mineração porque nenhuma recompensa minerável depende deste drop.",
             "reward_grants": "Vezes obtido: {count}",
             "filters": {
@@ -207,6 +212,9 @@
             "priority_list_only": "Apenas lista de prioridade (minerar somente jogos selecionados)",
             "excluded_games": "Jogos excluídos",
             "excluded_games_help": "Digite um nome completo de jogo por linha. Quando \"Apenas lista de prioridade\" está desativado, esses jogos não são minerados automaticamente. Os jogos da lista de mineração continuam sendo minerados.",
+            "idle_channels": "Assistir em espera",
+            "idle_channels_help": "Insira até 20 nomes de canais da Twitch por ordem de prioridade, um por linha. Deixe em branco para desativar. Quando não há drops disponíveis, o TDM tenta assistir ao primeiro canal ao vivo. A Twitch pode contar você como espectador e conceder drops até para jogos excluídos. As configurações de resgate automático continuam valendo.",
+            "idle_channels_save_error": "Não foi possível salvar os canais. Digite até 20 nomes de canais da Twitch, usando apenas letras, números e sublinhados.",
             "priority_list_only_save_error": "Não foi possível salvar a opção de prioridade dos jogos. Tente novamente.",
             "search_games": "Procurar jogos...",
             "select_linked": "Selecionar vinculados",

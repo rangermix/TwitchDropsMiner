@@ -4,6 +4,7 @@
     "status": {
         "terminated": "\nLa aplicación se ha detenido.\nPor favor, cierre la aplicación.",
         "watching": "Mirando el canal: {channel}",
+        "idle_watching": "Mirando sin drops: {channel}",
         "mining_resumed": "Recolección reanudada",
         "goes_online": "El canal {channel} se ha conectado, cambiando...",
         "goes_offline": "El canal {channel} se ha desconectado, cambiando...",
@@ -163,6 +164,10 @@
             "skipped_drops": "{count} omitidos",
             "ignored_keyword_reason": "Ignorado por la palabra clave: {keyword}",
             "ignored_precondition_reason": "Ignorado porque depende de {drop}",
+            "ignored_campaign_reason": "Ignorado porque ignoraste esta campaña",
+            "ignore_campaign": "Ignorar campaña",
+            "unignore_campaign": "Minar esta campaña",
+            "ignore_campaign_error": "No se pudo actualizar la campaña ignorada. Inténtalo de nuevo.",
             "skipped_branch_reason": "Omitido porque ninguna recompensa obtenible depende de este drop.",
             "reward_grants": "Veces obtenido: {count}",
             "filters": {
@@ -208,6 +213,9 @@
             "priority_list_only": "Solo lista de prioridad (minar solo juegos seleccionados)",
             "excluded_games": "Juegos excluidos",
             "excluded_games_help": "Introduce un nombre de juego completo por línea. Cuando «Solo lista de prioridad» está desactivado, estos juegos no se minan automáticamente. Los juegos de la lista de minado se siguen minando.",
+            "idle_channels": "Ver canales en espera",
+            "idle_channels_help": "Introduce hasta 20 nombres de canales de Twitch por orden de prioridad, uno por línea. Deja la lista vacía para desactivar la función. Si no se pueden obtener Drops, TDM intenta ver el primer canal en directo. Twitch puede contarte como espectador y concederte Drops incluso de juegos excluidos. Se mantiene tu configuración de reclamación automática.",
+            "idle_channels_save_error": "No se pudieron guardar los canales. Introduce hasta 20 nombres de canal de Twitch, solo con letras, números y guiones bajos.",
             "priority_list_only_save_error": "No se pudo guardar la opción de prioridad de juegos. Inténtalo de nuevo.",
             "search_games": "Buscar juegos...",
             "select_linked": "Seleccionar vinculados",

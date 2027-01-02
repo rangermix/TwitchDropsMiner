@@ -388,9 +388,45 @@ assert.deepEqual([names.value,tags.value], ['user2','de']);
     )
 
 
+def test_idle_and_mining_logins_save_independently_even_when_replies_arrive_out_of_order():
+    run_javascript(
+        ["updateSettingsUI", "toggleMiningHoursRange", "saveListSetting", "parseDropNameBlacklist"],
+        PRIORITY_SETUP + r"""
+const idle = document.getElementById('idle-channels');
+const ranked = document.getElementById('preferred-channels');
+const first = {idle_channels:['idle1'], idle_channels_revision:1,
+               preferred_channels:['user1'], preferred_channels_revision:1};
+const pending = {};
+updateSettingsUI(first, true);
+global.fetch = (url, options) => new Promise(resolve => {
+    const body = JSON.parse(options.body);
+    assert.equal(Object.keys(body).length, 1);
+    const key = Object.keys(body)[0];
+    pending[key] = () => resolve({ok:true, json:async () => ({success:true, settings:{
+        ...first, ...body, [key + '_revision']:2}})});
+});
+(async () => {
+    idle.value = 'idle2';
+    ranked.value = 'user2';
+    const saveIdle = saveListSetting('idle_channels');
+    const saveRanked = saveListSetting('preferred_channels');
+    await new Promise(setImmediate);
+    pending.preferred_channels();
+    await saveRanked;
+    pending.idle_channels();
+    await saveIdle;
+    updateSettingsUI(first, true);
+    assert.deepEqual([idle.value, ranked.value], ['idle2', 'user2']);
+    assert.deepEqual(state.settings.idle_channels, ['idle2']);
+    assert.deepEqual(state.settings.preferred_channels, ['user2']);
+})().catch(error => {console.error(error);process.exitCode=1;});
+""",
+    )
+
+
 def test_preference_editors_ignore_cross_field_snapshots_and_report_invalid_logins():
     run_javascript(
-        ["updateSettingsUI", "toggleMiningHoursRange", "saveSettingsList", "parseDropNameBlacklist"],
+        ["updateSettingsUI", "toggleMiningHoursRange", "saveListSetting", "parseDropNameBlacklist"],
         PRIORITY_SETUP + r"""
 const logins = document.getElementById('preferred-channels');
 const tags = document.getElementById('preferred-stream-tags');
@@ -410,12 +446,12 @@ global.fetch = async (url, options) => {
 (async () => {
     logins.value = 'user2';
     tags.value = ' IT\nMMORPG ';
-    await saveSettingsList('preferred_stream_tags');
+    await saveListSetting('preferred_stream_tags');
     updateSettingsUI(initial, true);
     assert.equal(tags.value, 'IT\nMMORPG');
     assert.equal(logins.value, 'user2');
     logins.value = 'bad-name';
-    await saveSettingsList('preferred_channels');
+    await saveListSetting('preferred_channels');
     assert.deepEqual(writes, [{preferred_stream_tags:['IT','MMORPG']}, {preferred_channels:['bad-name']}]);
     assert.deepEqual(toasts, [['<b>invalid</b>', 'error']]);
     assert.equal(logins.value, 'user1');

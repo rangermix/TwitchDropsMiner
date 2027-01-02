@@ -19,6 +19,7 @@ from src.exceptions import RequestException
 from src.i18n import _
 from src.models import RewardCampaign
 from src.services.drop_stall import DropStall
+from src.services.idle_watch import IdleWatch
 from src.utils import task_wrapper
 
 
@@ -53,6 +54,7 @@ class WatchService:
         """
         self._twitch = twitch
         self.stall = DropStall(twitch)
+        self.idle = IdleWatch(twitch)
         self.watch_epoch = 0
         # Channel, broadcast, and monotonic completion time (read by HealthMonitor).
         self.last_watch_success: tuple[int, int, float] | None = None
@@ -182,6 +184,7 @@ class WatchService:
         """
         self._twitch.gui.progress.stop_timer()
         self._twitch._watching_restart.set()
+        self.idle.wake()
 
     async def watch_sleep(self, delay: float) -> None:
         """
@@ -209,7 +212,7 @@ class WatchService:
         next_progress = monotonic() + 20
 
         while True:
-            channel: Channel = await self._twitch.watching_channel.get()
+            channel: Channel = await self.idle.until_drops()
 
             if not self._twitch.is_mining_time() or not channel.online or channel.banned:
                 # if the channel isn't online anymore, we stop watching it

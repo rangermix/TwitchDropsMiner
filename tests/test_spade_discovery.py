@@ -64,3 +64,11 @@ async def test_smartbox_watch_discovers_beacon_on_public_channel_page(inline_bea
     requests.clear()
     assert await channel._send_watch_spade() is True
     assert requests == [("POST", beacon)]
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_channel_page_does_not_end_the_watch_loop(monkeypatch):
+    channel = Channel(MagicMock(), id=67890, login="example_channel")
+    unreadable = UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+    monkeypatch.setattr(Channel, "_post_spade", AsyncMock(side_effect=unreadable))
+    assert await channel._send_watch_spade() is False

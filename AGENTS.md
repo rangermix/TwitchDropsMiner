@@ -370,6 +370,25 @@ lang/                # Translation JSON files (20 languages)
   Save exclusions separately without sending the Mining list. Use the persisted
   `excluded_games_revision` to reject stale responses. Preserve newer typing and
   restore the last confirmed list on failure. Focus alone must not block a reconnect.
+- `idle_channels` (empty by default, at most 20 logins) is opt-in idle watching.
+  Keep valid saved logins visible and editable. Reset an invalid list revision
+  to zero on load so the dashboard can accept the next save.
+  `IdleWatch` (`src/services/idle_watch.py`) runs only inside the watch loop's wait for a
+  channel to mine, so selecting one, a pause, closing hours and sign-out cancel it. An
+  `IdleChannel` never becomes `watching_channel`, a tracked channel or a websocket topic:
+  selection, status, alerts and the channel cap must not see it. Without listed channels
+  it sends no request and sets no timer. A list that the API rejects stays in the box, so
+  one typo does not erase the other names. Network/server errors use the general retry
+  message. Report idle watching only after a successful watch poll and preserve newer
+  status messages on exit. Twitch may credit drops for excluded games. Normal claim
+  rules still apply. `ChannelService` keeps idle-only bans out of discovery and shares
+  confirmed bans and lifts between matching IDs in either direction. Match replies by
+  ID, never by position. Include matching tracked, manual and watched objects before
+  live callbacks can select them. Incomplete, duplicate or superseded replies must
+  not lift a known ban. Order overlapping checks separately per channel ID.
+  Clear bans on explicit unban, expiry, account change or shutdown. Treat a malformed
+  playback reply as an unsuccessful poll so other channels can still be tried.
+  Coverage: `tests/test_idle_watch.py`.
 - Successful unclaimed-to-claimed transitions request a queued games update so
   claiming the last wanted reward also releases campaigns with unwanted rewards
   remaining. Failed or repeated claims must not enqueue duplicate updates.
@@ -618,13 +637,18 @@ lang/                # Translation JSON files (20 languages)
   and text-only fallback. Never download artwork on the miner or forward arbitrary
   hosts, signed URLs or user data. Keep all bundle reward names and image fields intact
   through embed text escaping. `tests/test_discord_reward_images.py` covers this path.
-  `DiscordNotifier` accepts only `https://discord.com/api/webhooks/ID/TOKEN`, refuses
+  `DiscordNotifier` accepts only `https://discord.com/api/webhooks/ID/TOKEN` with an
+  optional single `?thread_id=` followed by a canonical positive uint64 decimal ID.
+  Keep the entire destination masked and reject all other modifiers. It refuses
   redirects, disables mentions, bounds transport to ten seconds, and never logs URLs,
   response bodies or exception text. Diagnostics retain only status/outcome metadata.
   Settings expose a mask/configured flag, reuse a blank URL, and use the explicit
   `discord_remove_webhook` action to delete it and disable alerts. Validate before
   mutation; restore the previous webhook on save failure. API validation errors must
   not echo submitted settings. Test Connection reports success only after saving.
+  Settings broadcasts update only the Discord placeholder. Keep the draft in its
+  input until a matching save succeeds. Clear the draft and cancel pending tests
+  on disconnect, session reset, account changes and page exit.
   Preserve localized safe Help rendering and `tests/test_discord_*` coverage.
 - `notification_events` (`NotificationEventSettings`) selects alert events for both
   providers: `drop_claimed` (default true), `new_release`, `campaign_ending` and
@@ -666,6 +690,22 @@ lang/                # Translation JSON files (20 languages)
   `tests/test_telegram_integration.py` cover translated Help rendering, stored credentials,
   failed saves, disabling, all shared claim paths, and transport failures without sending
   real Telegram messages. Keep Telegram UI result strings in every locale.
+
+`ignored_campaigns` (default `[]`, `IgnoredCampaigns` validates at most 500 IDs matching
+`[A-Za-z0-9_-]{1,100}`) holds campaigns chosen with Inventory's **Ignore campaign**.
+`POST /api/campaigns/ignore` (`{campaign_id, ignored}`, strict types, fixed error codes)
+adds or removes one ID through `SettingsManager.set_campaign_ignored()` without
+yielding or replacing concurrent choices. Generic autosaves omit the list. Keep
+the 500 most recent distinct valid IDs on load and save. Repeated requests must
+not reorder choices. `DropIgnorePolicy.evaluate(campaign_ignored=True)` gives every
+unclaimed drop the `campaign` reason. Preserve the usual automatic and manual
+claim rules. On save, immediately refresh the affected cards (including any
+eviction) and wanted queue. A pause may indefinitely defer the mining update.
+Preserve a running batch's single publication. Keep the undo button and manual
+claim links visible with Finished off, including inside groups. Place Ignore
+under the dates to preserve Add and Link account alignment.
+Cover these paths in `tests/test_ignore_campaign.py`, `tests/test_inventory_filters.py`
+and `tests/test_inventory_watch_controls.py`.
 
 Drop-name ignore policy is dependency-aware: a matching unclaimed drop and its dependent
 branches are ignored dynamically. Prerequisite-only branches with no mineable reward are
