@@ -440,7 +440,10 @@ class Twitch:
         if paused == self._paused and resume_at == self._resume_at and deadline == self._pause_deadline:
             return
         self._paused, self._resume_at, self._pause_deadline = paused, resume_at, deadline
-        if paused:
+        if paused and self._manual_excluded_game is not None:
+            # A second dashboard can resume before the schedule task runs.
+            self.exit_manual_mode("Mining paused")
+        elif paused:
             self.manual_channels.invalidate()
         self._pause_revision += 1
         if not paused:
@@ -982,8 +985,11 @@ class Twitch:
 
                 # Handle user selection
                 if selected_channel is not None and self.can_watch(selected_channel):
-                    # An explicit categoryless event pick must not keep the old game's lock.
-                    if selected_channel.game is None:
+                    if self._manual_excluded_game is not None and selected_channel == self._manual_target_channel:
+                        # Re-clicking the card also keeps a cross-category campaign's game.
+                        self._manual_target_channel = selected_channel
+                    elif selected_channel.game is None:
+                        # A different categoryless event pick must not keep the old game's lock.
                         self.clear_manual_mode("Selected channel has no category")
                     elif self.is_manual_mode() or (watching_channel and selected_channel.game != watching_channel.game):
                         self.enter_manual_mode(selected_channel)

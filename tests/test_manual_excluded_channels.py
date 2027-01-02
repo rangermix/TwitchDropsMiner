@@ -12,7 +12,7 @@ from src.config.settings import default_settings
 from src.models.game import Game
 from tests.test_banned_channels import _ban_response
 from tests.test_priority_fallback import _campaign
-from tests.test_reward_campaigns import _channel
+from tests.test_reward_campaigns import OTHER, _channel
 from tests.test_watched_channel_recovery import GAME, LIVE, _reloading_miner
 
 
@@ -221,3 +221,45 @@ async def test_one_explicit_pick_obeys_tracking_cap_and_does_not_reprioritize_pr
     kept = client._limit_tracked_channels([*existing, chosen], set(existing), None)
     assert len(kept) == 2 and chosen in kept
     client.websocket.remove_topics.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("special", [False, True])
+async def test_reclick_preserves_one_off_campaign_but_another_pick_retargets(excluded, special):
+    client = excluded
+    if special:
+        client.inventory = [_campaign("event", "Special Events", game_id=509663, settings=client.settings, acl=(1,))]
+        client.settings.excluded_games = ["Special Events"]
+        client.manual_channels.refresh()
+        client.gql_request = AsyncMock(return_value=LIVE)
+    campaign = client.inventory[0]
+    chosen, = await client.manual_channels.lookup(campaign.game.id, 1)
+    await asyncio.wait_for(client._run(), 2)
+    assert client.can_keep_watching(chosen)
+
+    async def click(channel):
+        client.gui.channels.get_selection.return_value = channel
+        client._state = State.CHANNEL_SWITCH
+        await asyncio.wait_for(client._run(), 2)
+        assert client.watching_channel.get_with_default(None) is channel
+        assert client.can_keep_watching(channel)
+
+    await click(chosen)
+    assert client._manual_excluded_game == campaign.game
+    other = _channel(client, OTHER, channel_id=2, drops_enabled=True)
+    client.inventory.append(_campaign("normal", other.game.name, game_id=other.game.id, settings=client.settings))
+    client.wanted_games.append(other.game)
+    client.channels[other.id] = other
+    await click(other)
+    assert client._manual_excluded_game is None and not client.can_watch(chosen)
+    assert client.get_manual_mode_info()["game_name"] == other.game.name
+
+
+@pytest.mark.asyncio
+async def test_fast_pause_resume_revokes_accepted_one_off_before_schedule_can_run(excluded):
+    chosen, = await excluded.manual_channels.lookup(1, 1)
+    excluded.set_paused(True)
+    excluded.set_paused(False)
+    assert not excluded.is_manual_mode()
+    assert excluded._channel_service.picked_channel_id is None
+    assert not excluded.can_watch(chosen)

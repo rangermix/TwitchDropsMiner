@@ -238,7 +238,9 @@ async def select_channel(request: ChannelSelectRequest):
         raise HTTPException(status_code=404, detail="Channel not found")
 
     # Validate channel has a game
-    if not channel.game:
+    if not channel.game and not (
+        twitch_client._manual_excluded_game is not None and twitch_client.can_keep_watching(channel)
+    ):
         raise HTTPException(status_code=400, detail="Channel is not playing any game")
 
     # Warn if channel has no drops (shouldn't happen if GUI is filtering correctly)
