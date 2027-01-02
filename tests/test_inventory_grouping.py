@@ -33,4 +33,3 @@ process.stdout.write(JSON.stringify(groups.map(group => group.map(campaign => ca
 
     # The backend's mining order decides which game comes first; campaigns keep their order inside a game.
     assert json.loads(completed.stdout) == [["a1", "a2", "a3"], ["b1"], ["c1", "c2"]]
-

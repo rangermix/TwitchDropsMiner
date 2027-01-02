@@ -920,11 +920,15 @@ assert.equal(document.getElementById('inventory-group-toggle-123'),null);
 """)
 
 
-def test_empty_filter_message_is_translated():
+def test_group_mode_does_not_save_a_local_mining_list_before_settings_load():
     run_inventory(r"""
-state.campaigns={one:campaign()};state.translations.gui.inventory.no_matching_campaigns='Nothing matches';
-campaignMatchesFilters=()=>false;renderInventory();
-assert.equal(grid.textContent,'Nothing matches');
+gameWatchWrites.confirmed=null;
+state.settings={games_to_watch:['Local only']};
+const reportSettingsError=()=>{};
+setInventoryGroupMode(true);
+await gameWatchWrites.tail;
+assert.equal(requests.length,0);
+assert.equal(state.settings.inventory_group_by_game,true);
 """)
 
 

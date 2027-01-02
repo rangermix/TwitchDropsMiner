@@ -1552,7 +1552,9 @@ offsets, and translated UI behavior.
   Card and group-header add buttons share `isInventoryAddPending()` for the Adding state.
   Nested cards hide the repeated artwork/game name and let campaign names wrap. Single
   campaigns keep the normal card. The empty-filter message uses
-  `gui.inventory.no_matching_campaigns`.
+  `gui.inventory.no_matching_campaigns`. Keep the grouping preference independent
+  of card/list view. Before the first settings snapshot, changing grouping must
+  never send a write with a default or locally edited Mining list.
 
 - Keep the public reward-type and ordering guide in `docs/usage.md#reward-types`,
   within the existing eight-guide wiki publication surface.
