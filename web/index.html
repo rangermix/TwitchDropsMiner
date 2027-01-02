@@ -171,6 +171,15 @@
                 <!-- Channels List -->
                 <section class="panel channels-panel">
                     <h2 id="channels-header">Channels</h2>
+                    <div id="manual-picker" hidden>
+                        <label id="manual-label" for="manual-game">Watch an excluded game once</label>
+                        <select id="manual-game"></select>
+                        <div id="manual-choice" hidden>
+                            <select id="manual-channel" aria-label="Channel"></select>
+                            <button id="manual-watch" type="button" class="secondary-btn">Watch</button>
+                        </div>
+                        <div id="manual-result" role="status"></div>
+                    </div>
                     <div id="channels-list" class="channels-list"></div>
                 </section>
 
@@ -330,6 +339,16 @@
                         <label><input type="checkbox" id="reward-priority-enabled"><span id="reward-priority-enable-label"></span></label>
                         <div id="reward-priority-order" class="reward-type-list"></div>
                         <p id="reward-priority-error" role="alert" hidden></p>
+                        <fieldset id="cross-game-rewards" aria-describedby="cross-game-rewards-help" disabled>
+                            <legend id="cross-game-rewards-title"></legend>
+                            <p id="cross-game-rewards-help" class="help-text"></p>
+                            <div class="filter-checkboxes">
+                                <label class="filter-checkbox"><input id="cross-game-BADGE" type="checkbox" value="BADGE"><span></span></label>
+                                <label class="filter-checkbox"><input id="cross-game-EMOTE" type="checkbox" value="EMOTE"><span></span></label>
+                                <label class="filter-checkbox"><input id="cross-game-UNKNOWN" type="checkbox" value="UNKNOWN"><span></span></label>
+                            </div>
+                        </fieldset>
+                        <p id="cross-game-rewards-error" class="help-text" role="alert" hidden></p>
                     </section>
                     <section class="settings-section">
                         <h2 id="settings-hours-header">Mining Hours</h2>
@@ -365,6 +384,20 @@
                         <p id="allow-unlinked-warning" class="help-text account-link-warning" role="note">Warning: This bypasses only TDM's account-link check. It does not link accounts or guarantee Twitch progress, claims, or in-game rewards. TDM may show estimated minutes. Check Twitch's Drops inventory and link the correct game account to receive rewards.</p>
                         <p id="allow-unlinked-error" class="help-text" role="alert" hidden></p>
 
+                    </section>
+                    <section class="settings-section channel-preferences">
+                        <div>
+                            <h2><label id="preferred-channels-label" for="preferred-channels">Preferred channels</label></h2>
+                            <p id="preferred-channels-help" class="help-text">Enter up to 20 Twitch logins, one per line. For the same drops and priority, the first available channel wins.</p>
+                            <textarea id="preferred-channels" rows="3" spellcheck="false" autocapitalize="none"
+                                aria-describedby="preferred-channels-help" disabled></textarea>
+                        </div>
+                        <div>
+                            <h2><label id="preferred-stream-tags-label" for="preferred-stream-tags">Preferred languages or tags</label></h2>
+                            <p id="preferred-stream-tags-help" class="help-text">Enter one language code or tag per line, such as it, Italiano or MMORPG. Any match breaks a tie after preferred channels.</p>
+                            <textarea id="preferred-stream-tags" rows="3" spellcheck="false"
+                                aria-describedby="preferred-stream-tags-help" disabled></textarea>
+                        </div>
                     </section>
                     <section class="settings-section">
                         <label class="checkbox-label">
@@ -423,7 +456,7 @@
                             priority).</p>
 
                     <label>
-                            <input type="checkbox" id="priority-list-only" checked> Priority list only (mine selected games only)
+                            <input type="checkbox" id="priority-list-only" checked> Priority list only
                         </label>
 
                         <div class="games-filter">
@@ -456,9 +489,8 @@
                     </section>
                     <section class="settings-section">
                         <h2 id="settings-excluded-games-header">Excluded games</h2>
-                        <p id="settings-excluded-games-help" class="help-text">Enter one full game name per line. When
-                            Priority list only is off, these games are not mined automatically. Games in the Mining list
-                            are still mined.</p>
+                        <p id="settings-excluded-games-help" class="help-text">Enter one full game name per line.
+                            These games are skipped automatically unless they are in your Mining list.</p>
                         <textarea id="excluded-games" rows="5" disabled aria-labelledby="settings-excluded-games-header" aria-describedby="settings-excluded-games-help"></textarea>
                     </section>
                 </div>

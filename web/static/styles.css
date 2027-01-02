@@ -1414,6 +1414,27 @@ header h1 {
     margin-left: 10px;
 }
 
+.channel-preferences {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    gap: 16px;
+}
+
+.channel-preferences > div {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.channel-preferences h2 label {
+    display: inline;
+    margin: 0;
+}
+
+.channel-preferences textarea {
+    margin-top: auto;
+}
+
 .settings-section textarea {
     width: 100%;
     min-height: 110px;
@@ -1651,6 +1672,11 @@ header h1 {
 
 /* Reward types: one list for mined types and their optional preferred order */
 .reward-type-list { margin: 12px 0 0; max-width: 480px; }
+#cross-game-rewards { margin-top: 20px; border: 0; padding: 0; min-width: 0; }
+#cross-game-rewards legend { padding: 0; font-weight: 600; }
+#cross-game-rewards label { display: flex; margin: 0; gap: 0; }
+#cross-game-rewards label:has(:disabled) { opacity: .6; cursor: default; }
+#cross-game-rewards-error { color: var(--error-color); }
 .reward-type-row .reward-type-label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; margin: 0; cursor: pointer; }
 .reward-type-row .reward-type-label input[type="checkbox"] { margin: 0; }
 .reward-type-excluded { color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
@@ -2713,6 +2739,39 @@ header h1 {
 
 .channels-list .empty-message {
     padding: 20px;
+}
+
+#manual-picker {
+    padding: 0 12px 8px;
+    font-size: 13px;
+}
+
+#manual-picker select {
+    width: 100%;
+    min-width: 0;
+    padding: 7px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    color: var(--text-primary);
+    background: var(--bg-secondary);
+    font: inherit;
+    text-overflow: ellipsis;
+}
+
+#manual-label {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--text-secondary);
+}
+
+#manual-choice:not([hidden]) {
+    display: flex;
+    margin-top: 6px;
+    gap: 6px;
+}
+
+#manual-result:not(:empty) {
+    margin-top: 6px;
 }
 
 .game-group-header {
