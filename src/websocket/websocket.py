@@ -76,9 +76,10 @@ class Websocket:
         # topics stuff
         self.topics: dict[str, WebsocketTopic] = {}
         self._submitted: set[WebsocketTopic] = set()
-        # An optional LISTEN has a pending nonce, then the time Twitch acknowledged it.
+        # Keep each optional LISTEN nonce after acknowledgment. The host clock can
+        # move back, so two separate subscriptions can have the same timestamp.
         # Timed out or denied subscriptions are retried without reconnecting Drops.
-        self._listens: dict[str, str | float] = {}
+        self._listens: dict[str, str | tuple[float, str]] = {}
         self._listen_due: dict[str, float] = {}
         # notify GUI
         self.set_status(_.t["gui"]["websocket"]["disconnected"])
@@ -94,12 +95,17 @@ class Websocket:
 
     def listening_since(self, topic: str) -> float | None:
         """Start of the current uninterrupted, acknowledged subscription, if any."""
+        confirmed = self.subscription(topic)
+        return confirmed[0] if confirmed else None
+
+    def subscription(self, topic: str) -> tuple[float, str] | None:
+        """The current acknowledgment time and LISTEN nonce for this topic."""
         ws = self._ws.get_with_default(None)
         if (ws is None or ws.closed or self._closed.is_set() or self._reconnect_requested.is_set()
                 or topic not in self.topics):
             return None
         confirmed = self._listens.get(topic)
-        return confirmed if isinstance(confirmed, float) else None
+        return confirmed if isinstance(confirmed, tuple) else None
 
     def set_status(self, status: str | None = None, refresh_topics: bool = False):
         """
@@ -429,7 +435,7 @@ class Websocket:
                     for name, pending in list(self._listens.items()):
                         if pending == nonce:
                             if message.get("error") == "" and self._listen_due[name] > monotonic():
-                                self._listens[name] = time()
+                                self._listens[name] = (time(), nonce)
                                 del self._listen_due[name]
                             else:
                                 del self._listens[name]
