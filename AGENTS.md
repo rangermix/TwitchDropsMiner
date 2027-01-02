@@ -371,6 +371,8 @@ lang/                # Translation JSON files (20 languages)
   `excluded_games_revision` to reject stale responses. Preserve newer typing and
   restore the last confirmed list on failure. Focus alone must not block a reconnect.
 - `idle_channels` (empty by default, at most 20 logins) is opt-in idle watching.
+  Keep valid saved logins visible and editable. Reset an invalid list revision
+  to zero on load so the dashboard can accept the next save.
   `IdleWatch` (`src/services/idle_watch.py`) runs only inside the watch loop's wait for a
   channel to mine, so selecting one, a pause, closing hours and sign-out cancel it. An
   `IdleChannel` never becomes `watching_channel`, a tracked channel or a websocket topic:

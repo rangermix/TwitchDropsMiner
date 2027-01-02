@@ -293,6 +293,11 @@ class Settings:
     def __init__(self):
         self.load()
 
+    @staticmethod
+    def valid_revision(value: object) -> bool:
+        """Keep loaded counters within JavaScript's safe range, with room for new writes."""
+        return type(value) is int and 0 <= value < 2**52
+
     def load(self):
         # Migrate filters before the generic merge discards their previous key.
         try:
@@ -333,6 +338,9 @@ class Settings:
         except ValueError:
             logger.warning("Invalid idle_channels in settings.json. Idle watching is off.")
             settings["idle_channels"] = []
+        if not self.valid_revision(settings.get("idle_channels_revision")):
+            # A rejected revision leaves the idle list invisible and disabled in the dashboard.
+            settings["idle_channels_revision"] = 0
         merge_json(settings, default_settings)
         # Generic merging removes unknown dictionary keys, including Twitch IDs.
         settings["auto_claim"] = auto_claim
