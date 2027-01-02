@@ -614,6 +614,9 @@ lang/                # Translation JSON files (20 languages)
   `discord_remove_webhook` action to delete it and disable alerts. Validate before
   mutation; restore the previous webhook on save failure. API validation errors must
   not echo submitted settings. Test Connection reports success only after saving.
+  Settings broadcasts update only the Discord placeholder. Keep the draft in its
+  input until a matching save succeeds. Clear the draft and cancel pending tests
+  on disconnect, session reset, account changes and page exit.
   Preserve localized safe Help rendering and `tests/test_discord_*` coverage.
 - `notification_events` (`NotificationEventSettings`) selects alert events for both
   providers: `drop_claimed` (default true), `new_release`, `campaign_ending` and

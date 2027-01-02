@@ -90,6 +90,8 @@ placeholder. **Remove Webhook** deletes the saved URL and disables Discord alert
 Enter a new URL to enable them again. This does not delete the webhook in Discord.
 To change threads, enter the complete URL with the new thread ID. The destination
 applies to connection tests and all enabled Discord alerts.
+If saving fails, the dashboard keeps the URL in the input so you can retry. After
+signing out or reconnecting, paste the URL again before testing a new destination.
 
 Discord alerts cover live-event, startup and inventory claims just like Telegram.
 Claim embeds include the first available public Twitch reward image. Bundles still
