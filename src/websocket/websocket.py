@@ -18,7 +18,6 @@ from src.utils import (
     ExponentialBackoff,
     chunk,
     create_nonce,
-    format_traceback,
     json_minify,
     mask_url_password,
     request_proxy,
@@ -281,38 +280,15 @@ class Websocket:
         self._topics_changed.clear()
         auth_state = await self._twitch.get_auth()
         current: set[WebsocketTopic] = set(self.topics.values())
-        # handle removed topics
-        removed = self._submitted.difference(current)
-        if removed:
-            topics_list = list(map(str, removed))
-            ws_logger.debug("Websocket[%s]: Removing %s topics", self._idx, len(topics_list))
-            for topics in chunk(topics_list, 10):
-                await self.send(
-                    {
-                        "type": "UNLISTEN",
-                        "data": {
-                            "topics": topics,
-                            "auth_token": auth_state.access_token,
-                        },
-                    }
-                )
-            self._submitted.difference_update(removed)
-        # handle added topics
-        added = current.difference(self._submitted)
-        if added:
-            topics_list = list(map(str, added))
-            ws_logger.debug("Websocket[%s]: Adding %s topics", self._idx, len(topics_list))
-            for topics in chunk(topics_list, 10):
-                await self.send(
-                    {
-                        "type": "LISTEN",
-                        "data": {
-                            "topics": topics,
-                            "auth_token": auth_state.access_token,
-                        },
-                    }
-                )
-            self._submitted.update(added)
+        # A rejected optional topic must never take the Drops subscription with it.
+        for action, changes in (("UNLISTEN", self._submitted - current), ("LISTEN", current - self._submitted)):
+            for optional in (False, True):
+                names = [str(topic) for topic in changes if topic.optional == optional]
+                for topics in chunk(names, 10):
+                    await self.send({
+                        "type": action, "data": {"topics": topics, "auth_token": auth_state.access_token},
+                    })
+        self._submitted = current
 
     async def _gather_recv(self, messages: list[JsonType], timeout: float = 0.5):
         """
@@ -340,7 +316,15 @@ class Websocket:
                     raise
                 if (diagnostics := getattr(self._twitch, "diagnostics", None)) is not None:
                     diagnostics.record("twitch_websocket", message)
+                if not isinstance(message, dict):
+                    continue
                 messages.append(message)
+                # Busy streams may never pause for a read timeout. Route time-sensitive
+                # events now, before a raid ends or the next idle channel takes over.
+                data = message.get("data")
+                topic = data.get("topic") if isinstance(data, dict) else None
+                if message.get("type") == "MESSAGE" and isinstance(topic, str) and self._pool.is_optional(topic):
+                    return
             elif raw_message.type is WSMsgType.CLOSE:
                 if (diagnostics := getattr(self._twitch, "diagnostics", None)) is not None:
                     diagnostics.record("twitch_websocket", outcome="connection")
@@ -354,27 +338,46 @@ class Websocket:
             elif raw_message.type is WSMsgType.ERROR:
                 if (diagnostics := getattr(self._twitch, "diagnostics", None)) is not None:
                     diagnostics.record("twitch_websocket", outcome="connection")
-                ws_logger.error(
-                    f"Websocket[{self._idx}] error: {format_traceback(raw_message.data)}"
-                )
+                ws_logger.error("Websocket[%s] error: %s", self._idx, type(raw_message.data).__name__)
                 raise WebsocketClosed(raw_message=raw_message.data)
             else:
-                ws_logger.error(f"Websocket[{self._idx}] error: Unknown message: {raw_message}")
+                ws_logger.error("Websocket[%s] unknown frame: %s", self._idx, raw_message.type.name)
 
-    def _handle_message(self, message):
+    def _handle_message(self, message, subscriptions: dict[str, WebsocketTopic] | None = None):
         """
         Route a received MESSAGE to the appropriate topic handler.
 
         Args:
             message: Websocket message dict with topic and message data
+            subscriptions: Original subscriptions at the start of this receive batch
         """
         # request the assigned topic to process the response
-        topic = self.topics.get(message["data"]["topic"])
-        if topic is not None and not self._closed.is_set():
-            # use a task to not block the websocket
-            task = asyncio.create_task(topic(json.loads(message["data"]["message"])))
-            self._callback_tasks[task] = str(topic)
-            task.add_done_callback(self._callback_tasks.pop)
+        data = message.get("data")
+        if not isinstance(data, dict) or not isinstance(name := data.get("topic"), str):
+            return
+        topic = self.topics.get(name)
+        if topic is None or self._closed.is_set():
+            return
+        if self._pool.is_optional(name):
+            # A disable and re-enable can reuse the name while receiving this batch.
+            if subscriptions is not None and subscriptions.get(name) is not topic:
+                return
+            # A corrupt optional event must never discard a pending Drops callback.
+            try:
+                raw = data.get("message")
+                if not isinstance(raw, str):
+                    raise ValueError
+                event = json.loads(raw)
+                if not isinstance(event, dict):
+                    raise ValueError
+            except (ValueError, RecursionError):
+                self._pool.invalidate_optional(name)
+                return
+        else:
+            event = json.loads(data["message"])
+        task = asyncio.create_task(topic(event))
+        self._callback_tasks[task] = name
+        task.add_done_callback(self._callback_tasks.pop)
 
     async def _handle_recv(self):
         """Handle receiving and processing messages from the websocket."""
@@ -385,13 +388,9 @@ class Websocket:
             await self._gather_recv(messages, timeout=0.5)
         # process them
         for message in messages:
-            msg_type = message["type"]
+            msg_type = message.get("type")
             if msg_type == "MESSAGE":
-                # A disable and re-enable can reuse the name while receiving this batch.
-                name = message["data"]["topic"]
-                if self._pool.is_optional(name) and subscriptions.get(name) is not self.topics.get(name):
-                    continue
-                self._handle_message(message)
+                self._handle_message(message, subscriptions)
             elif msg_type == "PONG":
                 # move the timestamp to something much later
                 self._max_pong = self._next_ping
@@ -403,7 +402,7 @@ class Websocket:
                 ws_logger.warning(f"Websocket[{self._idx}] requested reconnect.")
                 self.request_reconnect()
             else:
-                ws_logger.warning(f"Websocket[{self._idx}] received unknown payload: {message}")
+                ws_logger.warning("Websocket[%s] received an unknown envelope", self._idx)
 
     def add_topics(self, topics_set: set[WebsocketTopic]):
         """

@@ -15,6 +15,7 @@ from src.api.http_client import HTTPClient
 from src.auth.session_bundle import SessionError
 from src.config import GQL_OPERATIONS, MAX_CHANNELS, ClientType, State, WebsocketTopic
 from src.config.settings import Settings
+from src.core.client import Twitch
 from src.exceptions import WebsocketClosed
 from src.services.idle_events import IdleEvents
 from src.services.idle_ledger import IdleLedger
@@ -301,6 +302,170 @@ async def test_inflight_request_drains_and_199_drop_slots_survive(miner, stop):
 
 
 @pytest.mark.asyncio
+async def test_confirmed_offline_source_stops_before_another_channels_ban_lookup(miner):
+    tw = miner
+    await tw.events.follow(tw.current)
+    old = topic(tw)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def bans(channels):
+        entered.set()
+        await release.wait()
+
+    tw._channel_service.update_idle_bans = bans
+    tw.gql_request.return_value = [user(1, live=False), user(2)]
+    refresh = asyncio.create_task(tw.idle._live_channels(tw.settings.idle_channels, [tw.current]))
+    try:
+        await asyncio.wait_for(entered.wait(), timeout=5)
+        await old(raid())
+        assert tw.gql_request.await_count == 1
+        assert topic(tw) is None
+    finally:
+        release.set()
+        await refresh
+
+
+@pytest.mark.asyncio
+async def test_pause_then_resume_cannot_revalidate_a_queued_raid(miner):
+    tw = miner
+    tw._paused = False
+    tw._pause_revision = 0
+    tw._resume_at = tw._pause_deadline = None
+    tw._schedule_changed = asyncio.Event()
+    tw.pause_info = MagicMock()
+    tw.is_mining_time = lambda: Twitch.is_mining_time(tw)
+    await tw.events.follow(tw.current)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def queued(op):
+        entered.set()
+        await release.wait()
+
+    tw.gql_request.side_effect = queued
+    callback = topic(tw)
+    task = asyncio.create_task(callback(raid()))
+    try:
+        await asyncio.wait_for(entered.wait(), timeout=5)
+        allowed = tw.gql_request.await_args.args[0].dispatch_allowed
+        assert allowed()
+        Twitch.set_paused(tw, True)
+        assert not allowed()
+        Twitch.set_paused(tw, False)
+        assert not allowed()
+    finally:
+        release.set()
+        await asyncio.gather(task, return_exceptions=True)
+    await callback(raid("late"))
+    tw.gql_request.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad", [
+    {}, {"message": "x"}, {"message": []}, {"message": None}, {"message": "[" * 10000 + "]" * 10000},
+])
+async def test_malformed_raid_cannot_discard_later_drop_in_same_batch(miner, bad):
+    tw = miner
+    drops = AsyncMock()
+    tw.websocket.add_topics([WebsocketTopic("User", "Drops", 42, drops)])
+    await tw.events.follow(tw.current)
+    ws = tw.websocket.websockets[0]
+
+    async def gather(messages, timeout):
+        messages.extend([
+            {"type": "MESSAGE", "data": {"topic": "raid.1", **bad}},
+            {"type": "MESSAGE", "data": {"topic": "user-drop-events.42", "message": "{}"}},
+        ])
+
+    ws._gather_recv = gather
+    await ws._handle_recv()
+    await asyncio.gather(*ws._callback_tasks)
+    drops.assert_awaited_once_with(42, {})
+    tw.gql_request.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("end", [
+    {"type": "raid_go_v2", "raid": {"id": "old", "source_id": "1"}},
+    {"type": "raid_cancel_v2", "raid": {"id": "new", "source_id": "2"}},
+])
+async def test_unrelated_terminal_event_does_not_cancel_current_raid(miner, end):
+    await miner.events.follow(miner.current)
+    callback = topic(miner)
+    await asyncio.gather(callback(raid("new")), callback(end))
+    miner.gql_request.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_update_received_after_explicit_raid_end_is_ignored(miner):
+    await miner.events.follow(miner.current)
+    callback = topic(miner)
+    await callback({"type": "raid_cancel_v2", "raid": {"id": "old"}})
+    await callback(raid("old"))
+    miner.gql_request.assert_not_called()
+    await callback(raid("new"))
+    miner.gql_request.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("interruption", ["refresh", "terminal queued", "corrupt"])
+async def test_queued_join_withdrawn_as_soon_as_terminal_or_uncertain_event_arrives(miner, interruption):
+    tw = miner
+    await tw.events.follow(tw.current)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def queued(op):
+        entered.set()
+        await release.wait()
+
+    tw.gql_request.side_effect = queued
+    task = asyncio.create_task(topic(tw)(raid()))
+    try:
+        await asyncio.wait_for(entered.wait(), timeout=5)
+        allowed = tw.gql_request.await_args.args[0].dispatch_allowed
+        assert allowed()
+        terminal = {"type": "raid_cancel_v2", "raid": {"id": "sample-raid"}}
+        if interruption == "refresh":
+            tw._state_change.set()
+            await topic(tw)(terminal)
+            tw._state_change.clear()
+        else:
+            raw = "invalid" if interruption == "corrupt" else json.dumps(terminal)
+            tw.websocket.websockets[0]._handle_message({"data": {"topic": "raid.1", "message": raw}})
+        # Do not yield to the callback queue here. The transport could run first.
+        assert not allowed()
+    finally:
+        release.set()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_subscriptions_separate_optional_and_required_requests_even_on_reconnect(miner):
+    tw = miner
+    tw.get_auth = AsyncMock(return_value=SimpleNamespace(access_token="sample"))
+    core = [WebsocketTopic("User", name, 42, AsyncMock()) for name in ("Drops", "Notifications")]
+    core.extend(WebsocketTopic("Channel", "StreamState", i, AsyncMock()) for i in range(12))
+    tw.websocket.add_topics(core)
+    await tw.events.follow(tw.current)
+    ws = tw.websocket.websockets[0]
+    ws.send = AsyncMock()
+    for action in ("LISTEN", "UNLISTEN"):
+        await ws._handle_topics()
+        messages = [call.args[0] for call in ws.send.await_args_list]
+        assert all(msg["type"] == action for msg in messages)
+        batches = [msg["data"]["topics"] for msg in messages]
+        assert all(1 <= len(batch) <= 10 for batch in batches)
+        assert ["raid.1"] in batches
+        assert {topic for batch in batches for topic in batch} == {"raid.1", *map(str, core)}
+        ws.send.reset_mock()
+        if action == "LISTEN":
+            # Keep this socket alive while removing the subscribed groups together.
+            tw.websocket.add_topics([WebsocketTopic("Channel", "StreamState", 999, AsyncMock())])
+            await ws._handle_topics()
+            ws.send.reset_mock()
+            tw.websocket.remove_topics(["raid.1", *map(str, core)])
+
+
+@pytest.mark.asyncio
 async def test_batch_received_during_resubscribe_does_not_rebind_a_stale_raid(miner):
     tw = miner
     tw.websocket.add_topics([WebsocketTopic("User", "Drops", 42, AsyncMock())])
@@ -345,6 +510,8 @@ async def test_lost_socket_cancels_raid_but_preserves_drop_callback(miner, caplo
 
     async def connect(*args, **kwargs):
         yield SimpleNamespace(close_code=1000, receive=AsyncMock(side_effect=[
+            aiohttp.WSMessage(aiohttp.WSMsgType.BINARY, b"sample-raid", ""),
+            aiohttp.WSMessage(aiohttp.WSMsgType.TEXT, json.dumps({**raw, "type": "EVENT"}), ""),
             aiohttp.WSMessage(aiohttp.WSMsgType.TEXT, json.dumps(raw), ""), TimeoutError(),
         ]))
 

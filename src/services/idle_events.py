@@ -39,7 +39,8 @@ class IdleEvents:
         self._broadcast: int | None = None
         self._topics: list[WebsocketTopic] = []
         self._tasks: set[asyncio.Task] = set()
-        self._raid: tuple[str] | None = None
+        self._raid: tuple[str, float] | None = None
+        self._closed_raid: str | None = None
 
     def _current_user(self) -> int | None:
         auth = getattr(self._twitch, "_auth_state", None)
@@ -66,10 +67,17 @@ class IdleEvents:
 
     def _topic(
         self, category: Literal["Channel", "User"], name: str, target: int, process: TopicProcess,
+        *, admit: Callable[[int, JsonType], bool] | None = None,
     ) -> WebsocketTopic:
-        async def receive(target_id: int, message: JsonType) -> None:
+        def queue(target_id: int, message: JsonType):
+            # Withdraw pending sends as soon as a terminal event arrives. An async
+            # handler alone could run after the next queued transport dispatch.
+            accepted = admit is None or self._registered(topic) and admit(target_id, message)
+            return receive(target_id, message, accepted)
+
+        async def receive(target_id: int, message: JsonType, accepted: bool) -> None:
             # A queued callback can outlive an unsubscribe and a new subscription of the same name.
-            if not self._registered(topic):
+            if not accepted or not self._registered(topic):
                 return
             task = asyncio.current_task()
             assert task is not None
@@ -82,13 +90,13 @@ class IdleEvents:
             finally:
                 self._tasks.discard(task)
 
-        topic = WebsocketTopic(category, name, target, receive)
+        topic = WebsocketTopic(category, name, target, queue)
         return topic
 
     def _wanted(self, channel: IdleChannel, user_id: int) -> list[WebsocketTopic]:
         topics = []
         if self._idle.may_act(channel, "join_raids"):
-            topics.append(self._topic("Channel", "Raid", channel.id, self.process_raid))
+            topics.append(self._topic("Channel", "Raid", channel.id, self.process_raid, admit=self._accept_raid))
         return topics
 
     def cancel(self) -> None:
@@ -96,6 +104,7 @@ class IdleEvents:
         registered = [str(topic) for topic in self._topics if self._registered(topic)]
         self._topics = []
         self.channel = self.user_id = self._broadcast = self._raid = None
+        self._closed_raid = None
         if registered:
             self._twitch.websocket.remove_topics(registered)
         for task in self._tasks:
@@ -140,31 +149,50 @@ class IdleEvents:
             logger.warning("Idle action unconfirmed (%s)", type(exc).__name__)
             return None
 
+    def _accept_raid(self, channel_id: int, message: JsonType) -> bool:
+        """Observe ends even while an inventory refresh temporarily prevents dispatch."""
+        channel = self.channel
+        if channel is None or channel.id != channel_id or not isinstance(message, dict):
+            return False
+        raid = message.get("raid", {})
+        if not isinstance(raid, dict):
+            return False
+        source = raid.get("source_id", channel_id)
+        if source != str(channel_id) and not (type(source) is int and source == channel_id):
+            return False
+        raid_id = raid.get("id")
+        if "id" in raid and (
+            not isinstance(raid_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", raid_id)
+        ):
+            return False
+        if message.get("type") in ("raid_go_v2", "raid_cancel_v2"):
+            # Some terminal notifications have no ID. Only those end whichever raid
+            # is current. A delayed terminal for an older ID must leave a new one alone.
+            if raid_id is None and self._raid:
+                raid_id = self._raid[0]
+            if raid_id is not None:
+                self._closed_raid = raid_id
+                if self._raid and self._raid[0] == raid_id:
+                    self._raid = None
+            return False
+        if (
+            message.get("type") != "raid_update_v2" or raid_id is None
+            or raid_id == self._closed_raid or (self._raid and self._raid[0] == raid_id)
+            or not self.may_act(channel, "join_raids")
+        ):
+            return False
+        self._raid = (raid_id, monotonic() + 10)
+        return True
+
     async def process_raid(self, channel_id: int, message: JsonType) -> None:
         """Join once. No channel selection, following, chat or target lookup."""
-        channel, user_id = self.channel, self.user_id
+        channel, user_id, attempt = self.channel, self.user_id, self._raid
         if (
-            channel is None or channel.id != channel_id or user_id is None
-            or not self.may_act(channel, "join_raids") or not isinstance(message, dict)
+            channel is None or channel.id != channel_id or user_id is None or attempt is None
+            or message["raid"]["id"] != attempt[0] or not self.may_act(channel, "join_raids")
         ):
             return
-        if message.get("type") in ("raid_go_v2", "raid_cancel_v2"):
-            self._raid = None
-            return
-        raid = message.get("raid")
-        if message.get("type") != "raid_update_v2" or not isinstance(raid, dict):
-            return
-        raid_id = raid.get("id")
-        if (
-            not isinstance(raid_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", raid_id)
-            or str(raid.get("source_id", channel_id)) != str(channel_id)
-            or self._raid == (raid_id,)
-        ):
-            return
-        # Equal IDs coalesce duplicate updates. Identity also invalidates an older
-        # queued update if a cancelled raid's ID reappears.
-        attempt = self._raid = (raid_id,)
-        deadline = monotonic() + 10
+        raid_id, deadline = attempt
         if not await self.ledger.reserve("raid", user_id, raid_id):
             return
         await self.send(

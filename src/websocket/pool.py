@@ -90,6 +90,11 @@ class WebsocketPool:
     def is_optional(self, name: str) -> bool:
         return name in self._optional
 
+    def invalidate_optional(self, name: str) -> None:
+        """Stop the group if a corrupt event may have hidden an action's end."""
+        if (cancel := self._optional.get(name)) is not None:
+            cancel()
+
     def add_optional_topics(
         self, topics: list[WebsocketTopic], *, on_evict: abc.Callable[[], None],
     ) -> bool:
@@ -100,6 +105,8 @@ class WebsocketPool:
             or any(names.intersection(ws.topics) for ws in self.websockets)
         ):
             return False
+        for topic in topics:
+            topic.optional = True
         self.add_topics(topics)
         self._optional.update(dict.fromkeys(names, on_evict))
         return True
