@@ -47,10 +47,18 @@ class IdleWatch:
         self._twitch = twitch
         self.channel: IdleChannel | None = None
         self._announced: int | None = None
+        self._status: str | None = None
+        self._bans: dict[int, IdleChannel] = {}
         self._wake = asyncio.Event()
+
+    def clear_bans(self) -> None:
+        """Release confirmed idle-only bans on sign-out or shutdown."""
+        self._bans.clear()
 
     def wake(self) -> None:
         """Apply a changed list now instead of at the next check."""
+        if self.channel is not None and self.channel.login not in self._twitch.settings.idle_channels:
+            self._show(None)
         self._wake.set()
 
     async def until_drops(self) -> Channel:
@@ -65,7 +73,8 @@ class IdleWatch:
             finally:
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
-                self.channel = self._announced = None
+                self._show(None)
+                self._announced = None
         return channel
 
     def _nothing_to_mine(self) -> bool:
@@ -80,12 +89,19 @@ class IdleWatch:
 
     def may_watch(self, channel: IdleChannel) -> bool:
         """Whether a request for this channel may still go out."""
-        return channel.login in self._twitch.settings.idle_channels and self._nothing_to_mine()
+        return (
+            channel.login in self._twitch.settings.idle_channels
+            and self._nothing_to_mine()
+            and not self._wake.is_set()
+            and not channel.banned
+            and not any(ch.id == channel.id for ch in self._twitch._channel_service.banned_channels)
+        )
 
     @task_wrapper
     async def _run(self) -> None:
         live: list[IdleChannel] = []
         retry_at: dict[str, float] = {}
+        attempted: IdleChannel | None = None
         failures = 0
         reachable = True
         next_check = 0.0
@@ -93,31 +109,47 @@ class IdleWatch:
             self._wake.clear()
             logins = self._twitch.settings.idle_channels
             if not logins:
+                live.clear()
+                retry_at.clear()
+                attempted = self._announced = None
+                self._show(None)
                 await self._wake.wait()
                 continue
             started = monotonic()
             if started >= next_check and self._nothing_to_mine():
+                # Even if the refresh fails, honour removals and the new priority order.
+                previous = {ch.login: ch for ch in live}
+                live = [previous[name] for name in logins if name in previous]
+                retry_at = {name: at for name, at in retry_at.items() if name in logins and at > started}
                 found = await self._live_channels(logins, live)
+                if self._wake.is_set() or logins != self._twitch.settings.idle_channels:
+                    next_check = 0.0
+                    continue
                 reachable = found is not None
                 if found is not None:
                     live = found
                 next_check = monotonic() + self.CHECK_INTERVAL
-            if self._nothing_to_mine():
-                now = monotonic()
-                channel = next((
-                    ch for ch in live if ch.login in logins and retry_at.get(ch.login, 0) <= now
-                ), None)
-                if channel is not self.channel:
+            now = monotonic()
+            channel = next((
+                ch for ch in live if retry_at.get(ch.login, 0) <= now and self.may_watch(ch)
+            ), None)
+            if channel is not self.channel:
+                self._show(None)
+            if channel is not None:
+                if channel is not attempted:
+                    attempted = channel
                     failures = 0
-                self._show(channel)
-                if channel is not None:
-                    if await channel.send_watch():
-                        failures = 0
+                if await channel.send_watch() and self.may_watch(channel):
+                    failures = 0
+                    self._show(channel)
+                else:
+                    self._show(None)
                     # While Twitch is unreachable, a failure says nothing about the channel.
-                    elif reachable and self.may_watch(channel):
+                    if reachable and self.may_watch(channel):
                         failures += 1
                         if failures >= self.MAX_FAILURES:
                             retry_at[channel.login] = monotonic() + self.RETRY_AFTER
+                            failures = 0
                         else:
                             next_check = 0.0  # An ended stream fails first: read the live state.
             with suppress(TimeoutError):
@@ -128,6 +160,8 @@ class IdleWatch:
                 next_check = 0.0
 
     def _show(self, channel: IdleChannel | None) -> None:
+        if channel is None and self.channel is None:
+            return
         status = self._twitch.gui.status
         if channel is not None:
             text = _.t["status"]["idle_watching"].format(channel=channel.name)
@@ -135,10 +169,14 @@ class IdleWatch:
                 self._announced = channel.id
                 self._twitch.print(text)
             # The state machine writes its own status after each inventory reload.
+            self._status = text
             if status.get() != text:
                 status.update(text)
-        elif self.channel is not None:
-            status.update(_.t["gui"]["status"]["idle"])
+        elif self._status is not None:
+            # Never overwrite a newer mining, pause or login status.
+            if status.get() == self._status:
+                status.update(_.t["gui"]["status"]["idle"])
+            self._status = None
         self.channel = channel
 
     async def _live_channels(
@@ -156,6 +194,8 @@ class IdleWatch:
                 ]),
                 timeout=10,
             )
+            if logins != twitch.settings.idle_channels:
+                return None
             for login, row in zip(logins, rows, strict=True):
                 channel = previous.get(login)
                 try:
@@ -164,26 +204,21 @@ class IdleWatch:
                     user = row["data"]["user"]
                     if user is None or user["stream"] is None:
                         continue
-                    if channel is None:
+                    if channel is None or str(channel.id) != user["id"]:
                         channel = IdleChannel(
                             twitch, id=user["id"], login=login, display_name=user["displayName"]
                         )
                     channel.external_update(user, [])
                 except (AttributeError, KeyError, TypeError, ValueError):
                     # Unknown, not offline: keep what the last read said about this channel.
-                    if login in previous:
-                        live.append(previous[login])
-                    continue
+                    if login not in previous:
+                        continue
+                    channel = previous[login]
+                if channel.id in self._bans:
+                    channel.inherit_ban(self._bans[channel.id])
                 for banned in twitch._channel_service.banned_channels:
                     channel.inherit_ban(banned)
                 live.append(channel)
-            if live:
-                # Not filter_banned_channels(): that replaces the ban list of drop discovery.
-                bans = await asyncio.wait_for(
-                    twitch.gql_request([channel.ban_gql for channel in live]), timeout=10
-                )
-                for channel, row in zip(live, bans, strict=True):
-                    channel.update_ban_status(row)
         except ExitRequest:
             raise
         except (MinerException, aiohttp.ClientError, TimeoutError,
@@ -191,4 +226,27 @@ class IdleWatch:
             # The exception text can hold channel names.
             logger.warning("Idle channel check failed: %s", type(exc).__name__)
             return None
+        if live:
+            await self._refresh_bans(live)
         return [channel for channel in live if not channel.banned]
+
+    async def _refresh_bans(self, live: list[IdleChannel]) -> None:
+        """Refresh only idle bans. A failed check must not revive an offline stream."""
+        try:
+            bans = await asyncio.wait_for(
+                self._twitch.gql_request([channel.ban_gql for channel in live]), timeout=10
+            )
+            # A short or malformed answer must not erase an earlier confirmation.
+            for channel, row in zip(live, bans, strict=False):
+                if isinstance(row, dict):
+                    channel.update_ban_status(row)
+        except ExitRequest:
+            raise
+        except (MinerException, aiohttp.ClientError, TimeoutError,
+                AttributeError, KeyError, TypeError, ValueError) as exc:
+            logger.warning("Idle ban check failed: %s", type(exc).__name__)
+        for channel in live:
+            if channel.banned:
+                self._bans[channel.id] = channel
+            else:
+                self._bans.pop(channel.id, None)

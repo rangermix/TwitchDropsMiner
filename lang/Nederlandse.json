@@ -209,7 +209,7 @@
             "excluded_games": "Uitgesloten games",
             "excluded_games_help": "Voer één volledige gamenaam per regel in. Als Alleen prioriteitenlijst uit staat, worden deze games niet automatisch gemined. Games in de mininglijst worden nog wel gemined.",
             "idle_channels": "Kijken bij inactiviteit",
-            "idle_channels_help": "Voer maximaal 20 Twitch-kanaalnamen in, één per regel, met de hoogste prioriteit eerst. Als er geen drop te minen is, kijkt TDM naar het eerste kanaal dat live is. Je account telt daar mee als kijker. Drops gaan altijd voor. Laat de lijst leeg om dit uit te zetten.",
+            "idle_channels_help": "Voer maximaal 20 Twitch-kanaalnamen in op volgorde van prioriteit, één per regel. Laat de lijst leeg om dit uit te schakelen. Als er geen drops te verdienen zijn, probeert TDM het eerste livekanaal te bekijken. Twitch kan je meetellen als kijker en je zelfs voor uitgesloten games drops toekennen. Je instellingen voor automatisch claimen blijven gelden.",
             "idle_channels_save_error": "De kanalen konden niet worden opgeslagen. Voer maximaal 20 Twitch-kanaalnamen in, met alleen letters, cijfers en underscores.",
             "priority_list_only_save_error": "De spelprioriteitsoptie kon niet worden opgeslagen. Probeer het opnieuw.",
             "search_games": "Zoek games...",

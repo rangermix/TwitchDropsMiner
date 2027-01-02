@@ -210,7 +210,7 @@
             "excluded_games": "Ausgeschlossene Spiele",
             "excluded_games_help": "Geben Sie einen vollständigen Spielnamen pro Zeile ein. Wenn „Nur Prioritätsliste“ ausgeschaltet ist, werden diese Spiele nicht automatisch gemint. Spiele in der Mining-Liste werden weiterhin gemint.",
             "idle_channels": "Zuschauen im Leerlauf",
-            "idle_channels_help": "Geben Sie bis zu 20 Twitch-Kanalnamen ein, einen pro Zeile, höchste Priorität zuerst. Wenn kein Drop gemint werden kann, sieht TDM dem ersten Kanal zu, der live ist, und Ihr Konto zählt dort als Zuschauer. Drops haben immer Vorrang. Lassen Sie die Liste leer, um dies auszuschalten.",
+            "idle_channels_help": "Gib bis zu 20 Twitch-Kanalnamen nach Priorität ein, einen pro Zeile. Zum Deaktivieren leer lassen. Wenn keine Drops verfügbar sind, versucht TDM, den ersten aktiven Livestream anzusehen. Twitch kann dich als Zuschauer zählen und dir auch für ausgeschlossene Spiele Drops gutschreiben. Deine Einstellungen zum automatischen Abholen gelten weiterhin.",
             "idle_channels_save_error": "Die Kanäle konnten nicht gespeichert werden. Geben Sie bis zu 20 Twitch-Kanalnamen ein, nur mit Buchstaben, Ziffern und Unterstrichen.",
             "priority_list_only_save_error": "Die Spielpriorität konnte nicht gespeichert werden. Bitte erneut versuchen.",
             "search_games": "Spiele suchen...",

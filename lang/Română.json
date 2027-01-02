@@ -209,7 +209,7 @@
             "excluded_games": "Jocuri excluse",
             "excluded_games_help": "Introduceți un nume complet de joc pe fiecare linie. Când „Doar lista de priorități” este dezactivat, aceste jocuri nu sunt minate automat. Jocurile din lista de minare sunt minate în continuare.",
             "idle_channels": "Vizionare în perioada inactivă",
-            "idle_channels_help": "Introduceți până la 20 de nume de canale Twitch, câte unul pe linie, cu cea mai mare prioritate prima. Când nu se poate mina niciun drop, TDM urmărește primul canal aflat în direct, iar contul dvs. este numărat ca spectator acolo. Drop-urile au întotdeauna prioritate. Lăsați lista goală pentru a dezactiva opțiunea.",
+            "idle_channels_help": "Introdu până la 20 de nume de canale Twitch în ordinea priorității, câte unul pe rând. Lasă lista goală pentru dezactivare. Când nu poți obține dropuri, TDM încearcă să urmărească primul canal în direct. Twitch te poate număra printre spectatori și îți poate acorda dropuri chiar și pentru jocurile excluse. Setările de revendicare automată se aplică în continuare.",
             "idle_channels_save_error": "Canalele nu au putut fi salvate. Introduceți până la 20 de nume de canale Twitch, folosind doar litere, cifre și caractere de subliniere.",
             "priority_list_only_save_error": "Opțiunea de prioritate a jocurilor nu a putut fi salvată. Încercați din nou.",
             "search_games": "Căutați jocuri...",

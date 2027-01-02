@@ -3090,7 +3090,7 @@ async function saveListSetting(key) {
             Object.assign(state.settings, acceptListSetting(key, data.settings, true));
         } catch (error) {
             console.error(`Failed to save ${key}:`, error);
-            reportSettingsError(null, state.translations?.gui?.settings?.[`${key}_save_error`]
+            reportSettingsError(null, (invalid && state.translations?.gui?.settings?.[`${key}_save_error`])
                 || state.translations?.gui?.auth?.request_failed || 'Request failed. Try again.');
         } finally {
             if (state[`${key}_save`] === save) {

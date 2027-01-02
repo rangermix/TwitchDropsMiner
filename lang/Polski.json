@@ -209,7 +209,7 @@
             "excluded_games": "Wykluczone gry",
             "excluded_games_help": "Wpisz jedną pełną nazwę gry w każdym wierszu. Gdy opcja „Tylko lista priorytetów” jest wyłączona, te gry nie są wydobywane automatycznie. Gry z listy wydobywania są nadal wydobywane.",
             "idle_channels": "Oglądanie w czasie bezczynności",
-            "idle_channels_help": "Wpisz do 20 nazw kanałów Twitch, po jednej w wierszu, od najwyższego priorytetu. Gdy nie można wydobywać żadnego dropa, TDM ogląda pierwszy kanał nadający na żywo, a Twoje konto liczy się tam jako widz. Dropy zawsze mają pierwszeństwo. Pozostaw listę pustą, aby to wyłączyć.",
+            "idle_channels_help": "Wpisz maksymalnie 20 nazw kanałów Twitch w kolejności priorytetu, po jednej w wierszu. Pusta lista wyłącza tę funkcję. Gdy nie można zdobywać dropów, TDM próbuje oglądać pierwszy kanał nadający na żywo. Twitch może zaliczyć Cię do widzów i przyznać Ci dropy nawet w wykluczonych grach. Ustawienia automatycznego odbierania nadal obowiązują.",
             "idle_channels_save_error": "Nie udało się zapisać kanałów. Wpisz do 20 nazw kanałów Twitch, używając tylko liter, cyfr i podkreśleń.",
             "priority_list_only_save_error": "Nie udało się zapisać opcji priorytetu gier. Spróbuj ponownie.",
             "search_games": "Szukaj gier...",

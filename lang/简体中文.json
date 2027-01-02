@@ -209,7 +209,7 @@
             "excluded_games": "排除的游戏",
             "excluded_games_help": "每行输入一个完整的游戏名称。关闭“仅优先列表”时，不会自动挖掘这些游戏。挖掘列表中的游戏仍会被挖掘。",
             "idle_channels": "空闲时观看",
-            "idle_channels_help": "最多输入 20 个 Twitch 频道名称，每行一个，优先级最高的在前。没有可挖掘的掉宝时，TDM 会观看第一个正在直播的频道，您的账号会计为该频道的观众。掉宝始终优先。列表留空即可关闭此功能。",
+            "idle_channels_help": "按优先级输入最多 20 个 Twitch 频道名，每行一个。留空即可关闭。没有可挖掘的掉宝时，TDM 会尝试观看列表中第一个正在直播的频道。Twitch 可能将您计为观众，也可能为已排除的游戏累计掉宝进度。自动领取设置仍然有效。",
             "idle_channels_save_error": "无法保存频道。最多输入 20 个 Twitch 频道名称，只能使用字母、数字和下划线。",
             "priority_list_only_save_error": "无法保存游戏优先级选项，请重试。",
             "search_games": "搜索游戏...",

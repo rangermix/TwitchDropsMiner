@@ -154,6 +154,7 @@ async def test_drops_take_over_while_an_idle_request_is_still_running(start, mon
 
     monkeypatch.setattr(IdleChannel, "send_watch", blocked)
     await asyncio.wait_for(entered.wait(), 5)
+    assert miner.idle.channel is None and miner.status == ["Idle"] and not miner.lines
     channel = object()
     miner.watching_channel.set(channel)
     assert await asyncio.wait_for(miner.task, 5) is channel
@@ -216,6 +217,7 @@ async def test_a_live_channel_that_cannot_be_watched_does_not_block_the_next(sta
     miner = start("one", "two", "three")
     miner.unwatchable.update(("one", "two"))
     assert await miner.watched(8) == ["one"] * 3 + ["two"] * 3 + ["three"] * 2
+    assert miner.lines == ["Idle watching: Name3"]
     clock[0] += IdleWatch.RETRY_AFTER
     assert "one" in await miner.watched(2)
 
@@ -318,6 +320,23 @@ async def test_cancelling_the_watch_loop_stops_idle_watching(start):
     miner.idle.wake()
     await spin()
     assert len(miner.sent) == sent and miner.lookups == lookups and miner.idle.channel is None
+    assert miner.status[-1] == "Idle"
+
+
+@pytest.mark.asyncio
+async def test_a_late_success_cannot_overwrite_a_newer_status(start, monkeypatch):
+    miner = start("one")
+
+    async def removed(channel):
+        miner.settings.idle_channels = []
+        miner.status.append("Paused")
+        miner.idle.wake()
+        return True
+
+    monkeypatch.setattr(IdleChannel, "send_watch", removed)
+    await spin()
+    assert miner.status == ["Idle", "Paused"] and not miner.lines
+    assert miner.idle.channel is None
 
 
 @pytest.mark.asyncio
@@ -333,9 +352,76 @@ async def test_a_changed_list_applies_at_once_and_an_empty_one_stops(start):
     count, requests = len(miner.sent), miner.gql_request.await_count
     await spin()
     assert len(miner.sent) == count and miner.gql_request.await_count == requests
+    assert miner.idle.channel is None and miner.status[-1] == "Idle"
     miner.settings.idle_channels = ["three"]
     miner._watch_service.restart_watching()
     assert await miner.watched() == ["three"]
+
+
+@pytest.mark.asyncio
+async def test_a_disabled_list_does_not_reuse_old_streams_during_an_outage(start):
+    miner = start("one")
+    await miner.watched()
+    miner.settings.idle_channels = []
+    miner.idle.wake()
+    await spin()
+    sent = miner.sent.copy()
+    miner.gql_request.side_effect = TimeoutError
+    miner.settings.idle_channels = ["one"]
+    miner.idle.wake()
+    await spin()
+    assert miner.sent == sent and miner.idle.channel is None
+
+
+@pytest.mark.asyncio
+async def test_a_list_cleared_during_a_lookup_skips_the_ban_request(start):
+    miner = start("one")
+
+    async def cleared(operations):
+        miner.settings.idle_channels = []
+        miner.idle.wake()
+        return await miner.answer(operations)
+
+    miner.gql_request.side_effect = cleared
+    await spin()
+    assert miner.gql_request.await_count == 1 and not miner.sent and not miner.lines
+
+
+@pytest.mark.asyncio
+async def test_an_outage_uses_the_new_order_of_the_remaining_live_channels(start):
+    miner = start("one", "two")
+    await miner.watched()
+    miner.gql_request.side_effect = TimeoutError
+    miner.settings.idle_channels = ["two", "one"]
+    miner.idle.wake()
+    assert (await miner.watched(3))[-1] == "two"
+
+
+@pytest.mark.asyncio
+async def test_a_failed_ban_check_cannot_revive_a_confirmed_offline_channel(start):
+    miner = start("one", "two")
+    await miner.watched()
+    miner.gql_request.side_effect = [[user(1, live=False), user(2)], TimeoutError()]
+    miner.idle.wake()
+    await spin()
+    assert miner.idle.channel is None or miner.idle.channel.login == "two"
+
+
+@pytest.mark.asyncio
+async def test_a_list_reordered_during_a_poll_does_not_announce_the_old_choice(start, monkeypatch):
+    miner = start("one", "two")
+    watch = IdleChannel.send_watch
+
+    async def reordered(channel):
+        if channel.login == "one":
+            miner.settings.idle_channels = ["two", "one"]
+            miner.idle.wake()
+            return True
+        return await watch(channel)
+
+    monkeypatch.setattr(IdleChannel, "send_watch", reordered)
+    assert await miner.watched() == ["two"]
+    assert miner.lines == ["Idle watching: Name2"]
 
 
 @pytest.mark.asyncio
@@ -366,6 +452,58 @@ async def test_a_channel_that_banned_the_account_is_skipped_outside_the_drops_ba
     miner.bans.add("1")
     assert await miner.watched(2) == ["two"] * 2
     assert miner._channel_service.banned_channels == []
+
+
+def ban_reply(status):
+    return {"data": {"user": {"id": "1", "self": {"banStatus": status}}}}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("partial", [
+    [], [None], [{}], [{"data": None}], [ban_reply({"isPermanent": "false"})],
+    [{**ban_reply(None), "errors": [{"message": "unavailable"}]}],
+    [{"data": {"user": {"id": "2", "self": {"banStatus": None}}}}],
+])
+async def test_idle_only_bans_outlast_offline_streams_and_incomplete_replies(monkeypatch, partial):
+    miner = Miner(monkeypatch, ["one"])
+    miner.gql_request.side_effect = [
+        [user(1)], [ban_reply({"isPermanent": True})],
+        [user(1, live=False)], [user(1)], partial, [user(1)], [ban_reply(None)],
+    ]
+    for _ in range(3):
+        assert await miner.idle._live_channels(["one"], []) == []
+    assert [ch.login for ch in await miner.idle._live_channels(["one"], [])] == ["one"]
+    assert not miner._channel_service.banned_channels
+
+
+@pytest.mark.asyncio
+async def test_idle_only_bans_expire_even_when_the_next_response_is_incomplete(monkeypatch):
+    now = [0]
+    monkeypatch.setattr("src.models.channel.time", lambda: now[0])
+    miner = Miner(monkeypatch, ["one"])
+    miner.gql_request.side_effect = [
+        [user(1)], [ban_reply({"isPermanent": False, "expiresAt": "1970-01-01T00:01:00Z"})],
+        [user(1)], [{}], [user(1)], [{}],
+    ]
+    assert await miner.idle._live_channels(["one"], []) == []
+    assert await miner.idle._live_channels(["one"], []) == []
+    now[0] = 60
+    assert [ch.login for ch in await miner.idle._live_channels(["one"], [])] == ["one"]
+
+
+@pytest.mark.asyncio
+async def test_idle_only_bans_are_account_specific(tmp_path, monkeypatch):
+    client = real_miner(tmp_path, monkeypatch)
+    client.settings.idle_channels = ["one"]
+    client.gql_request = AsyncMock(side_effect=[
+        [user(1)], [ban_reply({"isPermanent": True})], [user(1)], [{}], [user(1)], [{}],
+    ])
+    idle = client._watch_service.idle
+    assert await idle._live_channels(["one"], []) == []
+    assert await idle._live_channels(["one"], []) == []
+    async with client.authentication_change():
+        pass
+    assert [ch.login for ch in await idle._live_channels(["one"], [])] == ["one"]
 
 
 @pytest.mark.asyncio
@@ -519,6 +657,19 @@ global.fetch = async (url, options) => {
     assert.equal(box.value, 'one\ntwo');
     updateSettingsUI(settings(['one'], 1), true); // a late broadcast
     assert.deepEqual(state.settings.idle_channels, ['one', 'two']);
+    state.translations.gui.auth = {request_failed: 'retry'};
+    for (const fail of [async () => ({ok: false, status: 500}), async () => {throw new Error('offline');}]) {
+        global.fetch = fail;
+        box.value = 'valid';
+        await saveListSetting('idle_channels');
+        assert.deepEqual(toasts.at(-1), ['retry', 'error']);
+        assert.equal(box.value, 'one\ntwo');
+    }
+    updateSettingsUI(settings(['three'], 3), true);
+    assert.equal(box.value, 'three', 'a reconnect replaces an unchanged list');
+    box.value = 'editing';
+    updateSettingsUI(settings(['two'], 4), true);
+    assert.equal(box.value, 'editing', 'a reconnect preserves newer typing');
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """,
     )

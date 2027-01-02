@@ -209,7 +209,7 @@
             "excluded_games": "Jogos excluídos",
             "excluded_games_help": "Digite um nome completo de jogo por linha. Quando \"Apenas lista de prioridade\" está desativado, esses jogos não são minerados automaticamente. Os jogos da lista de mineração continuam sendo minerados.",
             "idle_channels": "Assistir em espera",
-            "idle_channels_help": "Digite até 20 nomes de canais da Twitch, um por linha, com a maior prioridade primeiro. Quando nenhum drop pode ser minerado, o TDM assiste ao primeiro canal que estiver ao vivo, e sua conta conta como espectador nele. Os drops sempre vêm primeiro. Deixe a lista vazia para desativar.",
+            "idle_channels_help": "Insira até 20 nomes de canais da Twitch por ordem de prioridade, um por linha. Deixe em branco para desativar. Quando não há drops disponíveis, o TDM tenta assistir ao primeiro canal ao vivo. A Twitch pode contar você como espectador e conceder drops até para jogos excluídos. As configurações de resgate automático continuam valendo.",
             "idle_channels_save_error": "Não foi possível salvar os canais. Digite até 20 nomes de canais da Twitch, usando apenas letras, números e sublinhados.",
             "priority_list_only_save_error": "Não foi possível salvar a opção de prioridade dos jogos. Tente novamente.",
             "search_games": "Procurar jogos...",

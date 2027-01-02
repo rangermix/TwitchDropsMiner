@@ -376,9 +376,12 @@ lang/                # Translation JSON files (20 languages)
   `IdleChannel` never becomes `watching_channel`, a tracked channel or a websocket topic:
   selection, status, alerts and the channel cap must not see it. Without listed channels
   it sends no request and sets no timer. A list that the API rejects stays in the box, so
-  one typo does not erase the other names. It performs no account action besides watching;
-  Drops that Twitch credits meanwhile follow the normal claim rules. It reads ban status
-  itself: `filter_banned_channels()` would replace the ban list of a running discovery.
+  one typo does not erase the other names. Network/server errors use the general retry
+  message. Report idle watching only after a successful watch poll and preserve newer
+  status messages on exit. Twitch may credit drops for excluded games. Normal claim
+  rules still apply. Idle watch checks bans separately to avoid replacing the discovery
+  ban list. Keep confirmed bans by channel ID across incomplete replies until explicit
+  unban, expiry, account change or shutdown.
   Coverage: `tests/test_idle_watch.py`.
 - Successful unclaimed-to-claimed transitions request a queued games update so
   claiming the last wanted reward also releases campaigns with unwanted rewards
