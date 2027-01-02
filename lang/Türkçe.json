@@ -221,6 +221,17 @@
             "join_chat_help": "Adınız, boştayken izlediğiniz kanalın sohbet listesinde görünebilir. TDM sohbet mesajlarını alır, ancak kaydetmez ve sohbete mesaj göndermez.",
             "join_raids": "Boştayken izlenen kanaldaki baskınlara katıl",
             "join_raids_help": "Hesabınız boştayken izlenen kanalın başlattığı baskınlara otomatik olarak katılır. Diğer kullanıcılar katıldığınızı görebilir. TDM hedef kanala geçmez.",
+            "predictions": {
+                "title": "Kanal puanıyla tahminler",
+                "warning": "Etkinleştirmeden önce stratejiyi ve sınırları seçin. TDM, boştayken izlediğiniz kanalda puan harcayabilir. Tahminleriniz herkese açık olabilir ve puanlarınızı kaybedebilirsiniz.",
+                "strategy": "Strateji",
+                "users": "En çok oy alan",
+                "points": "En çok puan alan",
+                "percent": "Bakiye oranı (%1–100)",
+                "maximum": "En fazla puan (10–250.000)",
+                "enable": "Bu hesapta otomatik tahmin yap",
+                "save_error": "Tahmin ayarları doğrulanamadı. Yeniden denemeden önce sayfayı yenileyip ayarları kontrol edin."
+            },
             "priority_list_only_save_error": "Oyun önceliği seçeneği kaydedilemedi. Lütfen tekrar deneyin.",
             "search_games": "Oyun ara...",
             "select_linked": "Bağlı Olanları Seç",

@@ -221,6 +221,17 @@
             "join_chat_help": "Dit navn kan vises på chatlisten for den kanal, du ser i inaktive perioder. TDM modtager chatbeskeder, men gemmer dem aldrig og skriver ikke i chatten.",
             "join_raids": "Deltag i raids ved visning i inaktive perioder",
             "join_raids_help": "Din konto deltager automatisk i raids fra den kanal, du ser i tomgang. Andre kan muligvis se, at du deltager. TDM skifter ikke til målkanalen.",
+            "predictions": {
+                "title": "Forudsigelser med kanalpoint",
+                "warning": "Vælg strategi og grænser, før du slår funktionen til. Når TDM ser en kanal i tomgang, kan den bruge dine point på kanalen. Dine forudsigelser kan være offentlige, og du kan miste dine point.",
+                "strategy": "Strategi",
+                "users": "Flest stemmer",
+                "points": "Flest point",
+                "percent": "Andel af saldoen (1–100 %)",
+                "maximum": "Maksimalt antal point (10–250.000)",
+                "enable": "Forudsig automatisk på denne konto",
+                "save_error": "Indstillingerne for forudsigelser kunne ikke bekræftes. Genindlæs siden, og tjek dem, før du prøver igen."
+            },
             "priority_list_only_save_error": "Kunne ikke gemme indstillingen for spilprioritet. Prøv igen.",
             "search_games": "Søg spil...",
             "select_linked": "Vælg forbundne",

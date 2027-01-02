@@ -221,6 +221,17 @@
             "join_chat_help": "Seu nome pode aparecer na lista do chat do canal que você assiste durante a inatividade. O TDM recebe as mensagens do chat, mas nunca as salva nem envia mensagens.",
             "join_raids": "Participar de raids ao assistir durante a inatividade",
             "join_raids_help": "Sua conta participa automaticamente das raids do canal que você assiste em espera. Outras pessoas podem ver sua participação. O TDM não muda para o canal de destino.",
+            "predictions": {
+                "title": "Palpites com pontos do canal",
+                "warning": "Escolha a estratégia e os limites antes de ativar a opção. Durante a visualização ociosa, o TDM pode gastar pontos no canal que você está assistindo. Seus palpites podem ser públicos e você pode perder os pontos.",
+                "strategy": "Estratégia",
+                "users": "Mais participantes",
+                "points": "Mais pontos",
+                "percent": "Percentual do saldo (1–100%)",
+                "maximum": "Máximo de pontos (10–250.000)",
+                "enable": "Dar palpites automaticamente nesta conta",
+                "save_error": "Não foi possível confirmar as configurações de palpites. Recarregue a página e confira antes de tentar novamente."
+            },
             "priority_list_only_save_error": "Não foi possível salvar a opção de prioridade dos jogos. Tente novamente.",
             "search_games": "Procurar jogos...",
             "select_linked": "Selecionar vinculados",

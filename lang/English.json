@@ -176,6 +176,17 @@
             "join_chat_help": "Your name may appear in the chat list of the channel you watch while idle. TDM receives chat messages but never saves them or posts in chat.",
             "join_raids": "Join raids while idle watching",
             "join_raids_help": "Your account automatically joins raids from the current idle channel. Others may see you join. TDM does not switch to the destination.",
+            "predictions": {
+                "title": "Channel point predictions",
+                "warning": "Choose a strategy and limits before turning this on. While idle, TDM can spend points on the channel you’re watching. Your predictions may be public and you can lose the points.",
+                "strategy": "Strategy",
+                "users": "Most voters",
+                "points": "Most points",
+                "percent": "Balance share (1–100%)",
+                "maximum": "Maximum points (10–250,000)",
+                "enable": "Predict automatically on this account",
+                "save_error": "Could not confirm your prediction settings. Reload and check before trying again."
+            },
             "priority_list_only_save_error": "Could not save the game priority option. Please try again.",
             "search_games": "Search games...",
             "add_game": "Add Game",

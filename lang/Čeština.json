@@ -221,6 +221,17 @@
             "join_chat_help": "Vaše jméno se může zobrazit v seznamu účastníků chatu kanálu, který sledujete v době nečinnosti. TDM zprávy chatu přijímá, ale neukládá je ani do chatu nepíše.",
             "join_raids": "Připojit se k raidům při sledování v době nečinnosti",
             "join_raids_help": "Váš účet se automaticky připojí k raidům z kanálu sledovaného v nečinnosti. Ostatní mohou vidět vaši účast. TDM na cílový kanál nepřepne.",
+            "predictions": {
+                "title": "Tipování za body kanálu",
+                "warning": "Před zapnutím vyberte strategii a limity. Při nečinnosti může TDM sázet body na sledovaném kanálu. Vaše tipy mohou být veřejné a o body můžete přijít.",
+                "strategy": "Strategie",
+                "users": "Nejvíce hlasujících",
+                "points": "Nejvíce bodů",
+                "percent": "Podíl zůstatku (1–100 %)",
+                "maximum": "Maximum bodů (10–250 000)",
+                "enable": "Automaticky tipovat na tomto účtu",
+                "save_error": "Nastavení tipů nelze potvrdit. Obnovte stránku a před dalším pokusem nastavení zkontrolujte."
+            },
             "priority_list_only_save_error": "Nastavení priority her se nepodařilo uložit. Zkuste to znovu.",
             "search_games": "Hledat hry...",
             "select_linked": "Vybrat propojené",

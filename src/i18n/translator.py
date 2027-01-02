@@ -306,7 +306,20 @@ class GUITelegramSettings(TypedDict):
     your_user_id: str
 
 
+class GUIPredictions(TypedDict):
+    title: str
+    warning: str
+    strategy: str
+    users: str
+    points: str
+    percent: str
+    maximum: str
+    enable: str
+    save_error: str
+
+
 class GUISettings(TypedDict):
+    predictions: GUIPredictions
     reward_priority_title: str
     reward_priority_enable: str
     reward_priority_rank: str

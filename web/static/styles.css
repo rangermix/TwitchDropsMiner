@@ -36,6 +36,40 @@
     padding-left: 10px;
 }
 
+#prediction-settings {
+    min-width: 0;
+    margin-top: 22px;
+    padding: 14px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+}
+
+#prediction-settings legend {
+    padding-inline: 6px;
+    font-weight: 600;
+}
+
+#prediction-settings #prediction-warning {
+    color: var(--text-primary);
+    border-inline-start: 3px solid var(--warning-color);
+    padding-inline-start: 10px;
+}
+
+.prediction-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+    gap: 0 12px;
+    align-items: end;
+}
+
+#prediction-settings .prediction-fields :is(input, select) {
+    display: block;
+    margin: 6px 0 0;
+    width: 100%;
+    min-width: 0;
+}
+
+#prediction-error,
 #allow-unlinked-error {
     color: var(--error-color);
 }

@@ -221,6 +221,17 @@
             "join_chat_help": "Nama Anda mungkin muncul di daftar obrolan kanal yang ditonton dalam mode siaga. TDM menerima pesan obrolan, tetapi tidak pernah menyimpan atau mengirim pesan.",
             "join_raids": "Ikut raid saat menonton dalam mode siaga",
             "join_raids_help": "Akun Anda otomatis mengikuti raid dari saluran yang ditonton saat siaga. Pengguna lain mungkin dapat melihat keikutsertaan Anda. TDM tidak berpindah ke saluran tujuan.",
+            "predictions": {
+                "title": "Prediksi poin saluran",
+                "warning": "Pilih strategi dan batas sebelum mengaktifkan fitur ini. Saat menonton dalam mode siaga, TDM dapat menggunakan poin di saluran yang Anda tonton. Prediksi Anda mungkin terlihat oleh publik dan poin tersebut bisa hilang.",
+                "strategy": "Strategi",
+                "users": "Pemilih terbanyak",
+                "points": "Poin terbanyak",
+                "percent": "Persentase saldo (1–100%)",
+                "maximum": "Poin maksimum (10–250.000)",
+                "enable": "Buat prediksi otomatis di akun ini",
+                "save_error": "Pengaturan prediksi tidak dapat dikonfirmasi. Muat ulang halaman dan periksa pengaturan sebelum mencoba lagi."
+            },
             "priority_list_only_save_error": "Opsi prioritas game tidak dapat disimpan. Silakan coba lagi.",
             "search_games": "Cari game...",
             "select_linked": "Pilih yang Tertaut",
