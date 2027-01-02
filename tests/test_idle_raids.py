@@ -13,13 +13,20 @@ from src.api.gql_client import GQLClient
 from src.api.http_client import HTTPClient
 from src.auth.session_bundle import SessionError
 from src.config import GQL_OPERATIONS, MAX_CHANNELS, ClientType, State, WebsocketTopic
+from src.config.settings import Settings
 from src.services.idle_events import IdleEvents
 from src.services.idle_ledger import IdleLedger
 from src.services.idle_watch import IdleChannel
+from src.web import app as web_app
+from src.web.app import SettingsUpdate
+from src.web.managers.settings import SettingsManager
 from src.websocket.pool import WebsocketPool
 from src.websocket.websocket import Websocket
+from tests.javascript_helpers import NODE
 from tests.test_idle_watch import Miner, ban_reply, user
 from tests.test_imported_session import bundle_data, imported, login, transport
+from tests.test_priority_fallback_frontend import PRIORITY_SETUP
+from tests.test_telegram_frontend import run_javascript
 
 
 def raid(raid_id="sample-raid"):
@@ -56,6 +63,41 @@ async def miner(monkeypatch, tmp_path):
     finally:
         await tw.events.follow(None)
         await tw.websocket.stop(clear_topics=True)
+
+
+@pytest.mark.asyncio
+async def test_watch_loop_uses_one_spare_topic_only_after_success_and_releases_it(miner):
+    tw = miner
+    tw.idle.channel = None
+    tw.gql_request.side_effect = tw.answer
+    tw.settings.join_raids = False
+    task = asyncio.create_task(tw.idle.until_drops())
+    try:
+        await tw.watched(2)
+        assert topic(tw) is None
+        tw.settings.join_raids = True
+        tw.unwatchable.add("one")
+        tw.idle.wake()
+        await tw.watched(2)
+        assert topic(tw) is None
+        tw.unwatchable.clear()
+        tw.idle.wake()
+        await tw.watched(2)
+        assert topic(tw) is not None
+        tw.settings.join_raids = False
+        tw.idle.wake()
+        assert topic(tw) is None
+        tw.settings.join_raids = True
+        tw.idle.wake()
+        await tw.watched(2)
+        assert topic(tw) is not None
+        drops = object()
+        tw.watching_channel.set(drops)
+        assert await asyncio.wait_for(task, timeout=5) is drops
+        assert topic(tw) is None and tw.events.channel is None
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 @pytest.mark.asyncio
@@ -290,3 +332,76 @@ async def test_ledger_scope_atomicity_and_cancellation(tmp_path, monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         await task
     assert not await IdleLedger(path).reserve("raid", 42, "c")
+
+
+@pytest.mark.asyncio
+async def test_opt_in_is_strict_separate_and_wakes_only_after_persistence(tmp_path, monkeypatch):
+    path = tmp_path / "settings.json"
+    monkeypatch.setattr("src.config.settings.SETTINGS_PATH", path)
+    assert Settings().join_raids is False
+    path.write_text('{"join_raids": "true", "join_chat": true}', encoding="utf-8")
+    settings = Settings()
+    assert settings.join_raids is False and settings.join_chat is True
+    changed, wake = MagicMock(), MagicMock()
+    manager = SettingsManager(AsyncMock(), settings, MagicMock(), on_change=changed, on_idle_change=wake)
+    monkeypatch.setattr(web_app, "gui_manager", SimpleNamespace(settings=manager))
+    with pytest.raises(ValueError):
+        SettingsUpdate(join_raids=1)
+    with pytest.raises(ValueError):
+        manager.update_settings({"join_chat": False, "join_raids": None})
+    assert settings.join_chat is True
+    reply = await web_app.update_settings(SettingsUpdate(join_raids=True))
+    assert reply["settings"]["join_raids"] is True and Settings().join_raids is True
+    assert settings.join_raids_revision == 1 and settings.join_chat_revision == 0
+    changed.assert_not_called()
+    wake.assert_called_once_with()
+    with monkeypatch.context() as patch:
+        patch.setattr(Settings, "save", MagicMock(side_effect=OSError))
+        with pytest.raises(OSError):
+            manager.update_settings({"join_chat": False, "join_raids": False})
+    assert settings.join_raids and settings.join_chat and settings.join_raids_revision == 1
+    wake.assert_called_once_with()
+    manager.update_settings({"join_raids": False})
+    assert Settings().join_chat and not Settings().join_raids and settings.join_raids_revision == 2
+    assert wake.call_count == 2
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is required for frontend tests")
+def test_raid_and_chat_writes_are_independent_and_rollback_separately():
+    run_javascript(
+        ["updateSettingsUI", "toggleMiningHoursRange", "saveBooleanSetting", "saveAdvancedSetting"],
+        PRIORITY_SETUP + r"""
+const raid = document.getElementById('join-raids');
+const chat = document.getElementById('join-chat');
+const initial = {games_to_watch: [], join_chat:false, join_chat_revision:0, join_raids:false, join_raids_revision:0};
+updateSettingsUI(initial, true);
+assert.equal(raid.disabled, false);
+assert.equal(raid.checked, false);
+const writes = [], finish = [];
+global.fetch = (url, options) => new Promise(resolve => {
+    writes.push(JSON.parse(options.body));
+    finish.push(settings => resolve({ok:!!settings, json:async()=>({success:true, settings})}));
+});
+(async () => {
+    raid.checked = chat.checked = true;
+    const saveR = saveAdvancedSetting('join_raids');
+    const saveC = saveAdvancedSetting('join_chat');
+    assert.ok(raid.disabled && chat.disabled);
+    finish[1]({...initial,join_chat:true,join_chat_revision:1});
+    await saveC;
+    assert.ok(raid.disabled && raid.checked && !chat.disabled && chat.checked);
+    finish[0]({...initial,join_raids:true,join_raids_revision:1});
+    await saveR;
+    updateSettingsUI(initial, true);
+    assert.ok(raid.checked && chat.checked);
+    assert.deepEqual(writes,[{join_raids:true},{join_chat:true}]);
+    raid.checked = false;
+    const failed = saveAdvancedSetting('join_raids');
+    finish[2](null);
+    await failed;
+    assert.ok(raid.checked && chat.checked && !raid.disabled);
+    assert.equal(document.getElementById('join-raids-error').hidden, false);
+    assert.equal(document.getElementById('join-chat-error').hidden, true);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+""",
+    )
