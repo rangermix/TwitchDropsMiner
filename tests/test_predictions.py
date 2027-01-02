@@ -51,23 +51,30 @@ def manual():
     return {"type": "prediction-made", "data": {"prediction": {"event_id": "e1"}}}
 
 
-async def subscribe(tw, *, error=""):
-    tw.now = NOW - 60
-    await tw.events.follow(tw.current)
-    ws = tw.websocket.websockets[0]
-    tw.socket = ws
-    ws._ws.set(SimpleNamespace(closed=False, send_json=AsyncMock(), close=AsyncMock()))
-    assert set(ws.topics) == {ACCOUNT, CHANNEL}
-    tw.get_auth = AsyncMock(return_value=SimpleNamespace(access_token="synthetic"))
+async def acknowledge(ws, *, error=""):
+    if not ws._ws.has_value():
+        ws._ws.set(SimpleNamespace(closed=False, send_json=AsyncMock(), close=AsyncMock()))
     await ws._handle_topics()
-    nonce = ws._ws.get_with_default(None).send_json.await_args.args[0]["nonce"]
-    assert ws.listening_since(ACCOUNT) is None
+    request = ws._ws.get_with_default(None).send_json.await_args.args[0]
+    assert request["type"] == "LISTEN"
+    assert all(ws.listening_since(name) is None for name in request["data"]["topics"])
+    nonce = request["nonce"]
 
     async def receive(messages, timeout):
         messages.append({"type": "RESPONSE", "nonce": nonce, "error": error})
 
     ws._gather_recv = receive
     await ws._handle_recv()
+
+
+async def subscribe(tw, *, error=""):
+    tw.now = NOW - 60
+    await tw.events.follow(tw.current)
+    tw.socket = tw.websocket.websockets[0]
+    assert set(tw.socket.topics) == {ACCOUNT, CHANNEL}
+    tw.get_auth = AsyncMock(return_value=SimpleNamespace(access_token="synthetic"))
+    assert tw.socket.listening_since(ACCOUNT) is None
+    await acknowledge(tw.socket, error=error)
     tw.now = NOW
 
 
@@ -467,3 +474,28 @@ async def test_same_channel_reenable_needs_new_listener_confirmation(watch):
     await ws._handle_recv()  # delayed confirmation of the old subscription
     await ws.topics[CHANNEL](event(opened=tw.now - 54))
     tw.gql_request.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_moving_one_of_two_subscriptions_cannot_revive_a_pending_prediction(watch):
+    tw = watch
+    await tw.events.follow(None)
+    required = [WebsocketTopic("Channel", "StreamState", i, AsyncMock()) for i in range(49)]
+    tw.websocket.add_topics(required)
+    await tw.events.follow(tw.current)
+    first, second = tw.websocket.websockets
+    for ws in (first, second):
+        assert len({ACCOUNT, CHANNEL}.intersection(ws.topics)) == 1
+        await acknowledge(ws)
+    tw.now += 60
+
+    async def move_listener():
+        tw.websocket.remove_topics([str(required[0])])
+        await acknowledge(first)
+
+    tw.barrier = move_listener
+    topic = next(ws.topics[CHANNEL] for ws in (first, second) if CHANNEL in ws.topics)
+    await topic(event(opened=tw.now - 54))
+    assert tw.websocket.websockets == [first]
+    assert sorted(first.listening_since(name) for name in (ACCOUNT, CHANNEL)) == [NOW, NOW + 60]
+    assert tw.gql_request.await_count == 2 and not tw.bets
