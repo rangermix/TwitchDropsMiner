@@ -23,6 +23,34 @@ simultaneous viewing can disrupt progress.
 Use Left/Right arrows, Home or End to switch Settings sub-tabs from the tab bar.
 If your saved language is unavailable after an update, TDM starts in English.
 
+## Show mining progress on another dashboard
+
+`GET /api/status` returns the miner's status as JSON for dashboard widgets and scripts.
+Images built from the latest source include `current_drop` for the watched channel.
+This field is `null` when mining is paused, outside mining hours, or when the channel
+cannot earn the displayed drop. After a channel switch, claim, stream restart or
+inventory refresh, it can stay `null` until the next progress update, usually about
+a minute. A response during mining includes the following data.
+
+```json
+{
+  "current_drop": {
+    "drop_id": "…", "drop_name": "Drop 1",
+    "campaign_id": "…", "campaign_name": "Winter Drops",
+    "game_name": "Example Game", "channel": "ExampleStreamer",
+    "current_minutes": 120, "required_minutes": 240,
+    "progress": 0.5, "remaining_seconds": 7200
+  }
+}
+```
+
+`progress` runs from 0 to 1. The minutes are the ones TDM displays, which can include
+estimated minutes that Twitch has not confirmed yet. `remaining_seconds` is the value of the
+last progress update, not a running countdown. Reading the status does not need the
+`X-TDM-Request` header. With [password protection](dashboard-access.md) it needs a
+dashboard session, and the address the widget uses must be an
+[allowed host name](dashboard-access.md#allowed-host-names).
+
 ## Connection and refresh settings
 
 In **Settings → General**, **Connection Quality** accepts whole numbers from 1 to 6
@@ -76,6 +104,15 @@ of favorites. With an empty list, disabling this option allows all eligible game
 Fallback games with campaigns ending soonest are preferred. Account linking, reward
 types, ignored names, mining hours and other eligibility rules still apply. Manual
 channel selection retains its existing behavior.
+
+To mine everything except a few games, turn **Priority list only** off and enter those
+games under **Settings → Games → Excluded games**, one full name per line. Matching
+ignores case, and the list is empty by default. Changes save when you leave the box.
+If saving fails, TDM restores the last saved list unless you have started another edit.
+
+Games in your Mining list still take priority, even if you also exclude them. For
+other excluded games, TDM skips automatic channel discovery and ends Manual Mode
+if you exclude the game you are watching.
 
 ## Reward types
 
@@ -294,8 +331,8 @@ filter. Twitch rewards and local recovery backups remain available.
 On startup, TDM moves an invalid or unsupported history file to
 `data/drop_history.json.bad` or the next numbered backup and starts an empty history.
 Keep the backup for recovery. If TDM cannot read or move the file, it leaves the
-original in place and disables history writes until restart. Alerts for sitewide
-rewards earned during that period can be skipped. A failed **Clear** keeps the
+original in place and disables history writes until restart. Alerts for Open
+Reward Campaign rewards earned during that period can be skipped. A failed **Clear** keeps the
 current history available.
 
 ## Refreshing and clearing cache

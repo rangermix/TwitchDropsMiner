@@ -1,6 +1,7 @@
 """Real campaign regressions for optional runtime priority-list fallback."""
 
 import asyncio
+from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -8,12 +9,14 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from src.config import MAX_INT, State
+from src.config.settings import default_settings
 from src.core.client import Twitch
 from src.models.campaign import DropsCampaign
 from src.models.channel import Channel, Stream
 from src.services.channel_service import ChannelService
 from src.services.stream_selector import StreamSelector
 from src.services.watch_service import WatchService
+from src.utils.drop_ignore_policy import DropIgnorePolicy
 from tests.test_watch_drop_filtering import _drop as watch_drop
 
 
@@ -411,3 +414,86 @@ async def test_final_wanted_claim_recalculates_policy_and_releases_priority(stri
     twitch.drop_history.record.assert_called_once_with(wanted_drop, selected)
     wanted_drop._send_telegram_notification.assert_awaited_once_with()
     wanted_drop._send_discord_notification.assert_awaited_once_with()
+
+
+@pytest.mark.parametrize(
+    ("selected", "excluded", "expected"),
+    [
+        ([], ["  alpha "], ["Alpha 2", "Beta"]),  # full names only, so a sequel stays
+        ([], ["alp"], ["Alpha", "Alpha 2", "Beta"]),
+        (["Alpha"], ["ALPHA", "Beta"], ["Alpha", "Alpha 2"]),  # the Mining list wins
+        (["alpha"], ["Alpha"], ["Alpha 2", "Beta", "alpha"]),
+        ([], ["Alpha", "Alpha 2", "Beta"], []),
+    ],
+)
+def test_excluded_games_leave_only_the_fallback(selected, excluded, expected):
+    settings = _settings(
+        *selected, excluded_games=DropIgnorePolicy.normalize_keywords(excluded),
+    )
+    campaigns = [
+        _campaign(name, name, game_id=game_id, settings=settings)
+        for game_id, name in enumerate(("Alpha", "Alpha 2", "Beta"), 1)
+    ]
+
+    assert sorted(_names(StreamSelector().get_wanted_game_tree(settings, campaigns))) == expected
+
+
+@pytest.mark.parametrize(("first", "name"), [("STRASSE", "Straße"), ("ΟΣ", "οσ")])
+def test_excluded_games_match_the_same_names_as_normalization(first, name):
+    settings = _settings(excluded_games=DropIgnorePolicy.normalize_keywords([first, name]))
+    assert settings.excluded_games == [first]
+    campaigns = [_campaign("a", name, settings=settings)]
+    assert StreamSelector().get_wanted_games(settings, campaigns) == []
+    settings.games_to_watch = [name]
+    assert _names(StreamSelector().get_wanted_game_tree(settings, campaigns)) == [name]
+
+
+def test_excluded_games_do_not_change_strict_mode():
+    settings = _settings("Alpha", priority_list_only=True, excluded_games=["Alpha", "Beta"])
+    campaigns = [_campaign("a", "Alpha", settings=settings), _campaign("b", "Beta", game_id=2, settings=settings)]
+
+    assert _names(StreamSelector().get_wanted_game_tree(settings, campaigns)) == ["Alpha"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("others", "excluded", "listed", "queued", "stays"),
+    [
+        (False, True, False, True, False),  # nothing else to mine
+        (True, True, False, True, False),
+        (False, False, False, True, True),  # not on the Mining list, still allowed
+        (False, False, False, False, True),  # allowed, only out of the queue for now
+        (False, True, True, False, True),  # mined although excluded, only out of the queue for now
+    ],
+)
+async def test_excluding_the_manual_game_ends_manual_mode(
+    tmp_path, monkeypatch, others, excluded, listed, queued, stays
+):
+    # Imported here: test_reward_campaigns imports this module.
+    from tests.test_reward_campaigns import GTA, OTHER, _regular
+    from tests.test_watched_channel_recovery import LIVE, _reloading_miner
+
+    # Matching must use the same case folding as exclusion list deduplication.
+    manual = {**GTA, "displayName": "Straße"}
+    live = deepcopy(LIVE)  # the watched streamer plays the manual game
+    live["data"]["user"]["broadcastSettings"]["game"] = {"id": manual["id"], "name": manual["displayName"]}
+    client, watched = _reloading_miner(tmp_path, monkeypatch, discovered=[], stream_status=[live] * 9)
+    client.settings.mining_benefits = default_settings["mining_benefits"].copy()
+    client.settings.notification_events = {}
+    client.settings.priority_list_only = False
+    client.settings.games_to_watch = [manual["displayName"]] if listed else []
+    client.settings.excluded_games = ["STRASSE"] if excluded else []
+    client.inventory = [_regular(client, game) for game in ((manual, OTHER) if others else (manual,))]
+    client._campaigns = {campaign.id: campaign for campaign in client.inventory}
+    manual_game = client.inventory[0].game
+    if not queued:
+        client._stream_selector.get_wanted_games = MagicMock(return_value=[])
+    watched._stream.game = manual_game
+    client.wanted_games = [campaign.game for campaign in client.inventory]
+    client.enter_manual_mode(watched)
+    client._state = State.GAMES_UPDATE
+    asyncio.get_running_loop().call_later(0.3, client.close)
+    await asyncio.wait_for(client._run(), 2)
+    wanted = client._stream_selector.get_wanted_games(client.settings, client.inventory)
+    assert (manual_game in wanted) is (queued and not excluded)
+    assert client.is_manual_mode() is stays

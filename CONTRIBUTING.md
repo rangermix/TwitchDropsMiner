@@ -34,10 +34,15 @@ Twitch OAuth login, persistent local data, and Docker support.
 
 Read [README.md](./README.md) for setup and user behavior, and
 [AGENTS.md](./AGENTS.md) for architecture and detailed implementation constraints.
-The current scope excludes multiple accounts, channel-points mining, and a desktop
-GUI. Campaigns reported as Not Linked are skipped by default; users may explicitly
-allow mining attempts without guaranteeing progress, claims, or reward delivery. Discuss proposed scope changes before implementing
-them; opening a feature request does not itself approve a change in scope.
+The current scope excludes multiple accounts and a desktop GUI. Campaigns reported
+as Not Linked are skipped by default. Users may explicitly allow mining attempts
+without guaranteeing progress, claims, or reward delivery.
+
+Channel points and idle watching proposals are welcome. Please split them into
+independently reviewable changes. For idle watching, explain how the user opts in,
+how pause and mining hours apply, and how Drops take priority when a reward becomes
+available. Discuss actions such as sending chat messages or spending points separately
+before implementing them.
 
 This is a hobby project. Best-effort support is limited to Docker deployments for
 personal use on your own hardware and home network, using the published image or

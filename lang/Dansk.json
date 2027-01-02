@@ -203,6 +203,8 @@
             "games_to_watch": "Miningliste",
             "games_help": "Vælg spil at se. Rækkefølgen er vigtig - træk for at ændre prioritet (top = højeste prioritet).",
             "priority_list_only": "Kun prioritetsliste (minér kun valgte spil)",
+            "excluded_games": "Udelukkede spil",
+            "excluded_games_help": "Angiv ét fuldt spilnavn pr. linje. Når Kun prioritetsliste er slået fra, mines disse spil ikke automatisk. Spil på mininglisten mines stadig.",
             "priority_list_only_save_error": "Kunne ikke gemme indstillingen for spilprioritet. Prøv igen.",
             "search_games": "Søg spil...",
             "select_linked": "Vælg forbundne",

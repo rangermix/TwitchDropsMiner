@@ -775,8 +775,8 @@ function campaignMatchesFilters(campaign, filters) {
     if (!filters.show_finished && isFinished) return false;
 
     // Link state narrows the status result instead of joining its OR group.
-    if (filters.link_status === 'linked' && !campaign.linked) return false;
-    if (filters.link_status === 'not_linked' && campaign.linked) return false;
+    if (filters.link_status === 'linked' && campaign.linked !== true) return false;
+    if (filters.link_status === 'not_linked' && campaign.linked !== false) return false;
 
     // Active, upcoming, and expired remain OR-based status filters.
     const hasStatusFilters = filters.show_active || filters.show_upcoming || filters.show_expired;
@@ -1244,9 +1244,13 @@ function makeClaimModeSelect(campaign, scope, policy) {
     return label;
 }
 
+function inventoryLinkAllowsMining(campaign) {
+    // Open rewards (null) do not require a linked game account.
+    return campaign?.linked === null || campaign?.linked === true || state.settings.allow_unlinked_campaigns === true;
+}
+
 function canAddInventoryGame(campaign) {
-    const linkAllowsMining = campaign?.linked === true || state.settings.allow_unlinked_campaigns === true;
-    return linkAllowsMining && typeof campaign?.game_name === 'string'
+    return inventoryLinkAllowsMining(campaign) && typeof campaign?.game_name === 'string'
         && campaign.game_name.trim().length > 0
         && Array.isArray(state.settings.games_to_watch)
         && !state.settings.games_to_watch.some(
@@ -1413,11 +1417,6 @@ function renderInventory() {
             el.appendChild(makeElement('span', { class: 'external-link-icon' }, '🔗'));
         });
 
-        const linkStatusBadge = makeElement('span', {
-            class: `campaign-badge ${campaign.linked ? 'linked' : 'not-linked'}`
-        }, campaign.linked ? (t.gui?.inventory?.filters?.linked || 'Linked')
-            : (t.gui?.inventory?.filters?.not_linked || 'Not Linked'));
-
         const campaignGameDiv = makeElement('span', { class: 'campaign-game' }, '', el => {
             if (campaign.game_box_art_url) {
                 const iconUrl = campaign.game_box_art_url.replace('{width}', '52').replace('{height}', '70');
@@ -1447,7 +1446,12 @@ function renderInventory() {
         overview.appendChild(dates);
         toggle.appendChild(makeElement('span', { class: 'campaign-chevron', 'aria-hidden': 'true' }));
         const controls = makeElement('div', { class: 'campaign-controls' });
-        controls.appendChild(linkStatusBadge);
+        if (typeof campaign.linked === 'boolean') {
+            controls.appendChild(makeElement('span', {
+                class: `campaign-badge ${campaign.linked ? 'linked' : 'not-linked'}`
+            }, campaign.linked ? (t.gui?.inventory?.filters?.linked || 'Linked')
+                : (t.gui?.inventory?.filters?.not_linked || 'Not Linked')));
+        }
         controls.appendChild(toggle);
         overview.appendChild(controls);
         const addLabel = t.gui?.inventory?.add_game || 'Add to mining list';
@@ -1456,7 +1460,7 @@ function renderInventory() {
             class: 'campaign-actions', 'data-add-label': addLabel, 'data-link-label': linkLabel,
         });
         const pendingAddition = inventoryWatchPendingGame !== null
-            && (campaign.linked === true || state.settings.allow_unlinked_campaigns === true)
+            && inventoryLinkAllowsMining(campaign)
             && campaign.game_name === inventoryWatchPendingGame;
         if (canAddInventoryGame(campaign) || pendingAddition) {
             const add = makeElement('button', { type: 'button', class: 'inventory-add-game' },
@@ -1467,7 +1471,7 @@ function renderInventory() {
             add.addEventListener('click', () => addInventoryGame(campaign.id, add));
             actions.appendChild(add);
         }
-        if (!campaign.linked && campaign.link_url) {
+        if (campaign.linked === false && campaign.link_url) {
             const link = makeElement('a', { id: `inventory-link-${encodeURIComponent(campaign.id)}`, href: campaign.link_url, target: '_blank', rel: 'noopener noreferrer', class: 'link-account-btn' },
                 linkLabel);
             actions.appendChild(link);
@@ -1601,6 +1605,27 @@ function reconcileMiningOptIns(settings, authoritative, changedFields) {
     return next;
 }
 
+function acceptExcludedGames(settings, authoritative) {
+    const current = state.settings;
+    const revision = settings.excluded_games_revision;
+    // Only initial state, socket updates and this field's own POST can confirm it.
+    const valid = Number.isSafeInteger(revision)
+        ? revision >= (current.excluded_games_revision ?? 0)
+        : revision === undefined && current.excluded_games_revision === undefined;
+    if (authoritative && valid && Array.isArray(settings.excluded_games)) {
+        const box = document.getElementById('excluded-games');
+        if (box && !state.excludedGamesSave) {
+            // Focus alone is not an edit. Reconnects must replace a pristine list.
+            if (!current.excluded_games || box.value === current.excluded_games.join('\n')) {
+                box.value = settings.excluded_games.join('\n');
+            }
+            box.disabled = false;
+        }
+        return {excluded_games: settings.excluded_games, excluded_games_revision: revision};
+    }
+    return {excluded_games: current.excluded_games, excluded_games_revision: current.excluded_games_revision};
+}
+
 function updateSettingsUI(settings, authoritative = false, changedFields = []) {
     // Initial loads/socket updates own the watch list; unrelated partial-save replies do not.
     if (!authoritative && Array.isArray(state.settings.games_to_watch)) {
@@ -1617,6 +1642,7 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
         settings = {...settings, mining_benefits: state.settings.mining_benefits};
     }
     settings = reconcileMiningOptIns(settings, authoritative, changedFields);
+    settings = {...settings, ...acceptExcludedGames(settings, authoritative)};
     if (settings.auto_claim || state.settings.auto_claim) {
         settings = {...settings, ...acceptAutoClaimSettings(settings)};
     }
@@ -1778,11 +1804,11 @@ socket.on('games_available', (data) => {
 });
 
 // Account linking is per game, so a game counts as linked if any of its campaigns is.
-// Games without a known campaign are absent from the map (status unknown).
+// Skip campaigns that supply no account-link information.
 function getGameLinkStatus() {
     const status = new Map();
     Object.values(state.campaigns).forEach(campaign => {
-        if (!campaign.game_name) return;
+        if (!campaign.game_name || typeof campaign.linked !== 'boolean') return;
         const key = campaign.game_name.toLowerCase();
         status.set(key, status.get(key) === true || campaign.linked === true);
     });
@@ -2798,6 +2824,38 @@ async function saveSettings() {
     }
 }
 
+// Serialize just this field. The Mining list may have changed on another dashboard.
+async function saveExcludedGames() {
+    const box = document.getElementById('excluded-games');
+    if (!Array.isArray(state.settings.excluded_games)) return;
+    const draft = box.value;
+    const save = (state.excludedGamesSave || Promise.resolve()).then(async () => {
+        try {
+            const response = await fetch('/api/settings', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({excluded_games: parseDropNameBlacklist(draft)})
+            });
+            if (!response.ok) throw new Error('settings_save_failed');
+            const data = await response.json();
+            if (data.success !== true || !Array.isArray(data.settings?.excluded_games)) {
+                throw new Error('settings_save_failed');
+            }
+            Object.assign(state.settings, acceptExcludedGames(data.settings, true));
+        } catch (error) {
+            console.error('Failed to save excluded games:', error);
+            reportSettingsError(null, state.translations?.gui?.auth?.request_failed || 'Request failed. Try again.');
+        } finally {
+            if (state.excludedGamesSave === save) {
+                state.excludedGamesSave = null;
+                // Show the normalized result or roll back. Never erase newer typing.
+                if (box.value === draft) box.value = state.settings.excluded_games.join('\n');
+            }
+        }
+    });
+    state.excludedGamesSave = save;
+    return save;
+}
+
 /* The proxy saves alone: a rejected value must not block or partially apply autosaves. */
 async function saveProxy() {
     const button = document.getElementById('set-proxy-btn');
@@ -3096,6 +3154,11 @@ function applyTranslations(t) {
 
         const dropBlacklistInput = document.getElementById('drop-name-blacklist');
         if (dropBlacklistInput) dropBlacklistInput.placeholder = t.gui.settings.drop_name_blacklist_placeholder;
+
+        const excludedGamesHeader = document.getElementById('settings-excluded-games-header');
+        if (excludedGamesHeader) excludedGamesHeader.textContent = t.gui.settings.excluded_games;
+        const excludedGamesHelp = document.getElementById('settings-excluded-games-help');
+        if (excludedGamesHelp) excludedGamesHelp.textContent = t.gui.settings.excluded_games_help;
 
         const gamesHeader = document.getElementById('settings-games-header');
         if (gamesHeader) gamesHeader.textContent = t.gui.settings.games_to_watch;
@@ -3639,6 +3702,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ['mining-hours-always', 'mining-hours-range', 'mining-hours-start', 'mining-hours-end']
         .forEach(id => document.getElementById(id).addEventListener('change', onMiningHoursChange));
     document.getElementById('drop-name-blacklist').addEventListener('change', saveSettings);
+    document.getElementById('excluded-games').addEventListener('change', saveExcludedGames);
     document.getElementById('auto-claim-global')?.addEventListener('change', event =>
         saveAutoClaimSettings('global', null, event.target.checked));
     document.getElementById('allow-unlinked-campaigns').addEventListener('change', onUnlinkedMiningChange);

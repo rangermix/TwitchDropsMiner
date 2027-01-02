@@ -203,6 +203,8 @@
             "games_to_watch": "Daftar mining",
             "games_help": "Pilih game untuk ditonton. Urutan penting - seret untuk mengatur ulang prioritas (atas = prioritas tertinggi).",
             "priority_list_only": "Hanya daftar prioritas (menambang hanya game yang dipilih)",
+            "excluded_games": "Game yang dikecualikan",
+            "excluded_games_help": "Masukkan satu nama game lengkap per baris. Saat Hanya daftar prioritas dimatikan, game ini tidak ditambang secara otomatis. Game dalam Daftar mining tetap ditambang.",
             "priority_list_only_save_error": "Opsi prioritas game tidak dapat disimpan. Silakan coba lagi.",
             "search_games": "Cari game...",
             "select_linked": "Pilih yang Tertaut",

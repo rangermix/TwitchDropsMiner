@@ -225,6 +225,8 @@ lang/                # Translation JSON files (20 languages)
 - In Manual Mode, live callbacks must retain a watchable target and fail over only
   within its game. An explicit pick can retarget it; a categoryless event pick
   clears the old game lock. A discovery relink must not override an explicit pick.
+  Excluding a game that is not on the Mining list ends it, also when nothing else can be mined; other reasons to leave the
+  queue, such as a pending claim, do not end it by themselves.
 
 **src/models/drop.py** - Drop types:
 
@@ -264,6 +266,10 @@ lang/                # Translation JSON files (20 languages)
 
 - REST API endpoints: `/api/status`, `/api/channels`, `/api/campaigns`, `/api/settings`, `/api/session`, `/api/session/finish`, `/api/session/retry`, `/api/session/logout`, `/api/session/vnc`, `/api/reload`, `/api/cache/clear`, `/api/close`, `/api/version`, `/api/history`, `/api/history/export.csv`, `/api/history/stats`
 - Socket.IO server for real-time bi-directional communication
+- `GET /api/status` follows the usual dashboard access rules. Report `current_drop`
+  only if the displayed drop is the same object in the latest inventory and
+  `Twitch.can_watch(channel, drop=...)` permits mining it now. Return `null` during
+  pauses or stale display updates. Keep coverage in `tests/test_status_api.py`.
 - Keep the short grace period for queued console lines before Uvicorn closes dashboard
   connections on both miner and signal exits. Cancellation must still close connections.
 - The dashboard replaces channels and campaigns on Socket.IO reconnect and batch
@@ -357,6 +363,11 @@ lang/                # Translation JSON files (20 languages)
   `ChannelService.get_mining_priority()` for discovery and automatic switching;
   preserve `get_priority()` and strict-mode streamed-category ordering. Failed
   settings saves restore the previous mode and must not trigger policy refresh.
+  `excluded_games` (empty by default) removes full names from fallback. Match with
+  `casefold()` as in deduplication. Explicit Mining list games take precedence.
+  Save exclusions separately without sending the Mining list. Use the persisted
+  `excluded_games_revision` to reject stale responses. Preserve newer typing and
+  restore the last confirmed list on failure. Focus alone must not block a reconnect.
 - Successful unclaimed-to-claimed transitions request a queued games update so
   claiming the last wanted reward also releases campaigns with unwanted rewards
   remaining. Failed or repeated claims must not enqueue duplicate updates.
@@ -985,7 +996,7 @@ progress to an ignored drop while the miner intentionally targets another reward
   Playlist/transport, lifecycle, and controlled-clock regressions live in
   `tests/test_playlist_watch.py`, `tests/test_watch_transport.py`, and
   `tests/test_watch_poll_cadence.py`.
-- Since v2.7.0, a sitewide watch-based Open Reward Campaign maps one group to a drop in `RewardCampaign`.
+- Since v2.7.0, a watch-based Open Reward Campaign maps one group to a drop in `RewardCampaign`.
   An actionable `CLAIMABLE` group takes priority. Other started groups are ranked by availability: mineable now,
   then waiting for the next window, then at the goal inside an open window; then unstarted
   groups that can be mined, then finished ones (`CLAIMED`/`FULFILLED`). Twitch grants a reached goal and keeps it `IN_PROGRESS`, so it
@@ -1064,7 +1075,28 @@ progress to an ignored drop while the miner intentionally targets another reward
   Recheck the watched broadcast before applying each reward reading after an awaited
   notification.
   Inventory shows Twitch's `grantCount` as "Times earned" (`reward_grants`; no total is available).
-  Regression coverage: `tests/test_reward_campaigns.py`, `tests/test_reward_channel_choice.py`
+  A game-specific campaign (`isSitewide` is `false`; any other non-boolean value is skipped)
+  uses the same model. Twitch has no usable channel field for it: `summary` names the channel as
+  `/login` when only one streamer counts (`RewardCampaign.named_channels`). Such a campaign gets
+  `allowed_channels` and uses the ACL path without the drops flag. An unresolved name, a
+  missing or blank summary, or text that only looks like a channel (`UNREAD_CHANNEL`) skips
+  the campaign. A nonempty summary without a name requires a drops-enabled channel
+  (`skips_drops_flag`), as a regular campaign does. Game-specific Open Rewards expose
+  `linked: null` in Inventory. Keep unknown account linking out of link badges, filters and
+  game status calculations without changing mining eligibility.
+  Resolved logins stay in `InventoryService._reward_channels` until the cache is cleared, so a
+  reload sends no lookup. Named channels use `Channel(verify_drops=True)`: a stream check cannot
+  see the flag, and assuming it would prefer the streamer for another game's drops, so
+  `AvailableDrops` is asked when the streamer is live. A failed check never takes the channel
+  offline, and an empty answer keeps a flag the directory confirmed for the same broadcast and
+  game, including when a watched directory channel becomes a named channel. Keep subscriptions
+  within `MAX_CHANNELS` even when more streamers are named. Reserve the watchable current stream
+  and the best eligible choice (honoring manual targeting), then named streamers in selection
+  order, then other channels. Preserve the original ranking of retained channels. A regular
+  campaign's object for the same channel wins in CHANNELS_FETCH. A live named channel ranks
+  as ACL only while it can earn its reward (`ChannelService._ranks_as_acl`).
+  Regression coverage: `tests/test_reward_campaigns.py`, `tests/test_game_reward_campaigns.py`,
+  `tests/test_reward_channel_choice.py`
   and `tests/test_reward_grants_frontend.py`.
 
 ### GraphQL Operations
@@ -1081,10 +1113,10 @@ Persisted operations are defined in `src/config/operations.py` as `GQL_OPERATION
 - **AvailableDrops** - Check which campaigns a channel qualifies for (badge validation)
 - **NotificationsDelete** - Delete Twitch notifications
 
-Open Reward Campaigns use five raw `GQLRawQuery` operations, `REWARD_CAMPAIGNS_QUERY`,
+Open Reward Campaigns use six raw `GQLRawQuery` operations, `REWARD_CAMPAIGNS_QUERY`,
 `REWARD_PROGRESS_QUERY`, `REWARD_HINTS_QUERY` (optional window and badge hints),
-`REWARD_COMPLETED_QUERY` (optional completed list) and `REWARD_ARTWORK_QUERY` (only for
-missing artwork). Run the optional queries concurrently with individual 5 s timeouts.
+`REWARD_COMPLETED_QUERY` (optional completed list), `REWARD_ARTWORK_QUERY` (only for
+missing artwork) and `REWARD_CHANNELS_QUERY` (only for named channels not resolved yet). Run the optional queries concurrently with individual 5 s timeouts.
 Keep artwork separate from progress and catalog reads. Match by campaign, group and
 reward ID; prefer public Twitch CDN thumbnails, then banners, then campaign images.
 Artwork failures must not remove campaigns. These operations have no persisted hashes.
@@ -1438,6 +1470,8 @@ The application uses a web-based interface accessible via browser:
 - Installs dependencies from `pyproject.toml`, then removes installed pip and its vendored
   modules; Python's bundled `ensurepip` bootstrap wheel remains. Dependency changes
   require rebuilding the image.
+- Compiles the standard library and `src/` to bytecode during the build. The base image
+  ships none, and `PYTHONDONTWRITEBYTECODE` stops Python from adding it at runtime.
 - Runs under `tini` as its entrypoint so orphans such as browser helpers are reaped
   even without Docker's `--init`. Python must not become PID 1: it never reaps orphans,
   and the zombies eventually exhaust the container's task limit (issue #212). Keep the
@@ -1483,8 +1517,12 @@ Keep the README, public guides, and contribution guidance consistent with this p
 
 - Direct Python deployment of the miner
 - Multi-account support
-- Channel points mining
 - Desktop GUI
+
+Channel points and idle watching are open for consideration. Review each proposal
+independently. Keep idle watching opt-in, respect pause and mining hours, and yield
+to eligible Drops. Do not treat a decision on idle watching as approval to send
+chat messages, spend points or perform other account actions.
 
 ### Claimed Drop History
 
