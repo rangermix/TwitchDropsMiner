@@ -52,10 +52,13 @@ default_settings = {
     "excluded_games": [],
     "excluded_games_revision": 0,
     "games_to_watch": [],
+    "idle_channels": [],
+    "idle_channels_revision": 0,
     "language": DEFAULT_LANG,
     "last_notified_releases": {"telegram": "", "discord": ""},
     "prefer_followed_channels": False,
     "prefer_small_streamers": False,
+    "ignored_campaigns": [],
     "priority_list_only": True,
     "reward_priority": [],
     "cross_game_rewards": [],
@@ -157,6 +160,25 @@ class MiningHoursSettings:
         return dict(value)
 
 
+class IdleChannelSettings:
+    """Validate the channels to watch while nothing can be mined."""
+
+    MAX_CHANNELS = 20  # one batched stream check
+
+    @classmethod
+    def normalize(cls, value: Any) -> list[str]:
+        """Return unique lowercase logins in the order of the list."""
+        if not isinstance(value, list) or not all(isinstance(login, str) for login in value):
+            raise ValueError("Invalid idle channels")
+        logins = [login.strip() for login in value]
+        if any(re.fullmatch(r"[A-Za-z0-9_]{1,25}", login) is None for login in logins):
+            raise ValueError("Invalid idle channels")
+        logins = list(dict.fromkeys(login.lower() for login in logins))
+        if len(logins) > cls.MAX_CHANNELS:
+            raise ValueError("Too many idle channels")
+        return logins
+
+
 class NotificationEventSettings:
     """Validate which events send Discord and Telegram notifications."""
 
@@ -170,6 +192,37 @@ class NotificationEventSettings:
         ):
             raise ValueError("Invalid notification events")
         return {**template, **(current or {}), **value}
+
+
+class IgnoredCampaigns:
+    """Validate the IDs of campaigns the user chose not to mine."""
+
+    MAX_ENTRIES = 500
+    ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,100}")
+
+    @classmethod
+    def valid_id(cls, value: Any) -> bool:
+        return isinstance(value, str) and cls.ID_PATTERN.fullmatch(value) is not None
+
+    @classmethod
+    def from_saved(cls, value: list[Any]) -> list[str]:
+        """Recover the most recent valid choices, even from an oversized settings file."""
+        latest: dict[str, None] = {}
+        for entry in reversed(value):
+            if cls.valid_id(entry):
+                latest[entry] = None
+                if len(latest) == cls.MAX_ENTRIES:
+                    break
+        return list(reversed(latest))
+
+    @classmethod
+    def normalize(cls, value: Any) -> list[str]:
+        """Reject invalid updates before changing the saved choices."""
+        if not isinstance(value, list) or len(value) > cls.MAX_ENTRIES or not all(
+            cls.valid_id(entry) for entry in value
+        ):
+            raise ValueError("Invalid ignored campaigns")
+        return cls.from_saved(value)
 
 
 class InventoryFilterSettings:
@@ -216,6 +269,8 @@ class Settings:
     excluded_games: list[str]
     excluded_games_revision: int
     games_to_watch: list[str]
+    idle_channels: list[str]
+    idle_channels_revision: int
     language: str
     last_notified_releases: dict[str, str]
     reward_priority: list[str]
@@ -223,6 +278,7 @@ class Settings:
     cross_game_rewards_revision: int
     prefer_followed_channels: bool
     prefer_small_streamers: bool
+    ignored_campaigns: list[str]
     priority_list_only: bool
     inventory_filters: InventoryFilters
     inventory_list_view: bool
@@ -240,6 +296,11 @@ class Settings:
 
     def __init__(self):
         self.load()
+
+    @staticmethod
+    def valid_revision(value: object) -> bool:
+        """Keep loaded counters within JavaScript's safe range, with room for new writes."""
+        return type(value) is int and 0 <= value < 2**52
 
     def load(self):
         # Migrate filters before the generic merge discards their previous key.
@@ -277,9 +338,20 @@ class Settings:
                 clamped = min(max(value, minimum), maximum)
                 logger.warning("Out-of-range %s in settings.json. Using %d.", key, clamped)
                 settings[key] = clamped
+        try:
+            settings["idle_channels"] = IdleChannelSettings.normalize(settings.get("idle_channels", []))
+        except ValueError:
+            logger.warning("Invalid idle_channels in settings.json. Idle watching is off.")
+            settings["idle_channels"] = []
+        if not self.valid_revision(settings.get("idle_channels_revision")):
+            # A rejected revision leaves the idle list invisible and disabled in the dashboard.
+            settings["idle_channels_revision"] = 0
         merge_json(settings, default_settings)
         # Generic merging removes unknown dictionary keys, including Twitch IDs.
         settings["auto_claim"] = auto_claim
+        settings["ignored_campaigns"] = IgnoredCampaigns.from_saved(
+            cast(list[Any], settings["ignored_campaigns"])
+        )
         settings.pop("allow_helper_connection", None)
         for key, value in settings.items():
             if value is URL:

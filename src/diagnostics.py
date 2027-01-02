@@ -318,6 +318,7 @@ class Diagnostics:
                 "games_to_watch_total": len(settings.games_to_watch),
                 "excluded_games": [self.reference(name) for name in settings.excluded_games[:self.MAX_SETTINGS_ITEMS]],
                 "excluded_games_total": len(settings.excluded_games),
+                "idle_channels": [self.reference(login) for login in settings.idle_channels],
                 "ignored_keywords": [self.reference(word) for word in settings.drop_name_blacklist[:self.MAX_SETTINGS_ITEMS]],
                 "ignored_keywords_total": len(settings.drop_name_blacklist),
                 "mining_benefits": {key: value for key, value in settings.mining_benefits.items()

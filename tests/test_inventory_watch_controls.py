@@ -96,8 +96,9 @@ def run_inventory(body, with_settings=False):
     if with_settings:
         names += (
             'reconcileNotificationEvents', 'renderNotificationEvents', 'reconcileMiningOptIns',
-            'acceptExcludedGames', 'updateSettingsUI', 'toggleMiningHoursRange')
+            'acceptListSetting', 'updateSettingsUI', 'toggleMiningHoursRange')
     functions = '\n'.join(extract_javascript_function(source, name) for name in names)
+    functions += '\nasync ' + extract_javascript_function(source, 'toggleCampaignIgnored')
     functions += '\nasync ' + extract_javascript_function(source, 'addInventoryGame')
     functions += '\nasync ' + extract_javascript_function(source, 'saveSettings')
     functions += '\nasync ' + extract_javascript_function(source, 'saveAutoClaimSettings')
@@ -242,13 +243,15 @@ def test_inventory_labels_held_and_blocked_drops_and_links_only_to_twitch():
     run_inventory(r"""
 state.translations.gui.auto_claim={held:'<Ready>',waiting:'<Waiting>'};
 const sample=campaign('one',{game_id:'123'});const [drop]=sample.drops;
-sample.drops=[{...drop,id:'earned',claim_held:true},
+sample.drops=[{...drop,id:'earned',claim_held:true,is_ignored:true,ignored_reason:'campaign'},
  {...drop,id:'after',waiting_for_claim:true},{...drop,id:'claimed',is_claimed:true,claim_held:true}];
 state.campaigns={one:sample};renderInventory();
 const [held]=document.querySelectorAll('.drop-claim-link');
 assert.equal(document.querySelectorAll('.drop-claim-link').length,1);
 assert.equal(held.textContent,'<Ready>');assert.equal(held.attrs.href,'https://www.twitch.tv/drops/inventory');
 assert.equal(held.attrs.rel,'noopener noreferrer');
+assert.ok(!held.parentElement.className.includes('ignored'),'the claim link must not look disabled');
+assert.equal(held.parentElement.getAttribute('title'),null);
 assert.equal(document.querySelectorAll('.drop-policy-status')[0].textContent,'<Waiting>');
 toggle('one').click();held.focus();sample.drops[0].claim_held=false;renderInventory();
 assert.equal(document.activeElement,toggle('one'));
@@ -1048,3 +1051,43 @@ const later=saveSettings();await tick();
 assert.equal(requests.length,1);
 assert.deepEqual(JSON.parse(requests[0].options.body).games_to_watch,saved);
 """.replace("__EDIT__", local_edit))
+
+
+def test_campaign_ignore_keeps_group_context_without_stealing_focus():
+    run_inventory(r"""
+state.settings.inventory_group_by_game=true;
+const one=campaign('one',{game_id:'1',linked:null}), two=campaign('two',{game_id:'1',linked:false});
+state.campaigns={one,two};
+expandedInventoryGroups.add('1');
+renderInventory();
+const ignore=id=>document.getElementById('inventory-ignore-'+id);
+const group=()=>document.getElementById('inventory-group-toggle-1');
+assert.equal(document.querySelectorAll('.inventory-ignore-campaign').length,2);
+assert.equal(document.getElementById('inventory-link-one'),null);
+assert.ok(document.getElementById('inventory-link-two'));
+let resolve;
+responder=()=>new Promise(done=>{resolve=done});
+ignore('one').focus();
+const save=toggleCampaignIgnored('one',ignore('one'));
+renderInventory();
+assert.ok(ignore('one').disabled);
+assert.equal(ignore('one').getAttribute('aria-busy'),'true');
+await toggleCampaignIgnored('one',ignore('one'));
+assert.equal(requests.length,1);
+toggle('two').focus();
+resolve({ok:true,json:async()=>({success:true,ignored_campaigns:['one']})});
+await save;
+assert.equal(document.activeElement,toggle('two'));
+assert.equal(ignore('one').textContent,'Mine this campaign');
+assert.equal(ignore('two').textContent,'Ignore campaign');
+ignore('one').focus();
+const undo=toggleCampaignIgnored('one',ignore('one'));
+group().click();
+group().focus();
+resolve({ok:false});
+await undo;
+assert.equal(document.activeElement,group());
+assert.equal(group().getAttribute('aria-expanded'),'false');
+assert.equal(ignore('one').textContent,'Mine this campaign');
+assert.equal(toasts.length,1);
+""")

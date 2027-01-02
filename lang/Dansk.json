@@ -4,6 +4,7 @@
     "status": {
         "terminated": "\nProgram Afsluttet.\nLuk vinduet for at afslutte programmet.",
         "watching": "Ser på: {channel}",
+        "idle_watching": "Ser på uden drops: {channel}",
         "mining_resumed": "Mining genoptaget",
         "goes_online": "{channel} går ONLINE, skifter...",
         "goes_offline": "{channel} går OFFLINE, skifter...",
@@ -163,6 +164,10 @@
             "skipped_drops": "{count} sprunget over",
             "ignored_keyword_reason": "Ignoreret på grund af nøgleordet: {keyword}",
             "ignored_precondition_reason": "Ignoreret, fordi dette drop afhænger af {drop}",
+            "ignored_campaign_reason": "Ignoreret, fordi du ignorerer denne kampagne",
+            "ignore_campaign": "Ignorer kampagne",
+            "unignore_campaign": "Udvind denne kampagne",
+            "ignore_campaign_error": "Kunne ikke opdatere den ignorerede kampagne. Prøv igen.",
             "skipped_branch_reason": "Sprunget over, fordi ingen drop, der kan optjenes, afhænger af dette drop.",
             "reward_grants": "Antal gange optjent: {count}",
             "filters": {
@@ -207,6 +212,9 @@
             "priority_list_only": "Kun prioritetsliste",
             "excluded_games": "Udelukkede spil",
             "excluded_games_help": "Angiv ét fuldt spilnavn pr. linje. Spillene springes automatisk over, medmindre de står på mininglisten.",
+            "idle_channels": "Visning i ledig tid",
+            "idle_channels_help": "Angiv op til 20 Twitch-kanalnavne i prioriteret rækkefølge, ét pr. linje. Lad feltet stå tomt for at slå funktionen fra. Når der ikke kan optjenes drops, prøver TDM at se den første kanal, der er live. Twitch kan tælle dig som seer og tildele dig drops selv i fravalgte spil. Dine indstillinger for automatisk afhentning gælder stadig.",
+            "idle_channels_save_error": "Kanalerne kunne ikke gemmes. Angiv op til 20 Twitch-kanalnavne, kun med bogstaver, tal og understregninger.",
             "priority_list_only_save_error": "Kunne ikke gemme indstillingen for spilprioritet. Prøv igen.",
             "search_games": "Søg spil...",
             "select_linked": "Vælg forbundne",

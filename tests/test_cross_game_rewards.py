@@ -210,6 +210,33 @@ async def test_paused_changes_refresh_the_queue_without_resuming_mining():
         gui._broadcaster.emit.reset_mock()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mining", [True, False])
+async def test_ignore_and_undo_publish_one_current_cross_game_queue(mining):
+    settings = SimpleNamespace(**copy.deepcopy(default_settings), save=MagicMock())
+    settings.cross_game_rewards = ["BADGE"]
+    campaign = _campaign("extra", "Extra", settings=settings, drops=[_drop("badge", benefit_type="BADGE")])
+    twitch = campaign._twitch
+    twitch.inventory = [campaign]
+    twitch.is_mining_time.return_value = mining
+    gui = WebGUIManager(twitch)
+    gui._broadcaster.emit = AsyncMock()
+    await gui.inv.add_campaign(campaign)
+    gui._broadcaster.emit.reset_mock()
+    for ignored in (True, False):
+        with patch.object(gui, "broadcast_wanted_items", wraps=gui.broadcast_wanted_items) as publish:
+            gui.settings.set_campaign_ignored("extra", ignored)
+            gui.settings.set_campaign_ignored("extra", ignored)  # idempotent retries
+            publish.assert_called_once_with()
+        # The synchronous snapshot must also be ready before the mining loop next runs.
+        assert gui.inv.get_campaigns()[0]["ignored"] is ignored
+        await asyncio.sleep(0)
+        updates = [call.args[1] for call in gui._broadcaster.emit.await_args_list
+                   if call.args[0] == "wanted_items_update"]
+        assert [_names(tree) for tree in updates] == [[] if ignored else ["Extra"]]
+        gui._broadcaster.emit.reset_mock()
+
+
 @pytest.mark.parametrize("ordered", [False, True])
 def test_explicit_special_event_precedes_cross_game_badge_even_on_same_stream(ordered):
     settings = strict("Selected", reward_priority=list(RewardPriority.TYPES) if ordered else [])

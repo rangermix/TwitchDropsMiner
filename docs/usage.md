@@ -17,7 +17,7 @@ simultaneous viewing can disrupt progress.
 | Main | Login status, the current campaign and drop, wanted rewards, console output, and channels |
 | Inventory | Campaigns and rewards, with status, benefit, and game filters |
 | History | Locally recorded claims, statistics, and CSV export |
-| Settings | Grouped into sub-tabs: **General** (theme, connection, proxy), **Mining** (reward types, mining hours, auto-claim, account-link override, ignored names), **Games** (priorities and reload), **Notifications** (Discord, Telegram), and **Account & Maintenance** (dashboard password, cache, diagnostics, Twitch logout) |
+| Settings | **General** (theme, connection, proxy), **Mining** (reward types, mining hours, auto-claim, account-link override, ignored names, idle watching), **Games** (priorities and reload), **Notifications** (Discord, Telegram), and **Account & Maintenance** (dashboard password, cache, diagnostics, Twitch logout) |
 | Help | A quick explanation of mining and Telegram setup |
 
 Use Left/Right arrows, Home or End to switch Settings sub-tabs from the tab bar.
@@ -191,6 +191,27 @@ chosen channel still take precedence; offline channels are never preferred. The
 setting applies when TDM next ranks tracked channels for an automatic pick.
 Viewer counts alone do not interrupt the current stream.
 
+### Watch your own channels while idle
+
+In builds from the latest source, **Settings → Mining → Idle watching** lets you list
+up to 20 Twitch channel names, one per line, highest priority first. An empty list
+turns idle watching off by default. Changes save when you leave the box.
+
+TDM tries one listed channel at a time when no wanted campaign is active or none of
+its channels is available. It checks the list every two minutes and tries the first
+live channel. **Idle watching** appears after a successful stream check.
+As soon as TDM selects a channel for a drop, idle watching stops. It also stops during a
+pause and outside your mining hours.
+
+Twitch decides whether to count you as a viewer or credit watch time. You may earn
+drops even for games you excluded. TDM applies your automatic claiming settings to
+those drops. It skips channels with a confirmed ban on your account. Idle watching
+alone does not claim channel points bonuses, write in chat or place predictions.
+
+A listed channel gets no priority for drops. If it starts a stream with a drop you want,
+TDM finds that the same way as for any other channel. A channel that is live but cannot
+be watched, for example a subscriber-only stream, is skipped for up to 15 minutes.
+
 ### Special Events and IRL campaigns
 
 Include the campaign's category in **Mining list**. These campaigns can progress
@@ -340,6 +361,19 @@ ignored and skipped rewards from claimed rewards.
 
 These rules control what TDM intentionally targets. Twitch may still award simultaneous
 progress to an ignored reward while another reward advances.
+
+## Ignore a single campaign
+
+In source builds, choose **Ignore campaign** under the dates of an active or
+upcoming campaign in **Inventory**. If you group by game, expand the game first.
+TDM stops targeting the campaign and keeps mining other campaigns for that game.
+Use **Mine this campaign** on the same card to undo your choice. The card stays
+visible with **Finished** off. Other filters still apply.
+
+Your claim settings still apply to earned rewards. For manual claims, expand the
+campaign and choose **Ready to claim on Twitch**. Choices update even while mining is
+paused. TDM keeps the 500 most recently ignored campaigns in `settings.json`.
+Ignoring another campaign at the limit removes the oldest choice.
 
 ## Drop history
 

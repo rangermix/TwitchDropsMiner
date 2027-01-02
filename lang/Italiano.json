@@ -4,6 +4,7 @@
     "status": {
         "terminated": "\nApplicazione Terminata.\nChiudi la finestra per uscire dall'applicazione.",
         "watching": "Guardando: {channel}",
+        "idle_watching": "Visione senza drop: {channel}",
         "mining_resumed": "Raccolta ripresa",
         "goes_online": "{channel} è ONLINE, cambiando...",
         "goes_offline": "{channel} è OFFLINE, cambiando...",
@@ -163,6 +164,10 @@
             "skipped_drops": "{count} saltati",
             "ignored_keyword_reason": "Ignorato per la parola chiave: {keyword}",
             "ignored_precondition_reason": "Ignorato perché dipende da {drop}",
+            "ignored_campaign_reason": "Ignorato perché hai ignorato questa campagna",
+            "ignore_campaign": "Ignora campagna",
+            "unignore_campaign": "Mina questa campagna",
+            "ignore_campaign_error": "Impossibile aggiornare la campagna ignorata. Riprova.",
             "skipped_branch_reason": "Saltato perché nessuna ricompensa ottenibile dipende da questo drop.",
             "reward_grants": "Volte ottenuto: {count}",
             "filters": {
@@ -207,6 +212,9 @@
             "priority_list_only": "Solo lista priorità",
             "excluded_games": "Giochi esclusi",
             "excluded_games_help": "Inserisci un nome di gioco completo per riga. Questi giochi vengono saltati automaticamente a meno che non siano nella lista di mining.",
+            "idle_channels": "Visione durante l'inattività",
+            "idle_channels_help": "Inserisci fino a 20 nomi di canali Twitch in ordine di priorità, uno per riga. Lascia vuoto per disattivare la funzione. Quando non ci sono drop da ottenere, TDM prova a guardare il primo canale in diretta. Twitch potrebbe conteggiarti tra gli spettatori e assegnarti drop anche per i giochi esclusi. Restano valide le impostazioni di riscatto automatico.",
+            "idle_channels_save_error": "Impossibile salvare i canali. Inserisci fino a 20 nomi di canali Twitch, usando solo lettere, cifre e trattini bassi.",
             "priority_list_only_save_error": "Impossibile salvare l’opzione di priorità dei giochi. Riprova.",
             "search_games": "Cerca giochi...",
             "select_linked": "Seleziona collegati",

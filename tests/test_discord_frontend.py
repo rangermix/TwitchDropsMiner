@@ -16,7 +16,8 @@ function webhook(value) { document.getElementById('discord-webhook-url').value =
 
 
 def run_ui(script):
-    run_javascript(["saveDiscordSettings", "updateDiscordSettings", "updateSettingsUI", "toggleMiningHoursRange"], SETUP +
+    run_javascript(["saveDiscordSettings", "updateDiscordSettings", "resetDiscordDraft",
+                    "updateSettingsUI", "toggleMiningHoursRange"], SETUP +
                    "\n(async () => {\n" + script + r"""
 })().catch(error => { process.stderr.write(String(error)); process.exit(1); });
 """)
@@ -31,6 +32,89 @@ global.fetch = async (url, options) => { calls.push({url, body: JSON.parse(optio
 """ + f"await updateDiscordSettings('{action}');\n" + r"""
 assert.equal(calls[0].body.discord_webhook_url, '');
 assert.equal(result.className, 'verify-result success');
+""")
+
+
+def test_delayed_masked_update_cannot_resubmit_an_older_thread():
+    run_ui(r"""
+const masked = { discord_configured: true, discord_webhook_url: '••••••••' };
+const destination = 'https://discord.com/api/webhooks/111/dummy-secret?thread_id=18446744073709551615';
+global.fetch = async (url, options) => {
+    calls.push({url, body: JSON.parse(options.body)});
+    return response(masked);
+};
+updateSettingsUI(masked);
+webhook(destination);
+// An unrelated save or broadcast before the click must not test the old webhook.
+updateSettingsUI({...masked, dark_mode: true}, true);
+updateSettingsUI({...masked});
+assert.equal(document.getElementById('discord-webhook-url').value, destination);
+assert.ok(!JSON.stringify(state).includes('dummy-secret'));
+await updateDiscordSettings('test');
+assert.deepEqual(calls, [
+    {url: '/api/settings/test-discord', body: {discord_webhook_url: destination}},
+    {url: '/api/settings', body: {discord_webhook_url: destination, discord_remove_webhook: false}},
+]);
+assert.equal(document.getElementById('discord-webhook-url').value, '');
+// The old destination's broadcast only contains a mask, never its thread ID.
+updateSettingsUI({...masked});
+await updateDiscordSettings('save');
+assert.deepEqual(calls[2].body, {discord_webhook_url: '', discord_remove_webhook: false});
+assert.ok(!JSON.stringify(state.settings).includes('18446744073709551615'));
+""")
+
+
+@pytest.mark.parametrize("action", ["save", "test", "remove"])
+def test_draft_survives_pending_broadcast_and_late_result_after_edit(action):
+    run_ui("const action = " + json.dumps(action) + ";\n" + r"""
+const input = document.getElementById('discord-webhook-url');
+webhook('first-draft');
+let finish;
+global.fetch = async url => {
+    calls.push(url);
+    return new Promise(resolve => { finish = () => resolve(response()); });
+};
+const pending = updateDiscordSettings(action);
+updateSettingsUI({discord_configured: true}, true);
+assert.equal(input.value, 'first-draft');
+webhook('new-draft');
+finish();
+await pending;
+assert.equal(input.value, 'new-draft');
+assert.equal(result.style.display, 'none');
+assert.equal(input.disabled, false);
+assert.equal(calls.length, 1, 'do not save an obsolete test result');
+assert.ok(!JSON.stringify(state).includes('draft'));
+""")
+
+
+@pytest.mark.parametrize("action", ["test", "save"])
+def test_discord_reset_cancels_pending_messages_and_ignores_late_replies(action):
+    run_ui("const action = " + json.dumps(action) + ";\n" + r"""
+const input = document.getElementById('discord-webhook-url');
+webhook('private-draft');
+let finish, signal;
+global.fetch = async (url, options) => {
+    calls.push(url);
+    signal = options.signal;
+    return new Promise(resolve => { finish = () => resolve(response()); });
+};
+const pending = updateDiscordSettings(action);
+resetDiscordDraft();
+assert.ok(signal.aborted);
+assert.equal(input.value, '');
+assert.equal(result.textContent, '');
+assert.equal(result.style.display, 'none');
+// Even an identical draft in the next session belongs to that session.
+webhook('private-draft');
+finish();
+await pending;
+assert.equal(calls.length, 1);
+assert.equal(input.value, 'private-draft');
+assert.equal(input.disabled, false);
+assert.equal(state.settings.discord_configured, undefined);
+assert.equal(result.style.display, 'none');
+assert.ok(!JSON.stringify(state).includes('private-draft'));
 """)
 
 
@@ -65,6 +149,7 @@ global.fetch = async (url) => {
 assert.equal(result.className, 'verify-result error');
 assert.equal(result.textContent, 'Speichern fehlgeschlagen');
 assert.ok(!result.textContent.includes('dummy-secret'));
+assert.equal(document.getElementById('discord-webhook-url').value, 'dummy-secret');
 assert.equal(state.settings.discord_configured, undefined);
 assert.equal(document.getElementById('save-discord-btn').disabled, false);
 """)
@@ -81,6 +166,7 @@ global.fetch = async (url) => {
     return { ok: true, json: async () => ({ success: false, message: 'dummy-secret' }) };
 };
 await updateDiscordSettings('test');
+assert.equal(document.getElementById('discord-webhook-url').value, 'dummy-secret');
 assert.deepEqual(calls, ['/api/settings/test-discord']);
 assert.equal(result.textContent, 'Verbindung fehlgeschlagen');
 """)

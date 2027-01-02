@@ -4,6 +4,7 @@
     "status": {
         "terminated": "\nL'application a été arrêtée.\nVeuillez fermer l'application.",
         "watching": "En train de regarder : {channel}",
+        "idle_watching": "Visionnage hors drops : {channel}",
         "mining_resumed": "Collecte reprise",
         "goes_online": "{channel} passe EN LIGNE, changement...",
         "goes_offline": "{channel} passe HORS LIGNE, changement...",
@@ -163,6 +164,10 @@
             "skipped_drops": "{count} passés",
             "ignored_keyword_reason": "Ignoré à cause du mot-clé : {keyword}",
             "ignored_precondition_reason": "Ignoré car il dépend de {drop}",
+            "ignored_campaign_reason": "Ignoré car vous avez ignoré cette campagne",
+            "ignore_campaign": "Ignorer la campagne",
+            "unignore_campaign": "Miner cette campagne",
+            "ignore_campaign_error": "Impossible de mettre à jour la campagne ignorée. Réessayez.",
             "skipped_branch_reason": "Passé car aucune récompense obtenable ne dépend de ce drop.",
             "reward_grants": "Nombre d'obtentions : {count}",
             "filters": {
@@ -208,6 +213,9 @@
             "priority_list_only": "Liste de priorité uniquement",
             "excluded_games": "Jeux exclus",
             "excluded_games_help": "Saisissez un nom de jeu complet par ligne. Ces jeux sont automatiquement ignorés sauf s’ils figurent dans la liste de minage.",
+            "idle_channels": "Visionnage en période d'inactivité",
+            "idle_channels_help": "Saisissez jusqu’à 20 noms de chaînes Twitch par ordre de priorité, un par ligne. Laissez la liste vide pour désactiver cette option. Si aucun drop ne peut être obtenu, TDM essaie de regarder la première chaîne en direct. Twitch peut vous compter parmi les spectateurs et vous attribuer des drops même pour les jeux exclus. Vos réglages de récupération automatique restent actifs.",
+            "idle_channels_save_error": "Impossible d'enregistrer les chaînes. Saisissez jusqu'à 20 noms de chaînes Twitch, uniquement avec des lettres, des chiffres et des tirets bas.",
             "priority_list_only_save_error": "Impossible d’enregistrer l’option de priorité des jeux. Veuillez réessayer.",
             "search_games": "Rechercher des jeux...",
             "select_linked": "Sélectionner les liés",

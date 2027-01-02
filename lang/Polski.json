@@ -4,6 +4,7 @@
     "status": {
         "terminated": "\nAplikacja została zatrzymana.\nZamknij okno, aby wyjść z aplikacji.",
         "watching": "Oglądam kanał: {channel}",
+        "idle_watching": "Oglądanie bez dropów: {channel}",
         "mining_resumed": "Wydobywanie wznowione",
         "goes_online": "Nowy status kanału {channel}: ONLINE, zmieniam...",
         "goes_offline": "Nowy status kanału {channel}: OFFLINE, zmieniam...",
@@ -163,6 +164,10 @@
             "skipped_drops": "{count} pominiętych",
             "ignored_keyword_reason": "Zignorowano z powodu słowa kluczowego: {keyword}",
             "ignored_precondition_reason": "Zignorowano, ponieważ zależy od {drop}",
+            "ignored_campaign_reason": "Zignorowano, ponieważ ignorujesz tę kampanię",
+            "ignore_campaign": "Ignoruj kampanię",
+            "unignore_campaign": "Wydobywaj tę kampanię",
+            "ignore_campaign_error": "Nie udało się zaktualizować ignorowanej kampanii. Spróbuj ponownie.",
             "skipped_branch_reason": "Pominięto, ponieważ od tego dropu nie zależy żadna możliwa do zdobycia nagroda.",
             "reward_grants": "Liczba zdobyć: {count}",
             "filters": {
@@ -207,6 +212,9 @@
             "priority_list_only": "Tylko lista priorytetów",
             "excluded_games": "Wykluczone gry",
             "excluded_games_help": "Wpisz jedną pełną nazwę gry w każdym wierszu. Te gry są automatycznie pomijane, chyba że są na liście wydobywania.",
+            "idle_channels": "Oglądanie w czasie bezczynności",
+            "idle_channels_help": "Wpisz maksymalnie 20 nazw kanałów Twitch w kolejności priorytetu, po jednej w wierszu. Pusta lista wyłącza tę funkcję. Gdy nie można zdobywać dropów, TDM próbuje oglądać pierwszy kanał nadający na żywo. Twitch może zaliczyć Cię do widzów i przyznać Ci dropy nawet w wykluczonych grach. Ustawienia automatycznego odbierania nadal obowiązują.",
+            "idle_channels_save_error": "Nie udało się zapisać kanałów. Wpisz do 20 nazw kanałów Twitch, używając tylko liter, cyfr i podkreśleń.",
             "priority_list_only_save_error": "Nie udało się zapisać opcji priorytetu gier. Spróbuj ponownie.",
             "search_games": "Szukaj gier...",
             "select_linked": "Zaznacz połączone",

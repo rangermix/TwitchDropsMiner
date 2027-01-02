@@ -4,6 +4,7 @@
     "status": {
         "terminated": "\nAplikace byla ukončena.",
         "watching": "Sledování kanálu: {channel}",
+        "idle_watching": "Sledování bez dropů: {channel}",
         "mining_resumed": "Získávání dropů obnoveno",
         "goes_online": "Kanál {channel} je online, přepínám...",
         "goes_offline": "Kanál {channel} je offline, přepínám na další...",
@@ -163,6 +164,10 @@
             "skipped_drops": "{count} přeskočeno",
             "ignored_keyword_reason": "Ignorováno kvůli klíčovému slovu: {keyword}",
             "ignored_precondition_reason": "Ignorováno, protože závisí na odměně {drop}",
+            "ignored_campaign_reason": "Ignorováno, protože tuto kampaň ignorujete",
+            "ignore_campaign": "Ignorovat kampaň",
+            "unignore_campaign": "Těžit tuto kampaň",
+            "ignore_campaign_error": "Ignorovanou kampaň se nepodařilo aktualizovat. Zkuste to znovu.",
             "skipped_branch_reason": "Přeskočeno, protože na této odměně nezávisí žádná získatelná odměna.",
             "reward_grants": "Počet získání: {count}",
             "filters": {
@@ -207,6 +212,9 @@
             "priority_list_only": "Pouze seznam priorit",
             "excluded_games": "Vyloučené hry",
             "excluded_games_help": "Zadejte jeden celý název hry na řádek. Tyto hry se automaticky přeskočí, pokud nejsou na seznamu těžby.",
+            "idle_channels": "Sledování při nečinnosti",
+            "idle_channels_help": "Zadejte až 20 názvů kanálů Twitch podle priority, každý na samostatný řádek. Prázdný seznam funkci vypne. Pokud nelze získávat dropy, TDM zkusí sledovat první živě vysílající kanál. Twitch vás může započítat jako diváka a přičíst čas pro získání dropů i u vyloučených her. Nastavení automatického vyzvedávání platí i nadále.",
+            "idle_channels_save_error": "Kanály se nepodařilo uložit. Zadejte až 20 názvů kanálů Twitch, pouze s písmeny, číslicemi a podtržítky.",
             "priority_list_only_save_error": "Nastavení priority her se nepodařilo uložit. Zkuste to znovu.",
             "search_games": "Hledat hry...",
             "select_linked": "Vybrat propojené",

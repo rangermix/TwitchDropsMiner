@@ -4,6 +4,7 @@
     "status": {
         "terminated": "\nApplication Terminated.\nClose the window to exit the application.",
         "watching": "Watching: {channel}",
+        "idle_watching": "Idle watching: {channel}",
         "mining_resumed": "Mining resumed",
         "goes_online": "{channel} goes ONLINE, switching...",
         "goes_offline": "{channel} goes OFFLINE, switching...",
@@ -166,6 +167,9 @@
             "priority_list_only": "Priority list only",
             "excluded_games": "Excluded games",
             "excluded_games_help": "Enter one full game name per line. These games are skipped automatically unless they are in your Mining list.",
+            "idle_channels": "Idle watching",
+            "idle_channels_help": "Enter up to 20 Twitch channel names in priority order, one per line. Leave blank to turn off. When no drop can be mined, TDM tries the first live channel. Twitch may count you as a viewer and credit drops even for excluded games. Your auto-claim settings still apply.",
+            "idle_channels_save_error": "Could not save the channels. Enter up to 20 Twitch channel names, using only letters, digits and underscores.",
             "priority_list_only_save_error": "Could not save the game priority option. Please try again.",
             "search_games": "Search games...",
             "add_game": "Add Game",
@@ -367,6 +371,10 @@
             "skipped_drops": "{count} skipped",
             "ignored_keyword_reason": "Ignored by keyword: {keyword}",
             "ignored_precondition_reason": "Ignored because it depends on {drop}",
+            "ignored_campaign_reason": "Ignored because you ignored this campaign",
+            "ignore_campaign": "Ignore campaign",
+            "unignore_campaign": "Mine this campaign",
+            "ignore_campaign_error": "Could not update the ignored campaign. Try again.",
             "skipped_branch_reason": "Skipped because no mineable reward depends on this drop.",
             "reward_grants": "Times earned: {count}",
             "filters": {

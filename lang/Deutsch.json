@@ -4,6 +4,7 @@
     "status": {
         "terminated": "\nAnwendung gestoppt.\nFenster schließen, um die Anwendung zu beenden",
         "watching": "{channel} wird zugesehen",
+        "idle_watching": "Im Leerlauf wird zugesehen: {channel}",
         "mining_resumed": "Farmen fortgesetzt",
         "goes_online": "{channel} ist ONLINE gegangen, wechseln...",
         "goes_offline": "{channel} ist OFFLINE gegangen, wechseln...",
@@ -163,6 +164,10 @@
             "skipped_drops": "{count} übersprungen",
             "ignored_keyword_reason": "Wegen Schlüsselwort ignoriert: {keyword}",
             "ignored_precondition_reason": "Ignoriert, weil dieser Drop von {drop} abhängt",
+            "ignored_campaign_reason": "Ignoriert, weil du diese Kampagne ignorierst",
+            "ignore_campaign": "Kampagne ignorieren",
+            "unignore_campaign": "Diese Kampagne minen",
+            "ignore_campaign_error": "Die ignorierte Kampagne konnte nicht aktualisiert werden. Versuche es erneut.",
             "skipped_branch_reason": "Übersprungen, weil keine erspielbare Belohnung von diesem Drop abhängt.",
             "reward_grants": "Anzahl erhalten: {count}",
             "filters": {
@@ -208,6 +213,9 @@
             "priority_list_only": "Nur Prioritätsliste",
             "excluded_games": "Ausgeschlossene Spiele",
             "excluded_games_help": "Geben Sie einen vollständigen Spielnamen pro Zeile ein. Diese Spiele werden automatisch übersprungen, sofern sie nicht auf der Mining-Liste stehen.",
+            "idle_channels": "Zuschauen im Leerlauf",
+            "idle_channels_help": "Gib bis zu 20 Twitch-Kanalnamen nach Priorität ein, einen pro Zeile. Zum Deaktivieren leer lassen. Wenn keine Drops verfügbar sind, versucht TDM, den ersten aktiven Livestream anzusehen. Twitch kann dich als Zuschauer zählen und dir auch für ausgeschlossene Spiele Drops gutschreiben. Deine Einstellungen zum automatischen Abholen gelten weiterhin.",
+            "idle_channels_save_error": "Die Kanäle konnten nicht gespeichert werden. Geben Sie bis zu 20 Twitch-Kanalnamen ein, nur mit Buchstaben, Ziffern und Unterstrichen.",
             "priority_list_only_save_error": "Die Spielpriorität konnte nicht gespeichert werden. Bitte erneut versuchen.",
             "search_games": "Spiele suchen...",
             "select_linked": "Verknüpfte auswählen",
