@@ -65,6 +65,7 @@ class WebGUIManager:
             # A changed saved Mining list becomes the new default order.
             on_games_change=lambda: self._twitch.clear_game_order(),
             on_auto_claim_change=self._refresh_claim_policy_while_paused,
+            on_ignored_campaigns_change=self._refresh_ignored_campaigns,
             on_idle_change=lambda: self._twitch._watch_service.idle.wake(),
         )
 
@@ -74,6 +75,12 @@ class WebGUIManager:
 
         # Start message
         logger.info("Web GUI Manager initialized")
+
+    def _refresh_ignored_campaigns(self, changed_ids: set[str]) -> None:
+        # A pause can defer the queued mining update indefinitely. Keep the dashboard
+        # snapshot current as part of the save, including any ID evicted at the limit.
+        self.inv.refresh_campaigns(self._twitch.inventory, changed_ids=changed_ids)
+        self.broadcast_wanted_items()
 
     def _refresh_claim_policy_while_paused(self) -> None:
         if not self._twitch.is_mining_time():

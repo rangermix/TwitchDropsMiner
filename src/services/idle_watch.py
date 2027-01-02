@@ -61,11 +61,10 @@ class IdleWatch:
 
     def wake(self) -> None:
         """Recheck the idle policy before acting again, even during an in-flight request."""
+        self._wake.set()
+        self._show(None)
         self._chat.cancel()
         self._events.cancel()
-        if self.channel is not None and self.channel.login not in self._twitch.settings.idle_channels:
-            self._show(None)
-        self._wake.set()
 
     async def until_drops(self) -> Channel:
         """Wait for a channel to mine, and watch listed channels in the meantime."""
@@ -136,7 +135,11 @@ class IdleWatch:
         reachable = True
         next_check = 0.0
         while True:
-            self._wake.clear()
+            if self._wake.is_set():
+                # Drain cancelled work before clearing the dispatch guard.
+                await self._follow(None)
+                self._wake.clear()
+                next_check = 0.0
             logins = self._twitch.settings.idle_channels
             if not logins:
                 live.clear()
@@ -186,8 +189,6 @@ class IdleWatch:
                 await asyncio.wait_for(
                     self._wake.wait(), timeout=max(0, self.TICK - (monotonic() - started))
                 )
-            if self._wake.is_set():
-                next_check = 0.0
 
     def _show(self, channel: IdleChannel | None) -> None:
         if channel is None and self.channel is None:
@@ -252,6 +253,9 @@ class IdleWatch:
             # The exception text can hold channel names.
             logger.warning("Idle channel check failed: %s", type(exc).__name__)
             return None
+        if self.channel is not None and not any(ch is self.channel for ch in live):
+            # The old channel is gone. Stop its actions before awaiting other channels' bans.
+            await self._follow(None)
         if live:
             await twitch._channel_service.update_idle_bans(live)
         return [channel for channel in live if not channel.banned]

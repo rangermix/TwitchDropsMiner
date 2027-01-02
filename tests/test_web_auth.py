@@ -77,6 +77,11 @@ class TestDashboardAuth:
         assert WebAuth(web.web_auth.path).authenticated(token)
         assert client.get("/").status_code == 200
 
+    def test_ignore_campaign_rejects_malformed_requests_without_echoing_input(self, client):
+        response = client.post("/api/campaigns/ignore", json={"campaign_id": 42, "ignored": "invalid"})
+        assert response.status_code == 422
+        assert response.json() == {"detail": "invalid_request"}
+
     def test_dashboard_redirect_and_all_protected_routes(self, protected):
         response = protected.get("/", follow_redirects=False)
         assert response.status_code == 303 and response.headers["location"] == "/login"

@@ -212,6 +212,7 @@ socket.on('connect', () => {
 socket.on('disconnect', () => {
     console.log('Disconnected from server');
     state.connected = false;
+    resetDiscordDraft();
     const disconnText = state.translations.gui?.websocket?.disconnected || 'Disconnected';
     document.getElementById('connection-indicator').textContent = '● ' + disconnText;
     document.getElementById('connection-indicator').className = 'disconnected';
@@ -219,6 +220,7 @@ socket.on('disconnect', () => {
 
 socket.on('initial_state', (data) => {
     console.log('Received initial state', data);
+    if (data.login) resetDiscordDraft();
     if (data.status) updateStatus(data.status);
 
     // Reconnect state is a complete snapshot, including an empty channel list.
@@ -333,6 +335,7 @@ socket.on('drop_update', (data) => {
 });
 
 socket.on('login_status', (data) => {
+    if (!data.user_id || data.user_id !== state.login?.user_id) resetDiscordDraft();
     updateLoginStatus(data);
 });
 
@@ -783,8 +786,10 @@ function campaignMatchesFilters(campaign, filters) {
 
     const hasGameFilter = filters.game_name_search && filters.game_name_search.length > 0;
 
-    // Finished campaigns are excluded unless the user explicitly includes them.
-    if (!filters.show_finished && isFinished) return false;
+    // Mining may have stopped, but the user still needs to undo an ignore or claim a reward.
+    // On undo the saved flag can arrive before the refreshed drop reasons.
+    if (!filters.show_finished && isFinished && campaign.ignored !== true
+        && !campaign.drops?.some(drop => drop.claim_held === true || drop.ignored_reason === 'campaign')) return false;
 
     // Link state narrows the status result instead of joining its OR group.
     if (filters.link_status === 'linked' && campaign.linked !== true) return false;
@@ -1358,6 +1363,43 @@ async function addInventoryGame(campaignId, button) {
     }
 }
 
+// Stop or resume mining one campaign; the server adds/removes its ID atomically.
+async function toggleCampaignIgnored(campaignId, button) {
+    const campaign = state.campaigns[campaignId];
+    const pending = state.ignoringCampaigns ??= new Set();
+    if (!campaign || pending.has(campaignId)) return;
+    const hadFocus = document.activeElement === button;
+    const requested = campaign.ignored !== true;
+    const t = state.translations.gui?.inventory || {};
+    pending.add(campaignId);
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    try {
+        const response = await fetch('/api/campaigns/ignore', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ campaign_id: campaignId, ignored: requested })
+        });
+        if (!response.ok) throw new Error('ignore_failed');
+        const data = await response.json();
+        if (data.success !== true || !Array.isArray(data.ignored_campaigns)
+            || data.ignored_campaigns.includes(campaignId) !== requested) throw new Error('ignore_failed');
+        // The drops' ignore state follows with the next inventory update from the server.
+        campaign.ignored = requested;
+    } catch (_) {
+        showToast(t.ignore_campaign_error || 'Could not update the ignored campaign. Try again.', 'error');
+    } finally {
+        const restoreFocus = hadFocus && (document.activeElement === button || document.activeElement === document.body);
+        pending.delete(campaignId);
+        renderInventory();
+        if (restoreFocus) {
+            const target = document.getElementById(button.id) || document.getElementById(`inventory-toggle-${encodeURIComponent(campaignId)}`);
+            const visible = target && !target.closest('[hidden]') ? target
+                : document.getElementById(inventoryGameToggles.get(inventoryGameKey(campaign)) ?? '');
+            visible?.focus({ preventScroll: true });
+        }
+    }
+}
+
 function renderInventory() {
     updateDropArt();
     const container = document.getElementById('inventory-grid');
@@ -1409,7 +1451,7 @@ function renderInventory() {
     });
     if (focusedId) {
         const groupPrefix = ['inventory-group-link-', 'inventory-group-add-'].find(value => focusedId.startsWith(value));
-        const prefix = ['inventory-add-', 'inventory-link-', 'inventory-campaign-',
+        const prefix = ['inventory-add-', 'inventory-ignore-', 'inventory-link-', 'inventory-campaign-',
             'inventory-claim-mode-games-', 'inventory-claim-mode-campaigns-', 'inventory-held-']
             .find(value => focusedId.startsWith(value));
         let target = document.getElementById(focusedId)
@@ -1586,10 +1628,11 @@ function buildCampaignCard(campaign, t, claimPolicy) {
     // Build drops elements
     const dropsEl = makeElement('div', { class: 'campaign-drops' });
     campaign.drops.forEach(drop => {
-        const policyClass = drop.is_ignored ? ' ignored' : (drop.is_skipped ? ' skipped' : '');
+        let policyClass = '';
         let policyStatus = '';
         let policyReason = '';
-        if (drop.is_ignored) {
+        if (drop.is_ignored && !drop.claim_held) {
+            policyClass = ' ignored';
             policyStatus = `⊘ ${ignoredText}`;
             if (drop.ignored_reason === 'keyword') {
                 const template = t.gui?.inventory?.ignored_keyword_reason || 'Ignored by keyword: {keyword}';
@@ -1597,8 +1640,11 @@ function buildCampaignCard(campaign, t, claimPolicy) {
             } else if (drop.ignored_reason === 'precondition') {
                 const template = t.gui?.inventory?.ignored_precondition_reason || 'Ignored because it depends on {drop}';
                 policyReason = template.replace('{drop}', drop.ignored_precondition || '');
+            } else if (drop.ignored_reason === 'campaign') {
+                policyReason = t.gui?.inventory?.ignored_campaign_reason || 'Ignored because you ignored this campaign';
             }
-        } else if (drop.is_skipped) {
+        } else if (drop.is_skipped && !drop.claim_held) {
+            policyClass = ' skipped';
             policyStatus = `⊘ ${skippedText}`;
             policyReason = t.gui?.inventory?.skipped_branch_reason || 'Skipped because no mineable reward depends on this drop.';
         }
@@ -1686,6 +1732,19 @@ function buildCampaignCard(campaign, t, claimPolicy) {
         const label = t.gui?.inventory?.[key] || fallback;
         dates.appendChild(makeElement('time', { datetime: campaign[field], title: label.replace('{time}', date.toLocaleString()) },
             label.replace('{time}', date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))));
+    }
+    if (campaign.active || campaign.upcoming || campaign.ignored === true) {
+        const ignored = campaign.ignored === true;
+        const ignore = makeElement('button', {
+            type: 'button', class: `inventory-ignore-campaign${ignored ? ' ignored' : ''}`,
+            id: `inventory-ignore-${encodeURIComponent(campaign.id)}`,
+        }, ignored ? (t.gui?.inventory?.unignore_campaign || 'Mine this campaign')
+            : (t.gui?.inventory?.ignore_campaign || 'Ignore campaign'));
+        ignore.setAttribute('aria-label', `${ignore.textContent} — ${campaign.name}`);
+        ignore.disabled = state.ignoringCampaigns?.has(campaign.id) === true;
+        if (ignore.disabled) ignore.setAttribute('aria-busy', 'true');
+        ignore.addEventListener('click', () => toggleCampaignIgnored(campaign.id, ignore));
+        dates.appendChild(ignore);
     }
     overview.appendChild(dates);
     toggle.appendChild(makeElement('span', { class: 'campaign-chevron', 'aria-hidden': 'true' }));
@@ -1950,7 +2009,7 @@ function updateSettingsUI(settings, authoritative = false, changedFields = []) {
 
     const discordWebhookInput = document.getElementById('discord-webhook-url');
     if (discordWebhookInput) {
-        discordWebhookInput.value = '';
+        // Snapshots contain a mask, not the destination currently being edited.
         discordWebhookInput.placeholder = settings.discord_configured
             ? '••••••••' : 'https://discord.com/api/webhooks/ID/TOKEN';
     }
@@ -2702,18 +2761,30 @@ async function verifyProxy() {
     }
 }
 
-async function saveDiscordSettings(webhookUrl, removeWebhook = false) {
+function resetDiscordDraft() {
+    state.discordActionPending?.abort();
+    const input = document.getElementById('discord-webhook-url');
+    if (input) input.value = '';
+    const result = document.getElementById('discord-test-result');
+    if (result) {
+        result.style.display = 'none';
+        result.textContent = '';
+    }
+}
+
+async function saveDiscordSettings(webhookUrl, removeWebhook, signal) {
     const dc = state.translations.gui?.settings?.discord || {};
     try {
         const response = await fetch('/api/settings', {
             method: 'POST',
+            signal,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ discord_webhook_url: webhookUrl, discord_remove_webhook: removeWebhook })
         });
         if (!response.ok) throw new Error();
         const data = await response.json();
         if (data.success !== true || !data.settings) throw new Error();
-        updateSettingsUI(data.settings);
+        if (!signal.aborted) updateSettingsUI(data.settings);
     } catch (error) {
         throw new Error(dc.save_error || 'Failed to save Discord settings.');
     }
@@ -2725,14 +2796,21 @@ async function updateDiscordSettings(action) {
     const result = document.getElementById('discord-test-result');
     if (!result) return;
     const dc = state.translations.gui?.settings?.discord || {};
-    const webhookUrl = input ? input.value.trim() : '';
+    const draft = input?.value;
+    const webhookUrl = draft?.trim() || '';
     result.style.display = 'block';
     if (action !== 'remove' && !webhookUrl && !state.settings.discord_configured) {
         result.className = 'verify-result error';
         reportSettingsError(result, dc.missing_credentials || 'Please enter a Discord Webhook URL.');
         return;
     }
-    state.discordActionPending = true;
+    state.discordActionPending = new AbortController();
+    const {signal} = state.discordActionPending;
+    const current = () => {
+        if (!signal.aborted && input?.value === draft) return true;
+        result.style.display = 'none';
+        return false;
+    };
     const controls = ['save-discord-btn', 'test-discord-btn', 'remove-discord-btn', 'discord-webhook-url']
         .map(id => document.getElementById(id)).filter(Boolean);
     controls.forEach(control => { control.disabled = true; });
@@ -2743,23 +2821,28 @@ async function updateDiscordSettings(action) {
         if (action === 'test') {
             const response = await fetch('/api/settings/test-discord', {
                 method: 'POST',
+                signal,
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ discord_webhook_url: webhookUrl })
             });
             if (!response.ok || (await response.json()).success !== true) throw new Error();
+            if (!current()) return;
         }
         saving = true;
-        await saveDiscordSettings(action === 'remove' ? '' : webhookUrl, action === 'remove');
+        await saveDiscordSettings(action === 'remove' ? '' : webhookUrl, action === 'remove', signal);
+        if (!current()) return;
+        if (input) input.value = '';
         result.className = 'verify-result success';
         result.textContent = action === 'test' ? (dc.success || 'Discord connection successful!')
             : action === 'remove' ? (dc.removed || 'Webhook removed. Discord notifications are disabled.')
             : (dc.saved || 'Settings saved successfully!');
     } catch (error) {
+        if (!current()) return;
         result.className = 'verify-result error';
         reportSettingsError(result, saving ? (dc.save_error || 'Failed to save Discord settings.')
             : (dc.error || 'Failed to connect to Discord. Please check your Webhook URL.'));
     } finally {
-        state.discordActionPending = false;
+        state.discordActionPending = null;
         controls.forEach(control => { control.disabled = false; });
     }
 }
@@ -3958,6 +4041,7 @@ function initializeSettingsTabs() {
 // ==================== Event Listeners ====================
 
 document.addEventListener('DOMContentLoaded', () => {
+    window.addEventListener('pagehide', resetDiscordDraft);
     document.getElementById('now-watching-toggle').addEventListener('click', toggleNowWatchingPreview);
     // Fetch and display version information
     fetchAndDisplayVersion();
@@ -4019,6 +4103,9 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('wanted-order-info-btn')?.addEventListener('click', toggleWantedOrderInfo);
     document.getElementById('verify-proxy-btn').addEventListener('click', verifyProxy);
     document.getElementById('test-discord-btn').addEventListener('click', () => updateDiscordSettings('test'));
+    document.getElementById('discord-webhook-url').addEventListener('input', () => {
+        document.getElementById('discord-test-result').style.display = 'none';
+    });
     document.getElementById('save-discord-btn').addEventListener('click', () => updateDiscordSettings('save'));
     document.getElementById('remove-discord-btn').addEventListener('click', () => updateDiscordSettings('remove'));
     document.getElementById('test-telegram-btn').addEventListener('click', testTelegramConnection);
