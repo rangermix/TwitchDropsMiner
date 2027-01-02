@@ -143,6 +143,66 @@ async def test_chat_uses_only_irc_controls_and_follows_idle_channel(chat, caplog
 
 
 @pytest.mark.asyncio
+async def test_offline_channel_leaves_before_another_channels_ban_check(chat):
+    client, server, idle = chat
+    idle.CHECK_INTERVAL = 0
+    checking, release = asyncio.Event(), asyncio.Event()
+    offline = False
+
+    async def refresh(ops):
+        if offline and isinstance(ops, list):
+            if "query" in ops[0]:
+                assert [op["variables"]["channelID"] for op in ops] == ["2"]
+                checking.set()
+                await release.wait()
+            else:
+                return [user(1, live=False), user(2)]
+        return await server.gql(ops)
+
+    client.gql_request = refresh
+    server.start()
+    await asyncio.wait_for(server.joined.wait(), 3)
+    old = idle.channel
+    assert old.login == "one"
+    server.joined.clear()
+    offline = True
+    await asyncio.wait_for(checking.wait(), 3)
+    assert idle.channel is None and not idle.may_act(old, "join_chat")
+    assert server.closed.is_set() and len(server.connections) == 1
+    release.set()
+    await asyncio.wait_for(server.joined.wait(), 3)
+    assert server.sent[-1] == "JOIN #two"
+
+
+@pytest.mark.asyncio
+async def test_pause_resume_in_one_turn_requires_a_new_successful_idle_watch(chat, monkeypatch):
+    client, server, idle = chat
+    server.start()
+    await asyncio.wait_for(server.joined.wait(), 3)
+    old = idle.channel
+    assert idle.may_act(old, "join_chat")
+    server.joined.clear()
+    started, finish = asyncio.Event(), asyncio.Event()
+
+    async def resumed(channel):
+        started.set()
+        await finish.wait()
+        await asyncio.sleep(0)
+        return True
+
+    monkeypatch.setattr(IdleChannel, "send_watch", resumed)
+    client.set_paused(True)
+    client.set_paused(False)
+    assert idle.channel is None and not idle.may_act(old, "join_chat")
+    await asyncio.wait_for(started.wait(), 3)
+    assert idle.channel is None and not idle.may_act(old, "join_chat")
+    assert server.closed.is_set() and len(server.connections) == 1
+    finish.set()
+    await asyncio.wait_for(server.joined.wait(), 3)
+    assert server.sent[-1] == "JOIN #one" and len(server.connections) == 2
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("reason", ["disabled", "failed", "empty", "paused", "signed_out", "changing"])
 async def test_no_chat_before_a_confirmed_and_eligible_watch(chat, reason):
     client, server, idle = chat

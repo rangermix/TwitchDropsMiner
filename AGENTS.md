@@ -394,6 +394,8 @@ lang/                # Translation JSON files (20 languages)
   its revision before merging defaults. Disable malformed pairs and reset their
   revision so the dashboard can show and change them. Recheck `IdleWatch.may_act()`
   at dispatch and drain the old action before switching channels or accounts.
+  Clear the confirmed watch immediately on pause, even if resumed in the same
+  turn, and on a confirmed offline result before checking other channels' bans.
   `join_chat` uses one separate IRC connection through the configured proxy.
   Only PASS, NICK, JOIN and a fixed PONG are allowed. Do not post, log or persist
   chat messages or expose credentials. See `tests/test_chat_presence.py`.

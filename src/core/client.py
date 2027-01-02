@@ -438,6 +438,9 @@ class Twitch:
             return
         self._paused, self._resume_at, self._pause_deadline = paused, resume_at, deadline
         self._pause_revision += 1
+        if paused:
+            # Resume can arrive before the schedule task ever observes the pause.
+            self._watch_service.idle.wake()
         if not paused:
             self.print(_.t["status"]["mining_resumed"])
         elif resume_at is None:
