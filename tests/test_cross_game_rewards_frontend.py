@@ -13,7 +13,7 @@ def test_cross_game_controls_serialize_only_enabled_choice_and_restore_failures(
         r"""
 const assert = require('node:assert/strict');
 const boxes = ['BADGE','EMOTE','UNKNOWN'].map(value => ({value, nextElementSibling:{}}));
-const group = {querySelectorAll:()=>boxes};
+const group = {querySelectorAll:()=>boxes,setAttribute(key,value){this[key]=value;}};
 const nodes = {'cross-game-rewards':group};
 const document = {getElementById:id => nodes[id] ??= {}};
 const rewardLabelKeys = {BADGE:'badge', EMOTE:'emote', UNKNOWN:'other'};
@@ -26,7 +26,8 @@ const requests=[];
 let reply;
 async function fetch(url, options) {
     requests.push(JSON.parse(options.body));
-    assert.equal(group.disabled, true);
+    assert.equal(group.disabled, false, 'do not discard keyboard focus during a save');
+    assert.equal(group['aria-busy'], 'true');
     return reply;
 }
 function renderChannels() {}
@@ -47,6 +48,7 @@ function showToast() {}
     reply={ok:false};
     await onCrossGameRewardsChange();
     assert.deepEqual(requests,[{cross_game_rewards:['BADGE','EMOTE']}]);
+    assert.equal(group['aria-busy'],'false');
     assert.deepEqual(boxes.map(box=>box.checked),[false,true,false]);
     assert.equal(nodes['cross-game-rewards-error'].textContent,'Translated failure');
     boxes[0].checked=true;

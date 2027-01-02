@@ -2885,8 +2885,8 @@ function renderCrossGameRewards() {
     document.getElementById('cross-game-rewards-help').textContent = t.cross_game_rewards_help || '';
     const error = document.getElementById('cross-game-rewards-error');
     if (!error.hidden && t.cross_game_rewards_error) error.textContent = t.cross_game_rewards_error;
-    group.disabled = !Array.isArray(settings.cross_game_rewards) || settings.priority_list_only === false
-        || state.crossGameSaving === true;
+    group.disabled = !Array.isArray(settings.cross_game_rewards) || settings.priority_list_only === false;
+    group.setAttribute('aria-busy', String(state.crossGameSaving === true));
     for (const box of group.querySelectorAll('input')) {
         box.nextElementSibling.textContent = labels[rewardLabelKeys[box.value]] || box.value;
         box.disabled = settings.mining_benefits?.[box.value] !== true;
@@ -2896,12 +2896,12 @@ function renderCrossGameRewards() {
 
 async function onCrossGameRewardsChange() {
     const group = document.getElementById('cross-game-rewards');
-    if (group.disabled) return;
+    if (group.disabled || state.crossGameSaving) return;
     const requested = [...group.querySelectorAll('input')].filter(box => box.checked).map(box => box.value);
     const error = document.getElementById('cross-game-rewards-error');
     error.hidden = true;
     state.crossGameSaving = true;
-    group.disabled = true;
+    group.setAttribute('aria-busy', 'true');
     try {
         const response = await fetch('/api/settings', {
             method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -4002,7 +4002,12 @@ document.addEventListener('DOMContentLoaded', () => {
         setInventoryGroupMode(!inventoryGroupingEnabled()));
     document.getElementById('reward-priority-enabled').addEventListener('change', event =>
         saveRewardPriority(event.target.checked ? displayedRewardOrder() : []));
-    document.getElementById('cross-game-rewards').addEventListener('change', onCrossGameRewardsChange);
+    const crossGameRewards = document.getElementById('cross-game-rewards');
+    // Prevent a second toggle during the write without disabling the focused control.
+    crossGameRewards.addEventListener('click', event => {
+        if (state.crossGameSaving) event.preventDefault();
+    });
+    crossGameRewards.addEventListener('change', onCrossGameRewardsChange);
     document.getElementById('priority-list-only').addEventListener('change', onPriorityModeChange);
     document.getElementById('language').addEventListener('change', saveSettings);
     document.getElementById('connection-quality').addEventListener('change', saveSettings);

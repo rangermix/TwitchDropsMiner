@@ -59,6 +59,9 @@ class WebGUIManager:
         # Callback to trigger game update when relevant settings change
         def on_settings_change() -> None:
             self._twitch.request_games_update()
+            if not self._twitch.is_mining_time():
+                # The scheduled games update waits until mining resumes.
+                self.broadcast_wanted_items()
 
         self.settings = SettingsManager(
             self._broadcaster, twitch.settings, self.output, on_change=on_settings_change,
@@ -77,7 +80,6 @@ class WebGUIManager:
     def _refresh_claim_policy_while_paused(self) -> None:
         if not self._twitch.is_mining_time():
             self.inv.refresh_campaigns(self._twitch.inventory)
-            self.broadcast_wanted_items()
 
     def notify_session_change(self) -> None:
         status = {**self._twitch.session_controller.status(),

@@ -114,13 +114,17 @@ class DropsCampaign:
         if allowed is None:
             return drops
 
-        now = datetime.now(UTC)
+        # Each gate must be able to open before its own deadline. Parallel
+        # prerequisites do not have to overlap once one of them is claimed.
+        earliest = max(datetime.now(UTC), self.starts_at)
+        starts = {drop.id: max(earliest, drop.starts_at, drop._uncredited_until or earliest)
+                  for drop in drops}
+        branches = self._drop_ignore_evaluation().branches
         available = {
             drop.id for drop in drops
-            if drop.ends_at > now and drop.starts_at < self.ends_at
+            if all(starts.get(pid, self.ends_at) < min(drop.ends_at, self.ends_at) for pid in branches[drop.id])
             and not (drop.awaiting_account_link or drop.claim_held or drop.claim_refused)
         }
-        branches = self._drop_ignore_evaluation().branches
         targets: set[str] = set()
         for drop in drops:
             if (branch := branches.get(drop.id)) and branch <= available and any(
@@ -325,11 +329,11 @@ class DropsCampaign:
 
     def bump_minutes(self, channel: Channel) -> None:
         """
-        Bump the minute counter for all earnable drops in this campaign.
+        Estimate minutes for the targets of this campaign.
         Used when websocket updates aren't available.
         """
-        # NOTE: Use a temporary list to ensure all drops are bumped before checking
-        if any(drop._bump_minutes(channel) for drop in self.drops):
+        # An incidental reward must not force a channel switch at the estimate cap.
+        if any(drop._bump_minutes(channel) for drop in self.mining_targets):
             # Executes if any drop's extra_current_minutes reach MAX_ESTIMATED_MINUTES
             # TODO: Figure out a better way to handle this case
             logger.warning(

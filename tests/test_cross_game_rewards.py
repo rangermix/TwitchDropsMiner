@@ -1,5 +1,6 @@
 """Strict Mining list exceptions must never admit a whole game for one reward."""
 
+import asyncio
 import copy
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -7,8 +8,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from src.config import MAX_EXTRA_MINUTES, State
 from src.config.reward_priority import RewardPriority
 from src.config.settings import Settings, default_settings
+from src.core.client import Twitch
 from src.models.drop import DropClaimLedger
 from src.services.campaign_alert_service import CampaignEndingAlerts
 from src.services.channel_service import ChannelService
@@ -16,6 +19,7 @@ from src.services.inventory_service import InventoryService
 from src.services.stream_selector import StreamSelector
 from src.services.watch_service import WatchService
 from src.web.app import SettingsUpdate
+from src.web.gui_manager import WebGUIManager
 from src.web.managers.settings import SettingsManager
 from tests.test_priority_fallback import _campaign, _channel, _drop, _names, _settings
 
@@ -139,6 +143,71 @@ def test_reminder_uses_only_cross_game_targets_and_rechecks_dependencies(tmp_pat
     campaign.timed_drops["gate"].claim_refused = True
     assert not alerts.due()
     assert not campaign.can_earn()
+
+
+def test_unrelated_estimate_cutoff_cannot_interrupt_a_badge():
+    settings = strict()
+    campaign = _campaign("mixed", "Extra", settings=settings, drops=[
+        _drop("item", required_minutes=60), _drop("badge", benefit_type="BADGE"),
+    ])
+    item, badge = campaign.drops
+    channel = _channel(campaign._twitch, 1, {"id": "1", "name": "Extra"})
+    item.extra_current_minutes = MAX_EXTRA_MINUTES - 1
+    campaign.bump_minutes(channel)
+    assert badge.extra_current_minutes == 1
+    assert item.extra_current_minutes == MAX_EXTRA_MINUTES - 1
+    campaign._twitch.change_state.assert_not_called()
+    item.report_twitch_minutes(3)
+    assert item.real_current_minutes == 3  # Twitch can still credit incidental rewards.
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_late_prerequisite_cannot_admit_an_unreachable_reward(nested):
+    settings = strict()
+    now = datetime.now(UTC)
+    deadline = (now + timedelta(hours=1)).isoformat()
+    drops = [_drop("open"), _drop("late", starts_at=(now + timedelta(hours=5)).isoformat())]
+    if nested:
+        drops += [
+            _drop("gate", has_benefit=False, ends_at=deadline, precondition_drop_ids=["open", "late"]),
+            _drop("badge", benefit_type="BADGE", precondition_drop_ids=["gate"]),
+        ]
+    else:
+        drops += [_drop("badge", benefit_type="BADGE", ends_at=deadline, precondition_drop_ids=["open", "late"])]
+    campaign = _campaign("mixed", "Extra", settings=settings, drops=drops)
+    assert not StreamSelector().get_wanted_games(settings, [campaign])
+    assert not campaign.can_earn()
+    # A real, already-claimed prerequisite no longer delays the rest of the chain.
+    campaign.timed_drops["late"].is_claimed = True
+    assert StreamSelector().get_wanted_games(settings, [campaign]) == [campaign.game]
+    assert campaign.first_drop.id == "open"
+
+
+@pytest.mark.asyncio
+async def test_paused_changes_refresh_the_queue_without_resuming_mining():
+    twitch = object.__new__(Twitch)
+    twitch.settings = SimpleNamespace(**copy.deepcopy(default_settings), save=MagicMock())
+    twitch.inventory = [_campaign("extra", "Extra", settings=twitch.settings,
+                                  drops=[_drop("badge", benefit_type="BADGE")])]
+    twitch._state = State.IDLE
+    twitch._state_change = asyncio.Event()
+    twitch._schedule_changed = asyncio.Event()
+    twitch._inventory_loaded = True
+    twitch.is_mining_time = MagicMock(return_value=False)
+    gui = WebGUIManager(twitch)
+    gui._broadcaster.emit = AsyncMock()
+    gui.inv.refresh_campaigns = MagicMock()
+    for types, expected in [(["BADGE"], ["Extra"]), ([], [])]:
+        gui.settings.update_settings({"cross_game_rewards": types})
+        twitch._activate_pending_games_update()
+        await asyncio.sleep(0)
+        assert twitch._state is State.IDLE
+        assert twitch._games_update_pending
+        updates = [call.args[1] for call in gui._broadcaster.emit.await_args_list
+                   if call.args[0] == "wanted_items_update"]
+        assert [_names(tree) for tree in updates] == [expected]
+        gui.inv.refresh_campaigns.assert_not_called()
+        gui._broadcaster.emit.reset_mock()
 
 
 @pytest.mark.parametrize("ordered", [False, True])
