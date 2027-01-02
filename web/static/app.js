@@ -250,10 +250,11 @@ socket.on('initial_state', (data) => {
         }
     }
 
+    // A restored backup may have lower settings revisions in the new miner process.
+    updatePauseUI(data.pause === undefined ? false : data.pause?.paused, data.pause?.revision, true, data.pause?.instance_id);
     if (data.settings) updateSettingsUI(data.settings, true);
     if (data.login) updateLoginStatus(data.login);
     if (data.manual_mode) updateManualModeUI(data.manual_mode);
-    updatePauseUI(data.pause === undefined ? false : data.pause?.paused, data.pause?.revision, true, data.pause?.instance_id);
     // Restore current drop progress if it exists
     if (data.current_drop) {
         updateDropProgress(data.current_drop);
@@ -1935,9 +1936,17 @@ function acceptListSetting(key, settings, authoritative) {
 
 function acceptAdvancedSetting(key, settings, authoritative) {
     const revision = `${key}_revision`;
-    const source = acceptsSettingsRevision(settings, revision, authoritative)
-        && Number.isSafeInteger(settings[revision]) && typeof settings[key] === 'boolean'
-        ? settings : state.settings;
+    const instance = state.pauseInstance ?? null;
+    const restarted = state[`${key}_instance`] !== instance;
+    if (restarted) {
+        state[`${key}_instance`] = instance;
+        state[`${key}_saving`] = false;
+    }
+    const accept = authoritative && (settings.idle_instance_id ?? null) === instance
+        && Number.isSafeInteger(settings[revision]) && settings[revision] >= 0
+        && typeof settings[key] === 'boolean'
+        && (restarted || settings[revision] >= (state.settings[revision] ?? 0));
+    const source = accept ? settings : restarted ? {} : state.settings;
     const input = document.getElementById(key.replaceAll('_', '-'));
     if (input && !state[`${key}_saving`]) {
         input.disabled = typeof source[key] !== 'boolean';
@@ -3390,10 +3399,11 @@ async function onPriorityModeChange() {
 }
 
 // Save one opt-in checkbox alone; a failure restores the confirmed value and shows `message`.
-async function saveBooleanSetting(key, inputId, errorId, message, onSaved) {
+async function saveBooleanSetting(key, inputId, errorId, message, onSaved, idleInstance) {
     const input = document.getElementById(inputId);
     const error = document.getElementById(errorId);
     const requested = input.checked;
+    const current = () => idleInstance === undefined || (state.pauseInstance ?? null) === idleInstance;
     input.disabled = true;
     error.hidden = true;
     error.textContent = '';
@@ -3401,10 +3411,11 @@ async function saveBooleanSetting(key, inputId, errorId, message, onSaved) {
         const response = await fetch('/api/settings', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ [key]: requested })
+            body: JSON.stringify({ [key]: requested, idle_instance_id: idleInstance ?? undefined })
         });
         if (!response.ok) throw new Error(message);
         const data = await response.json();
+        if (!current()) return;
         if (data.success !== true || data.settings?.[key] !== requested) throw new Error(message);
         if (onSaved) return onSaved(data.settings);
         updateSettingsUI({
@@ -3415,27 +3426,32 @@ async function saveBooleanSetting(key, inputId, errorId, message, onSaved) {
             mining_opt_ins_revision: data.settings.mining_opt_ins_revision,
         }, false, [key]);
     } catch (failure) {
+        if (!current()) return;
         reportSettingsError(error, message);
         error.hidden = false;
     } finally {
-        input.disabled = false;
-        input.checked = state.settings[key] === true;
+        if (current()) {
+            input.disabled = false;
+            input.checked = state.settings[key] === true;
+        }
     }
 }
 
 async function saveAdvancedSetting(key) {
     if (state[`${key}_saving`] || typeof state.settings[key] !== 'boolean') return;
     const id = key.replaceAll('_', '-');
+    const instance = state.pauseInstance ?? null;
     state[`${key}_saving`] = true;
     try {
         await saveBooleanSetting(key, id, `${id}-error`, state.translations.gui?.settings?.advanced_save_error ||
             'Could not save this setting. Try again.', settings => {
                 const revision = settings[`${key}_revision`];
-                if (!Number.isSafeInteger(revision) || revision < 0) throw new Error('invalid_revision');
+                if ((settings.idle_instance_id ?? null) !== instance || !Number.isSafeInteger(revision)
+                    || revision < 0) throw new Error('invalid_revision');
                 Object.assign(state.settings, acceptAdvancedSetting(key, settings, true));
-            });
+            }, instance);
     } finally {
-        state[`${key}_saving`] = false;
+        if ((state.pauseInstance ?? null) === instance) state[`${key}_saving`] = false;
     }
 }
 

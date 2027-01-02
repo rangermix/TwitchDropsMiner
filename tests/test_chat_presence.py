@@ -17,7 +17,7 @@ from src.services.idle_watch import IdleChannel
 from src.web import app as web_app
 from src.web.app import SettingsUpdate
 from src.web.managers.settings import SettingsManager
-from tests.javascript_helpers import NODE
+from tests.javascript_helpers import APP_JS, NODE
 from tests.test_idle_watch import ban_reply, user
 from tests.test_priority_fallback_frontend import PRIORITY_SETUP
 from tests.test_session_lifecycle import miner
@@ -406,6 +406,73 @@ async def test_chat_setting_is_strict_independent_and_only_applied_after_saving(
     manager.update_settings({"join_chat": False})
     assert not Settings().join_chat and settings.join_chat_revision == 2
     assert wake.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_idle_setting_writes_from_the_previous_process_are_rejected(tmp_path, monkeypatch):
+    path = tmp_path / "settings.json"
+    monkeypatch.setattr("src.config.settings.SETTINGS_PATH", path)
+    settings = Settings()
+    manager = SettingsManager(AsyncMock(), settings, MagicMock(), instance_id="b" * 32)
+    monkeypatch.setattr(web_app, "gui_manager", SimpleNamespace(settings=manager))
+    assert manager.get_settings()["idle_instance_id"] == "b" * 32
+    with pytest.raises(web_app.HTTPException) as stale:
+        await web_app.update_settings(SettingsUpdate(join_chat=True, idle_instance_id="a" * 32))
+    assert stale.value.status_code == 422 and not settings.join_chat
+    reply = await web_app.update_settings(SettingsUpdate(join_chat=True, idle_instance_id="b" * 32))
+    assert reply["settings"]["join_chat"] and "idle_instance_id" not in json.loads(path.read_text())
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is required for frontend tests")
+def test_reconnect_to_restored_settings_replaces_old_revision_and_in_flight_save():
+    source = APP_JS.read_text(encoding="utf-8")
+    start = source.index("socket.on('initial_state'")
+    initial = source[start:source.index("\n});", start) + 4]
+    run_javascript(
+        ["updateSettingsUI", "toggleMiningHoursRange", "saveBooleanSetting", "saveAdvancedSetting",
+         "updatePauseUI", "setPauseMenuOpen", "isPauseInstance", "isPauseRevision"],
+        PRIORITY_SETUP + r"""
+const handlers = {}, socket = {on(name, handler) {handlers[name] = handler;}};
+function clearDropProgress() {}
+Object.assign(document.getElementById('pause-btn'), {classList:{toggle(){}}, setAttribute(){}});
+const box = document.getElementById('join-chat');
+const a = 'a'.repeat(32), b = 'b'.repeat(32);
+const snapshot = (id, value, revision) => ({games_to_watch:[], idle_instance_id:id,
+    join_chat:value, join_chat_revision:revision});
+const reconnect = (id, value, revision) => handlers.initial_state({
+    settings:snapshot(id, value, revision), pause:{instance_id:id, paused:false, revision:0}});
+const writes = [];
+global.fetch = (url, options) => new Promise(resolve => writes.push({
+    request:JSON.parse(options.body),
+    finish:settings => resolve({ok:true,json:async()=>({success:true,settings})})
+}));
+""" + initial + r"""
+(async () => {
+    reconnect(a, false, 51);
+    reconnect(a, true, 49);
+    assert.equal(box.checked, false);
+    box.checked = true;
+    const old = saveAdvancedSetting('join_chat');
+    reconnect(b, true, 1);
+    assert.equal(state.settings.join_chat_revision, 1);
+    assert.equal(box.checked, true);
+    assert.equal(box.disabled, false);
+    assert.equal(writes[0].request.idle_instance_id, a);
+    updateSettingsUI(snapshot(a,false,99),true);
+    assert.equal(box.checked, true);
+    box.checked = false;
+    const current = saveAdvancedSetting('join_chat');
+    writes[0].finish(snapshot(a,true,52));
+    await old;
+    assert.ok(box.disabled && !box.checked);
+    assert.equal(state.settings.join_chat_revision, 1);
+    writes[1].finish(snapshot(b,false,2));
+    await current;
+    assert.ok(!box.disabled && !box.checked);
+    assert.equal(state.settings.join_chat_revision, 2);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+""",
+    )
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is required for frontend tests")

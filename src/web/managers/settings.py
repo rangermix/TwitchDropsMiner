@@ -61,6 +61,7 @@ class SettingsManager:
         on_games_change: Callable[[], None] | None = None,
         on_policy_refresh: Callable[[set[str] | None, bool], None] | None = None,
         on_idle_change: Callable[[], None] | None = None,
+        instance_id: str | None = None,
     ):
         self._broadcaster = broadcaster
         self._settings = settings
@@ -69,6 +70,7 @@ class SettingsManager:
         self._on_games_change = on_games_change
         self._on_policy_refresh = on_policy_refresh
         self._on_idle_change = on_idle_change
+        self._instance_id = instance_id
         self._available_games: list[str] = []
         # Console lines and side effects of applied fields, run only after a successful save.
         self._pending_effects: list[Callable[[], None]] = []
@@ -86,6 +88,8 @@ class SettingsManager:
             Dictionary containing all user-configurable settings
         """
         settings = vars(self._settings).copy()
+        if isinstance(self._instance_id, str):
+            settings["idle_instance_id"] = self._instance_id
         settings.pop("last_notified_releases", None)
         settings["games_available"] = self._available_games
         configured_webhook = bool(settings.get("discord_webhook_url"))
@@ -221,6 +225,8 @@ class SettingsManager:
         idle_channels = settings_data.get("idle_channels")
         if idle_channels is not None:
             idle_channels = ChannelLoginSettings.normalize(idle_channels)
+        if "idle_instance_id" in settings_data and settings_data["idle_instance_id"] != self._instance_id:
+            raise ValueError("stale_idle_settings")
         idle_actions = ("join_chat", "join_raids")
         for key in idle_actions:
             if key in settings_data and not isinstance(settings_data[key], bool):

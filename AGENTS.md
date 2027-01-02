@@ -406,6 +406,9 @@ lang/                # Translation JSON files (20 languages)
   at dispatch and drain the old action before switching channels or accounts.
   Clear the confirmed watch immediately on pause, even if resumed in the same
   turn, and on a confirmed offline result before checking other channels' bans.
+  Leave chat alone during a manual preview and disconnect on an explicit pick.
+  Match opt-in revisions and pending saves to the miner process. A new instance
+  may restore lower revisions. Never persist the transient `idle_instance_id`.
   `join_chat` uses one separate IRC connection through the configured proxy.
   Only PASS, NICK, JOIN and a fixed PONG are allowed. Do not post, log or persist
   chat messages or expose credentials. See `tests/test_chat_presence.py`.

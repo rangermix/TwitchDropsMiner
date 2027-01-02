@@ -108,6 +108,7 @@ class IdleWatch:
             getattr(self._twitch.settings, setting, False) is True
             and channel is self.channel
             and channel.online
+            and self._twitch._manual_target_channel is None
             and not self._twitch._changing_auth
             and self._twitch._auth_state.logged_in
             and self.may_watch(channel)
