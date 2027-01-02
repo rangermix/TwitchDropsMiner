@@ -22,21 +22,24 @@ class IdleLedger:
 
     def __init__(self, path: Path) -> None:
         self.path = path
+        self._lock = asyncio.Lock()
 
     async def reserve(self, kind: str, user_id: int, event_id: str) -> bool:
         """Commit before dispatch. An unknown outcome must never authorize another send."""
         key = hashlib.sha256(f"{kind}:{user_id}:{event_id}".encode()).digest()
-        writer = asyncio.create_task(asyncio.to_thread(self._reserve, key))
-        # A worker thread cannot be cancelled. Drain it before closing the idle session.
-        interrupted = False
-        while not writer.done():
-            try:
-                await asyncio.shield(writer)
-            except asyncio.CancelledError:
-                interrupted = True
-        if interrupted:
-            raise asyncio.CancelledError
-        return writer.result()
+        # A second event must not see a new database before its table exists.
+        async with self._lock:
+            writer = asyncio.create_task(asyncio.to_thread(self._reserve, key))
+            # A worker thread cannot be cancelled. Drain it before closing the idle session.
+            interrupted = False
+            while not writer.done():
+                try:
+                    await asyncio.shield(writer)
+                except asyncio.CancelledError:
+                    interrupted = True
+            if interrupted:
+                raise asyncio.CancelledError
+            return writer.result()
 
     def _reserve(self, key: bytes) -> bool:
         try:

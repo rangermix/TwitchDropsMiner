@@ -381,10 +381,12 @@ async def test_corrupt_or_unwritable_ledger_blocks_actions(miner, tmp_path):
 async def test_ledger_scope_atomicity_and_cancellation(tmp_path, monkeypatch):
     path = tmp_path / "ledger.sqlite3"
     ledger = IdleLedger(path)
-    assert await ledger.reserve("raid", 42, "a")
+    assert all(await asyncio.gather(
+        ledger.reserve("raid", 42, "a"), ledger.reserve("other", 42, "a"),
+    ))
     results = await asyncio.gather(*(ledger.reserve("raid", 42, "b") for _ in range(3)))
     assert results.count(True) == 1
-    assert await ledger.reserve("other", 42, "a")
+    assert not await ledger.reserve("other", 42, "a")
     assert await ledger.reserve("raid", 43, "a")
     loop = asyncio.get_running_loop()
     entered, release = asyncio.Event(), threading.Event()
@@ -415,7 +417,7 @@ async def test_opt_in_is_strict_separate_and_wakes_only_after_persistence(tmp_pa
     path = tmp_path / "settings.json"
     monkeypatch.setattr("src.config.settings.SETTINGS_PATH", path)
     assert Settings().join_raids is False
-    path.write_text('{"join_raids": "true", "join_chat": true}', encoding="utf-8")
+    path.write_text('{"join_raids": "true", "join_chat": true, "join_chat_revision": 0}', encoding="utf-8")
     settings = Settings()
     assert settings.join_raids is False and settings.join_chat is True
     changed, wake = MagicMock(), MagicMock()
@@ -440,6 +442,15 @@ async def test_opt_in_is_strict_separate_and_wakes_only_after_persistence(tmp_pa
     manager.update_settings({"join_raids": False})
     assert Settings().join_chat and not Settings().join_raids and settings.join_raids_revision == 2
     assert wake.call_count == 2
+
+
+@pytest.mark.parametrize("revision", [-1, 2**53, False, "1", None])
+def test_invalid_consent_revision_cannot_hide_an_enabled_setting(tmp_path, monkeypatch, revision):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"join_raids": True, "join_raids_revision": revision}), encoding="utf-8")
+    monkeypatch.setattr("src.config.settings.SETTINGS_PATH", path)
+    settings = Settings()
+    assert settings.join_raids is False and settings.join_raids_revision == 0
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is required for frontend tests")

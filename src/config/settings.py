@@ -325,6 +325,7 @@ class Settings:
             logger.warning("Invalid idle_channels in settings.json. Idle watching is off.")
             settings["idle_channels"] = []
         IdleActionSettings.normalize_opt_in(settings, "join_chat")
+        IdleActionSettings.normalize_opt_in(settings, "join_raids")
         merge_json(settings, default_settings)
         # Generic merging removes unknown dictionary keys, including Twitch IDs.
         settings["auto_claim"] = auto_claim
