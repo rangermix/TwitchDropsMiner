@@ -107,7 +107,8 @@ class InventoryManager:
             "link_url": campaign.link_url,
             "starts_at": campaign.starts_at.isoformat(),
             "ends_at": campaign.ends_at.isoformat(),
-            "linked": campaign.linked,
+            # Game-specific open rewards do not report a game account link.
+            "linked": None if isinstance(campaign, RewardCampaign) and not campaign.sitewide else campaign.linked,
             "active": campaign.active,
             "upcoming": campaign.upcoming,
             "expired": campaign.expired,

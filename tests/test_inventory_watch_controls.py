@@ -83,7 +83,8 @@ const content=id=>document.getElementById('inventory-rewards-'+id);
 def run_inventory(body, with_settings=False):
     source = APP_JS.read_text(encoding='utf-8')
     names = (
-        'makeElement', 'dropPercent', 'makeDropProgressBar', 'canAddInventoryGame', 'renderInventory', 'applyGameWatchEdit',
+        'makeElement', 'dropPercent', 'makeDropProgressBar', 'inventoryLinkAllowsMining',
+        'canAddInventoryGame', 'renderInventory', 'applyGameWatchEdit',
         'reconcileGameWatchSettings', 'queueSettingsWrite', 'parseDropNameBlacklist',
         'applyInventoryViewMode', 'setInventoryViewMode', 'inventoryColumnCount', 'reportSettingsError',
         'displayedAutoClaim', 'updateAutoClaimControl', 'acceptAutoClaimSettings', 'makeClaimModeSelect')
