@@ -105,6 +105,7 @@ class SettingsUpdate(BaseModel):
     join_chat: StrictBool | None = None
     join_raids: StrictBool | None = None
     idle_instance_id: str | None = None
+    predictions: dict | None = None
     dark_mode: bool | None = None
     language: str | None = None
     priority_list_only: bool | None = None

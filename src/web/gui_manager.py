@@ -7,6 +7,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from src.models.game import Game
+from src.services.idle_events import IdleEvents
 from src.services.stream_selector import StreamSelector
 from src.web.managers.broadcaster import WebSocketBroadcaster
 from src.web.managers.cache import ImageCache
@@ -67,6 +68,7 @@ class WebGUIManager:
             on_policy_refresh=self._refresh_mining_policy,
             on_idle_change=lambda: self._twitch._watch_service.idle.wake(),
             instance_id=getattr(twitch, "_pause_instance_id", None),
+            current_user=lambda: IdleEvents.current_user(self._twitch),
         )
 
         # Selected channel tracking (set by web client)

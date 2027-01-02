@@ -107,6 +107,13 @@ class Websocket:
         confirmed = self._listens.get(topic)
         return confirmed if isinstance(confirmed, tuple) else None
 
+    def has_pending_message(self, topic: str, *, excluding: asyncio.Task) -> bool:
+        """A received message may still be waiting for its callback's first turn."""
+        return any(
+            name == topic and task is not excluding and not task.done()
+            for task, name in self._callback_tasks.items()
+        )
+
     def set_status(self, status: str | None = None, refresh_topics: bool = False):
         """
         Update the websocket status in the GUI.

@@ -225,6 +225,17 @@
             "join_chat_help": "Dein Name kann in der Chatliste des Kanals erscheinen, dem du im Leerlauf zusiehst. TDM empfängt Chatnachrichten, speichert sie aber nie und schreibt nichts in den Chat.",
             "join_raids": "Beim Zuschauen im Leerlauf an Raids teilnehmen",
             "join_raids_help": "Dein Konto nimmt automatisch an Raids des im Leerlauf angesehenen Kanals teil. Andere können deine Teilnahme eventuell sehen. TDM wechselt nicht zum Zielkanal.",
+            "predictions": {
+                "title": "Vorhersagen mit Kanalpunkten",
+                "warning": "Wähle vor dem Aktivieren eine Strategie und Grenzen. Beim Zuschauen im Leerlauf kann TDM auf dem aktuellen Kanal Punkte setzen. Deine Vorhersagen sind möglicherweise öffentlich und du kannst die Punkte verlieren.",
+                "strategy": "Strategie",
+                "users": "Meiste Stimmen",
+                "points": "Meiste Punkte",
+                "percent": "Anteil am Guthaben (1–100 %)",
+                "maximum": "Limit je Vorhersage (10–250.000 Punkte)",
+                "enable": "Auf diesem Konto automatisch vorhersagen",
+                "save_error": "Die Einstellungen für Vorhersagen konnten nicht bestätigt werden. Lade die Seite neu und prüfe sie vor einem weiteren Versuch."
+            },
             "priority_list_only_save_error": "Die Spielpriorität konnte nicht gespeichert werden. Bitte erneut versuchen.",
             "search_games": "Spiele suchen...",
             "select_linked": "Verknüpfte auswählen",

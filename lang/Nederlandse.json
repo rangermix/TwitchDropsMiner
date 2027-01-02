@@ -224,6 +224,17 @@
             "join_chat_help": "Je naam kan verschijnen in de chatlijst van het kanaal dat je tijdens inactiviteit bekijkt. TDM ontvangt chatberichten, maar slaat ze nooit op en plaatst geen berichten in de chat.",
             "join_raids": "Meedoen aan raids tijdens inactief kijken",
             "join_raids_help": "Je account doet automatisch mee aan raids van het kanaal dat je tijdens inactiviteit bekijkt. Anderen kunnen je deelname mogelijk zien. TDM schakelt niet over naar het doelkanaal.",
+            "predictions": {
+                "title": "Voorspellingen met kanaalpunten",
+                "warning": "Kies een strategie en limieten voordat je dit inschakelt. Tijdens inactief kijken kan TDM punten inzetten op het kanaal dat je bekijkt. Je voorspellingen kunnen openbaar zijn en je kunt de punten verliezen.",
+                "strategy": "Strategie",
+                "users": "Meeste stemmers",
+                "points": "Meeste punten",
+                "percent": "Deel van saldo (1–100%)",
+                "maximum": "Maximaal per voorspelling (10–250.000 punten)",
+                "enable": "Automatisch voorspellen met dit account",
+                "save_error": "De instellingen voor voorspellingen konden niet worden bevestigd. Vernieuw de pagina en controleer ze voordat je het opnieuw probeert."
+            },
             "priority_list_only_save_error": "De spelprioriteitsoptie kon niet worden opgeslagen. Probeer het opnieuw.",
             "search_games": "Zoek games...",
             "select_linked": "Gekoppelde selecteren",

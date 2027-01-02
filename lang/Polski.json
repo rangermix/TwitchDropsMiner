@@ -224,6 +224,17 @@
             "join_chat_help": "Twoja nazwa może pojawić się na liście uczestników czatu kanału oglądanego w trybie bezczynności. TDM odbiera wiadomości z czatu, ale ich nie zapisuje i nic nie wysyła.",
             "join_raids": "Dołączaj do rajdów podczas oglądania w trybie bezczynności",
             "join_raids_help": "Twoje konto automatycznie dołącza do rajdów z kanału oglądanego w trybie bezczynności. Inni mogą zobaczyć Twój udział. TDM nie przełącza się na kanał docelowy.",
+            "predictions": {
+                "title": "Typowanie za punkty kanału",
+                "warning": "Przed włączeniem wybierz strategię i limity. Podczas oglądania w trybie bezczynności TDM może stawiać punkty na aktualnym kanale. Twoje typy mogą być publiczne i możesz stracić te punkty.",
+                "strategy": "Strategia",
+                "users": "Najwięcej głosujących",
+                "points": "Najwięcej punktów",
+                "percent": "Procent salda (1–100%)",
+                "maximum": "Limit na typ (10–250 000 punktów)",
+                "enable": "Typuj automatycznie na tym koncie",
+                "save_error": "Nie udało się potwierdzić ustawień typowania. Odśwież stronę i sprawdź je przed kolejną próbą."
+            },
             "priority_list_only_save_error": "Nie udało się zapisać opcji priorytetu gier. Spróbuj ponownie.",
             "search_games": "Szukaj gier...",
             "select_linked": "Zaznacz połączone",

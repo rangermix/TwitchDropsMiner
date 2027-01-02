@@ -179,6 +179,17 @@
             "join_chat_help": "A neved megjelenhet az üresjáratban nézett csatorna csevegőinek listáján. A TDM fogadja a csevegés üzeneteit, de nem menti őket, és nem ír a csevegésbe.",
             "join_raids": "Csatlakozás a raidekhez üresjárati nézés közben",
             "join_raids_help": "A fiókod automatikusan csatlakozik az üresjáratban nézett csatornáról induló raidekhez. Mások láthatják a részvételedet. A TDM nem vált át a célcsatornára.",
+            "predictions": {
+                "title": "Jóslatok csatornapontokkal",
+                "warning": "Bekapcsolás előtt válassz stratégiát és korlátokat. Üresjárati megtekintés közben a TDM pontokat tehet fel az éppen nézett csatornán. Jóslataid nyilvánosak lehetnek, és elveszítheted a pontokat.",
+                "strategy": "Stratégia",
+                "users": "Legtöbb szavazó",
+                "points": "Legtöbb pont",
+                "percent": "Az egyenleg aránya (1–100%)",
+                "maximum": "Pontkorlát jóslatonként (10–250 000)",
+                "enable": "Automatikus jóslatok ezzel a fiókkal",
+                "save_error": "A jóslatok beállításai nem erősíthetők meg. Új próbálkozás előtt töltsd újra az oldalt, és ellenőrizd őket."
+            },
             "priority_list_only_save_error": "Nem sikerült menteni a játékprioritás beállítását. Próbálja újra.",
             "search_games": "Játékok keresése...",
             "add_game": "Játék hozzáadása",

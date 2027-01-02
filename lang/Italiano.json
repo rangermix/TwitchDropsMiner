@@ -224,6 +224,17 @@
             "join_chat_help": "Il tuo nome può apparire nell’elenco della chat del canale seguito nei periodi di inattività. TDM riceve i messaggi della chat, ma non li salva mai e non scrive in chat.",
             "join_raids": "Partecipa ai raid durante la visione nei periodi di inattività",
             "join_raids_help": "Il tuo account partecipa automaticamente ai raid del canale che guardi quando non ci sono drop da ottenere. Gli altri potrebbero vedere la tua partecipazione. TDM non passa al canale di destinazione.",
+            "predictions": {
+                "title": "Pronostici con punti canale",
+                "warning": "Scegli la strategia e i limiti prima di attivare questa opzione. Durante la visione in pausa dalle ricompense, TDM può usare punti sul canale che stai guardando. I pronostici possono essere pubblici e puoi perdere i punti.",
+                "strategy": "Strategia",
+                "users": "Più votanti",
+                "points": "Più punti",
+                "percent": "Percentuale del saldo (1–100%)",
+                "maximum": "Limite per pronostico (10–250.000 punti)",
+                "enable": "Fai pronostici automatici su questo account",
+                "save_error": "Impossibile confermare le impostazioni dei pronostici. Ricarica la pagina e controllale prima di riprovare."
+            },
             "priority_list_only_save_error": "Impossibile salvare l’opzione di priorità dei giochi. Riprova.",
             "search_games": "Cerca giochi...",
             "select_linked": "Seleziona collegati",

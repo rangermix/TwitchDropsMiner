@@ -16,6 +16,8 @@ from src.config.settings import (
     InventoryFilterSettings,
     MiningHoursSettings,
     NotificationEventSettings,
+    PredictionPolicy,
+    Settings,
     default_settings,
 )
 from src.i18n.translator import _
@@ -40,7 +42,6 @@ def _format_mining_hours(value: Any) -> str:
 
 
 if TYPE_CHECKING:
-    from src.config.settings import Settings
     from src.web.managers.broadcaster import WebSocketBroadcaster
     from src.web.managers.console import ConsoleOutputManager
 
@@ -62,6 +63,7 @@ class SettingsManager:
         on_policy_refresh: Callable[[set[str] | None, bool], None] | None = None,
         on_idle_change: Callable[[], None] | None = None,
         instance_id: str | None = None,
+        current_user: Callable[[], int | None] | None = None,
     ):
         self._broadcaster = broadcaster
         self._settings = settings
@@ -71,6 +73,7 @@ class SettingsManager:
         self._on_policy_refresh = on_policy_refresh
         self._on_idle_change = on_idle_change
         self._instance_id = instance_id
+        self._current_user = current_user
         self._available_games: list[str] = []
         # Console lines and side effects of applied fields, run only after a successful save.
         self._pending_effects: list[Callable[[], None]] = []
@@ -90,6 +93,14 @@ class SettingsManager:
         settings = vars(self._settings).copy()
         if isinstance(self._instance_id, str):
             settings["idle_instance_id"] = self._instance_id
+        if "predictions" in settings:
+            # Never expose a previous account, or show its consent as the current user's.
+            saved = settings["predictions"]
+            user_id = self._current_user() if self._current_user else None
+            settings["predictions"] = {
+                **saved, "user_id": user_id or 0, "instance_id": self._instance_id,
+                "enabled": saved["enabled"] and saved["user_id"] == user_id,
+            }
         settings.pop("last_notified_releases", None)
         settings["games_available"] = self._available_games
         configured_webhook = bool(settings.get("discord_webhook_url"))
@@ -231,6 +242,23 @@ class SettingsManager:
         for key in idle_actions:
             if key in settings_data and not isinstance(settings_data[key], bool):
                 raise ValueError(f"invalid_{key}")
+        predictions = None
+        if "predictions" in settings_data:
+            submitted = settings_data["predictions"]
+            # A restored backup can repeat an old revision on a different server run.
+            if (not isinstance(submitted, dict) or not self._instance_id
+                    or submitted.get("instance_id") != self._instance_id):
+                raise ValueError("stale_predictions")
+            predictions = PredictionPolicy.validate({
+                key: value for key, value in submitted.items() if key != "instance_id"
+            })
+            user_id = self._current_user() if self._current_user else None
+            if (not user_id or predictions["user_id"] != user_id
+                    or predictions["revision"] != self._settings.predictions["revision"]):
+                raise ValueError("stale_predictions")
+            predictions["revision"] += 1
+            if predictions["enabled"] and not Settings.valid_revision(predictions["revision"]):
+                raise ValueError("invalid_predictions")
 
         snapshot = {
             key: copy.deepcopy(value)
@@ -360,6 +388,9 @@ class SettingsManager:
             self._settings.auto_claim_revision += 1
             should_trigger_update = True
         self._settings.discord_webhook_url = new_webhook
+        if predictions is not None:
+            self._settings.predictions = predictions
+            idle_changed = True
         try:
             self._settings.save()
         except Exception:

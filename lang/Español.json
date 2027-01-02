@@ -225,6 +225,17 @@
             "join_chat_help": "Tu nombre puede aparecer en la lista del chat del canal que ves durante la inactividad. TDM recibe los mensajes del chat, pero nunca los guarda ni escribe en el chat.",
             "join_raids": "Unirse a raids durante la visualización en inactividad",
             "join_raids_help": "Tu cuenta se une automáticamente a las raids del canal que ves en reposo. Otros usuarios pueden ver tu participación. TDM no cambia al canal de destino.",
+            "predictions": {
+                "title": "Predicciones con puntos del canal",
+                "warning": "Elige la estrategia y los límites antes de activar esta opción. Durante la visualización en espera, TDM puede gastar puntos en el canal que estás viendo. Tus predicciones pueden ser públicas y puedes perder los puntos.",
+                "strategy": "Estrategia",
+                "users": "Más participantes",
+                "points": "Más puntos",
+                "percent": "Porcentaje del saldo (1–100 %)",
+                "maximum": "Máximo por predicción (10–250 000 puntos)",
+                "enable": "Hacer predicciones automáticas en esta cuenta",
+                "save_error": "No se pudo confirmar la configuración de predicciones. Recarga la página y revísala antes de intentarlo de nuevo."
+            },
             "priority_list_only_save_error": "No se pudo guardar la opción de prioridad de juegos. Inténtalo de nuevo.",
             "search_games": "Buscar juegos...",
             "select_linked": "Seleccionar vinculados",

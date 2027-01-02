@@ -252,6 +252,7 @@ socket.on('initial_state', (data) => {
 
     // A restored backup may have lower settings revisions in the new miner process.
     updatePauseUI(data.pause === undefined ? false : data.pause?.paused, data.pause?.revision, true, data.pause?.instance_id);
+    if (data.settings?.predictions) acceptPredictionServer(data.settings.predictions);
     if (data.settings) updateSettingsUI(data.settings, true);
     if (data.login) updateLoginStatus(data.login);
     if (data.manual_mode) updateManualModeUI(data.manual_mode);
@@ -1826,6 +1827,7 @@ function buildCampaignCard(campaign, t, claimPolicy) {
 
 function updateLoginStatus(data) {
     state.login = data;
+    if (state.predictions) syncPredictionUser();
     const statusEl = document.getElementById('login-status');
     const t = state.translations;
     if (data.user_id) {
@@ -1964,6 +1966,7 @@ function acceptAdvancedSetting(key, settings, authoritative) {
 }
 
 function updateSettingsUI(settings, authoritative = false, changedFields = []) {
+    if (authoritative && settings.predictions) renderPredictions(settings.predictions);
     // Initial loads/socket updates own the watch list; unrelated partial-save replies do not.
     if (!authoritative && Array.isArray(state.settings.games_to_watch)) {
         settings = { ...settings, games_to_watch: state.settings.games_to_watch };
@@ -3488,6 +3491,110 @@ function onPreferSmallChange() {
         'Could not save the small streamers option. Please try again.');
 }
 
+function acceptPredictionServer(snapshot) {
+    // Only the reconnect snapshot can replace the server that owns the current revision.
+    if (state.predictions?.instance_id !== snapshot.instance_id) {
+        state.predictions = snapshot;
+        state.predictionSaving = null;
+    }
+}
+
+function renderPredictions(snapshot) {
+    const previous = state.predictions;
+    const user = state.login?.user_id;
+    if (snapshot && (!previous || snapshot.instance_id === previous.instance_id)
+        && (!user || user === snapshot.user_id)
+        && (!previous || previous.user_id !== user || snapshot.revision > previous.revision)) {
+        state.predictions = snapshot;
+    }
+    const saved = state.predictions;
+    const group = document.getElementById('prediction-settings');
+    const toggle = document.getElementById('predictions-enabled');
+    const activeUser = user && saved?.user_id === user;
+    group.disabled = !activeUser || Boolean(state.predictionSaving);
+    toggle.checked = Boolean(activeUser && saved.enabled);
+    if (!activeUser) return;
+    // Keep unsaved limits while off, even if another tab saves an unrelated setting.
+    const version = `${saved.instance_id}-${user}-${saved.revision}`;
+    for (const key of ['strategy', 'percent', 'maximum']) {
+        const input = document.getElementById(`prediction-${key}`);
+        if (group.dataset.version !== version) input.value = saved[key];
+        input.disabled = saved.enabled;
+    }
+    if (group.dataset.version !== version) {
+        group.dataset.version = version;
+        document.getElementById('prediction-error').hidden = true;
+        toggle.indeterminate = false;
+    }
+    toggle.disabled = toggle.indeterminate;
+}
+
+async function syncPredictionUser() {
+    renderPredictions();
+    const user = state.login?.user_id;
+    if (!user || state.predictions.user_id === user) return;
+    try {
+        const response = await fetch('/api/settings');
+        if (!response.ok) throw new Error();
+        const snapshot = (await response.json()).predictions;
+        if (!snapshot || snapshot.user_id !== user) throw new Error();
+        if (state.login?.user_id === user) renderPredictions(snapshot);
+    } catch {
+        if (state.login?.user_id === user && state.predictions.user_id !== user) predictionError();
+    }
+}
+
+function predictionError() {
+    const error = document.getElementById('prediction-error');
+    error.hidden = false;
+    reportSettingsError(error, state.translations.gui?.settings?.predictions?.save_error ||
+        'Could not confirm your prediction settings. Reload and check before trying again.');
+}
+
+async function savePredictions() {
+    const toggle = document.getElementById('predictions-enabled');
+    const saved = state.predictions;
+    if (!saved || state.predictionSaving || !state.login?.user_id || saved.user_id !== state.login.user_id) return;
+    const next = {...saved, enabled: toggle.checked};
+    if (next.enabled) {
+        next.strategy = document.getElementById('prediction-strategy').value;
+        for (const key of ['percent', 'maximum']) {
+            const input = document.getElementById(`prediction-${key}`);
+            if (!input.reportValidity() || !Number.isSafeInteger(input.valueAsNumber)) {
+                toggle.checked = false;
+                return;
+            }
+            next[key] = input.valueAsNumber;
+        }
+    }
+    state.predictionSaving = next;
+    document.getElementById('prediction-settings').disabled = true;
+    document.getElementById('prediction-error').hidden = true;
+    try {
+        const response = await fetch('/api/settings', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({predictions: next})
+        });
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        const received = data.settings?.predictions;
+        if (data.success !== true || received?.revision !== saved.revision + 1 ||
+            Object.keys(next).some(key => key !== 'revision' && received[key] !== next[key])) throw new Error();
+        renderPredictions(received);
+    } catch {
+        if (saved === state.predictions && state.login?.user_id === saved.user_id) {
+            // A lost reply might still have enabled spending. Do not display a confirmed "off".
+            toggle.indeterminate = true;
+            predictionError();
+        }
+    } finally {
+        if (state.predictionSaving === next) {
+            state.predictionSaving = null;
+            renderPredictions();
+        }
+    }
+}
+
 async function onNotificationEventChange(event) {
     const input = event.target;
     const requested = input.checked;
@@ -3697,6 +3804,16 @@ function applyTranslations(t) {
         const idleChannelsHelp = document.getElementById('settings-idle-channels-help');
         if (idleChannelsHelp) idleChannelsHelp.textContent = t.gui.settings.idle_channels_help;
         const advanced = document.getElementById('settings-advanced-header');
+        const predictions = t.gui.settings.predictions;
+        if (predictions) {
+            for (const key of ['title', 'warning', 'users', 'points', 'enable', 'strategy', 'percent', 'maximum']) {
+                const suffix = ['strategy', 'percent', 'maximum'].includes(key) ? '-label' : '';
+                const element = document.getElementById(`prediction-${key}${suffix}`);
+                if (element) element.textContent = predictions[key];
+            }
+            const error = document.getElementById('prediction-error');
+            if (error && !error.hidden) error.textContent = predictions.save_error;
+        }
         if (advanced) advanced.textContent = t.gui.settings.advanced;
         for (const key of ['join_chat', 'join_raids']) {
             const id = key.replaceAll('_', '-');
@@ -4268,6 +4385,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('prefer-followed-channels').addEventListener('change', onPreferFollowedChange);
     document.getElementById('join-chat').addEventListener('change', () => saveAdvancedSetting('join_chat'));
     document.getElementById('join-raids').addEventListener('change', () => saveAdvancedSetting('join_raids'));
+    document.getElementById('predictions-enabled').addEventListener('change', savePredictions);
     document.getElementById('prefer-small-streamers').addEventListener('change', onPreferSmallChange);
     document.querySelectorAll('.notification-event')
         .forEach(input => input.addEventListener('change', onNotificationEventChange));
