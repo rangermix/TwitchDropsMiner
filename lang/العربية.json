@@ -188,7 +188,9 @@
             "add_game_error": "تعذر حفظ قائمة التعدين. حاول مجددًا.",
             "link_account": "ربط الحساب",
             "card_view": "عرض البطاقات",
-            "list_view": "عرض القائمة"
+            "list_view": "عرض القائمة",
+            "group_by_game": "التجميع حسب اللعبة",
+            "group_campaigns": "{count} حملات"
         },
         "settings": {
             "general": {

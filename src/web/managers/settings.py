@@ -272,6 +272,11 @@ class SettingsManager:
         should_trigger_update |= self.check_and_update_setting(
             "inventory_list_view", settings_data.get("inventory_list_view")
         )
+        # Track ordering across dashboards without restarting the miner for a display change.
+        grouping = settings_data.get("inventory_group_by_game")
+        if isinstance(grouping, bool) and grouping != self._settings.inventory_group_by_game:
+            self.check_and_update_setting("inventory_group_by_game", grouping)
+            self._settings.inventory_group_by_game_revision += 1
         should_trigger_update |= self.check_and_update_setting(
             "mining_benefits", settings_data.get("mining_benefits"), True
         )

@@ -188,7 +188,9 @@
             "add_game_error": "Madencilik listesi kaydedilemedi. Tekrar deneyin.",
             "link_account": "Hesabı bağla",
             "card_view": "Kart görünümü",
-            "list_view": "Liste görünümü"
+            "list_view": "Liste görünümü",
+            "group_by_game": "Oyuna göre grupla",
+            "group_campaigns": "{count} kampanya"
         },
         "settings": {
             "general": {

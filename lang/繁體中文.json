@@ -188,7 +188,9 @@
             "add_game_error": "無法儲存挖掘清單，請重試。",
             "link_account": "連結帳號",
             "card_view": "卡片檢視",
-            "list_view": "清單檢視"
+            "list_view": "清單檢視",
+            "group_by_game": "依遊戲分組",
+            "group_campaigns": "{count} 個活動"
         },
         "settings": {
             "general": {

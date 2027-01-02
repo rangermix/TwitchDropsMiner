@@ -188,7 +188,9 @@
             "add_game_error": "Impossible d’enregistrer la liste de minage. Réessayez.",
             "link_account": "Associer le compte",
             "card_view": "Vue en cartes",
-            "list_view": "Vue en liste"
+            "list_view": "Vue en liste",
+            "group_by_game": "Grouper par jeu",
+            "group_campaigns": "{count} campagnes"
         },
         "settings": {
             "general": {

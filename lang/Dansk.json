@@ -188,7 +188,9 @@
             "add_game_error": "Kunne ikke gemme mininglisten. Prøv igen.",
             "link_account": "Tilknyt konto",
             "card_view": "Kortvisning",
-            "list_view": "Listevisning"
+            "list_view": "Listevisning",
+            "group_by_game": "Gruppér efter spil",
+            "group_campaigns": "{count} kampagner"
         },
         "settings": {
             "general": {

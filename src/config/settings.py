@@ -71,6 +71,8 @@ default_settings = {
         "show_upcoming": True,
     },
     "inventory_list_view": False,
+    "inventory_group_by_game": False,
+    "inventory_group_by_game_revision": 0,
     "minimum_refresh_interval_minutes": 30,
     "mining_benefits": {
         "BADGE": True,
@@ -220,6 +222,8 @@ class Settings:
     priority_list_only: bool
     inventory_filters: InventoryFilters
     inventory_list_view: bool
+    inventory_group_by_game: bool
+    inventory_group_by_game_revision: int
     minimum_refresh_interval_minutes: int
     mining_benefits: dict[str, bool]
     mining_hours: dict[str, str]

@@ -188,7 +188,9 @@
             "add_game_error": "无法保存挖掘列表，请重试。",
             "link_account": "关联账号",
             "card_view": "卡片视图",
-            "list_view": "列表视图"
+            "list_view": "列表视图",
+            "group_by_game": "按游戏分组",
+            "group_campaigns": "{count} 个活动"
         },
         "settings": {
             "general": {

@@ -199,6 +199,19 @@ actions beside the dates; open campaigns stay open while progress updates arrive
 column stacks its own cards, so opening a card only moves the cards below it. On
 phone-width screens game and campaign names can use two lines.
 
+In source builds, select **Group by game** beside the layout buttons to combine a
+game's matching campaigns into one card. This setting is off by default. Inventory
+remembers your choice. Games stay in the order of their first matching campaign.
+A single matching campaign keeps its usual card.
+
+The group shows campaign counts by status and the earliest end time for an active
+campaign. **Not Linked (2/5)** means two of the five campaigns with known link
+status still need an account link. Open rewards without link information count
+toward the group total only. **Link account** opens the first available link for
+an unlinked campaign.
+Expand the group to see each campaign's rewards and actions. Use **Active** and
+**Not Linked** together to find running campaigns that need an account link.
+
 For linked games not already selected, **Add to mining list** appends the game at
 the end of your saved priority list. With **Allow mining campaigns reported as Not
 Linked** enabled, unlinked cards offer the same action while keeping their **Not Linked**

@@ -188,7 +188,9 @@
             "add_game_error": "Impossibile salvare la lista di mining. Riprova.",
             "link_account": "Collega account",
             "card_view": "Vista a schede",
-            "list_view": "Vista a elenco"
+            "list_view": "Vista a elenco",
+            "group_by_game": "Raggruppa per gioco",
+            "group_campaigns": "{count} campagne"
         },
         "settings": {
             "general": {

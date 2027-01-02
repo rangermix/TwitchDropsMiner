@@ -188,7 +188,9 @@
             "add_game_error": "Não foi possível salvar a lista de mineração. Tente novamente.",
             "link_account": "Vincular conta",
             "card_view": "Visualização em cartões",
-            "list_view": "Visualização em lista"
+            "list_view": "Visualização em lista",
+            "group_by_game": "Agrupar por jogo",
+            "group_campaigns": "{count} campanhas"
         },
         "settings": {
             "general": {

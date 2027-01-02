@@ -79,6 +79,8 @@ few seconds. Late claims no longer replace the drop you are watching.
 
 Inventory has expandable campaigns, card/list view buttons and **Add to mining list** for linked games
 not yet selected. Enabling the unlinked-campaign override also offers it on unlinked cards.
+In source builds, [**Group by game**](docs/usage.md#inventory-and-the-wanted-queue)
+combines a game's campaigns into one card and remembers your choice independently of card/list view.
 Campaign details appear once, with matching linked/unlinked card layouts.
 Choose **All / Linked / Not Linked** to filter campaigns by account link.
 Inventory tells you in your language when no campaigns match. Use **Clear Filters**

@@ -188,7 +188,9 @@
             "add_game_error": "Kan de mininglijst niet opslaan. Probeer opnieuw.",
             "link_account": "Account koppelen",
             "card_view": "Kaartweergave",
-            "list_view": "Lijstweergave"
+            "list_view": "Lijstweergave",
+            "group_by_game": "Groeperen per game",
+            "group_campaigns": "{count} campagnes"
         },
         "settings": {
             "general": {

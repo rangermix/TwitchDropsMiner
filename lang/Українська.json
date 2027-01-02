@@ -188,7 +188,9 @@
             "add_game_error": "Не вдалося зберегти список видобування. Повторіть.",
             "link_account": "Прив’язати обліковий запис",
             "card_view": "Вигляд карток",
-            "list_view": "Вигляд списку"
+            "list_view": "Вигляд списку",
+            "group_by_game": "Групувати за грою",
+            "group_campaigns": "Кампаній: {count}"
         },
         "settings": {
             "general": {

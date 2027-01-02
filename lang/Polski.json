@@ -188,7 +188,9 @@
             "add_game_error": "Nie można zapisać listy wydobywania. Spróbuj ponownie.",
             "link_account": "Połącz konto",
             "card_view": "Widok kart",
-            "list_view": "Widok listy"
+            "list_view": "Widok listy",
+            "group_by_game": "Grupuj według gry",
+            "group_campaigns": "Kampanie: {count}"
         },
         "settings": {
             "general": {
