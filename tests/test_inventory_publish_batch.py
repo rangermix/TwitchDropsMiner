@@ -308,6 +308,6 @@ async def test_reload_with_no_campaigns_left_empties_the_dashboard():
 
     await publish(miner, [])
 
-    # With nothing to add the batch can overtake the clear; both leave the dashboard empty.
+    assert miner.socket.inventory_events() == ["inventory_clear", "inventory_batch_update"]
     assert ("inventory_batch_update", {"campaigns": []}) in miner.socket.events
     assert miner.socket.client_view() == []

@@ -69,8 +69,9 @@ updates at most once per minute. It does not play video or audio. The header ada
 longer translations, grouping account controls and navigation on smaller screens.
 Hover over shortened account or renewal text to read it in full. This dashboard change
 is included in the published releases.
-The dashboard refreshes its channel list on reconnect and clears it when no games
-are left to watch. Late claims no longer replace the drop you are watching.
+On reconnect, the dashboard refreshes both channels and inventory, removing entries
+that disappeared while you were offline. Viewer counts update together every few
+seconds. Late claims no longer replace the drop you are watching.
 
 Inventory has expandable campaigns, card/list view buttons and **Add to mining list** for linked games
 not yet selected. Enabling the unlinked-campaign override also offers it on unlinked cards.

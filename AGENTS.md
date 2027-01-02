@@ -266,7 +266,8 @@ lang/                # Translation JSON files (20 languages)
 - Socket.IO server for real-time bi-directional communication
 - Keep the short grace period for queued console lines before Uvicorn closes dashboard
   connections on both miner and signal exits. Cancellation must still close connections.
-- The dashboard replaces its channel list on Socket.IO reconnect and batch updates.
+- The dashboard replaces channels and campaigns on Socket.IO reconnect and batch
+  updates, including empty snapshots. Refresh game link badges after replacing campaigns.
   Idle cleanup with no wanted games cancels retired channels' delayed online checks
   before clearing the list. REST and reconnect snapshots derive the watching flag
   from the manager's current watched channel ID.
@@ -921,6 +922,9 @@ progress to an ignored drop while the miner intentionally targets another reward
 - `AuthSocketServer` rechecks authorization on events and broadcasts, disconnects revoked
   sessions, and schedules idle connections to close at expiry. Enabling auth must evict
   already connected anonymous clients before subsequent private broadcasts.
+  Exclude unauthorized sockets before sending, including those still disconnecting.
+  Keep packet enqueueing ordered and release the send lock before disconnecting clients
+  so a slow disconnect cannot delay inventory or channel updates for valid sessions.
 - `web/static/auth.js` owns login/settings behavior and adds the same-origin write header.
   A failed initial auth-status request must leave login available for retry without a
   reload; settings controls stay disabled until auth state is known.

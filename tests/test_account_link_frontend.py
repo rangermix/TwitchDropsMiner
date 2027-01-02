@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.javascript_helpers import NODE
+from tests.javascript_helpers import APP_JS, NODE
 from tests.test_telegram_frontend import run_javascript
 
 
@@ -279,7 +279,7 @@ assert.deepEqual(availableArgs.games, ['Rust', 'Albion', 'Manual']);
 
 def test_inventory_changes_refresh_games_list():
     run_javascript(
-        GAMES_FUNCTIONS + ["addCampaign", "clearInventory"],
+        GAMES_FUNCTIONS + ["addCampaign", "replaceCampaigns"],
         GAMES_SETUP + r"""
 let inventoryRenders = 0;
 const renderInventory = () => { inventoryRenders += 1; };
@@ -289,8 +289,47 @@ addCampaign({id: 'z', game_name: 'Manual', linked: true});
 assert.equal(inventoryRenders, 1);
 assert.deepEqual(availableArgs.games.slice(0, 3), ['Manual', 'Rust', 'Zelda']);
 availableArgs = null;
-clearInventory();
+replaceCampaigns([]);
 assert.equal(inventoryRenders, 2);
 assert.deepEqual(availableArgs.games, ['Albion', 'Manual', 'Rust', 'Zelda']);
+""",
+    )
+
+
+def test_reconnect_replaces_missed_campaigns_and_refreshes_link_status():
+    source = APP_JS.read_text(encoding="utf-8")
+    handlers = []
+    for event in ("initial_state", "inventory_batch_update", "inventory_clear"):
+        start = source.index(f"socket.on('{event}'")
+        handlers.append(source[start:source.index("\n});", start) + 4])
+    run_javascript(
+        GAMES_FUNCTIONS + ["replaceCampaigns"],
+        GAMES_SETUP + r"""
+let draws = 0;
+function renderInventory() { draws++; }
+function updateSettingsUI() { renderInventory(); renderGamesToWatch(); }
+function updatePauseUI() {}
+function clearDropProgress() {}
+const handlers = {};
+const socket = {on(name, handler) { handlers[name] = handler; }};
+""" + "\n".join(handlers) + r"""
+renderGamesToWatch();
+handlers.initial_state({});
+assert.equal(draws, 0);
+const only = {id: 'new', game_name: 'Manual', linked: true};
+handlers.initial_state({campaigns: [only]});
+assert.deepEqual(state.campaigns, {new: only});
+assert.equal(availableArgs.games[0], 'Manual');
+handlers.initial_state({campaigns: []});
+assert.deepEqual(state.campaigns, {});
+assert.deepEqual(availableArgs.games, ['Albion', 'Manual', 'Rust', 'Zelda']);
+handlers.inventory_batch_update({campaigns: [only]});
+assert.deepEqual(state.campaigns, {new: only});
+handlers.inventory_clear();
+assert.deepEqual(state.campaigns, {});
+handlers.initial_state({campaigns: [only], settings: state.settings});
+assert.deepEqual(state.campaigns, {new: only});
+assert.equal(availableArgs.games[0], 'Manual');
+assert.equal(draws, 5);
 """,
     )

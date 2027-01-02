@@ -225,12 +225,10 @@ socket.on('initial_state', (data) => {
         replaceChannels(data.channels);
     }
 
-    // Batch update campaigns to prevent UI freezing
+    // Reconnect replaces missed inventory events, including a now-empty inventory.
     if (data.campaigns) {
-        data.campaigns.forEach(camp => {
-            state.campaigns[camp.id] = camp;
-        });
-        renderInventory();
+        // updateSettingsUI below redraws both inventory and game badges with new filters.
+        replaceCampaigns(data.campaigns, !data.settings);
     }
 
     // Batch update console logs
@@ -321,17 +319,11 @@ socket.on('campaign_add', (data) => {
 });
 
 socket.on('inventory_clear', () => {
-    clearInventory();
+    replaceCampaigns([]);
 });
 
 socket.on('inventory_batch_update', (data) => {
-    // Replace all campaigns atomically to prevent flickering
-    state.campaigns = {};
-    data.campaigns.forEach(camp => {
-        state.campaigns[camp.id] = camp;
-    });
-    renderInventory();
-    refreshGamesIfLinkStatusChanged();
+    replaceCampaigns(data.campaigns);
 });
 
 socket.on('drop_update', (data) => {
@@ -727,10 +719,12 @@ function addCampaign(campaignData) {
     refreshGamesIfLinkStatusChanged();
 }
 
-function clearInventory() {
-    state.campaigns = {};
-    renderInventory();
-    refreshGamesIfLinkStatusChanged();
+function replaceCampaigns(campaigns, redraw = true) {
+    state.campaigns = Object.fromEntries(campaigns.map(campaign => [campaign.id, campaign]));
+    if (redraw) {
+        renderInventory();
+        refreshGamesIfLinkStatusChanged();
+    }
 }
 
 function updateDrop(campaignId, dropData, campaignData = {}, dropsData = null) {

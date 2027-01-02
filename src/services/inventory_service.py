@@ -586,7 +586,6 @@ class InventoryService:
             _.t["gui"]["status"]["adding_campaigns"].format(counter=f"(0/{len(campaigns)})")
         )
         # Browsers rebuild the whole inventory grid for every inventory event, so send one.
-        # The tasks give the clear event above its turn, so it goes out before the batch.
         self._twitch.gui.inv.start_batch()
         add_campaign_tasks: list[asyncio.Task[None]] = [
             asyncio.create_task(self._twitch.gui.inv.add_campaign(campaign))
